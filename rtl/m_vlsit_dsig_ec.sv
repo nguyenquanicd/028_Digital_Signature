@@ -37,6 +37,14 @@ module m_vlsit_dsig_ec #(
   // Parameter values: 32, 64 or 128; default is 64.
   // Parameter unit: bit
   parameter logic [31:0] PARA_MUL_W = 64,
+  // Parameter Description: mask of the key-agreement programs built, bit n for algorithm index n.
+  // Parameter values: bits 0, 3, 5 to 8 (X25519, X448, ECDH on four curves); default is 0x000.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_KEX_MASK = 32'h000,
+  // Parameter Description: timing option, the program ROM output is registered (a fetch cycle).
+  // Parameter values: 0 or 1; default is 0 (the ROM output is decoded in the cycle of use).
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE_ROM = 0,
   localparam logic [31:0] LPARA_MULW_CODE = (PARA_MUL_W == 32'd128) ? 32'd2 : ((PARA_MUL_W == 32'd32) ? 32'd0 : 32'd1),
   localparam logic [31:0] LPARA_OP_ADD = 6'd1,
   localparam logic [31:0] LPARA_OP_SUB = 6'd2,
@@ -100,7 +108,7 @@ module m_vlsit_dsig_ec #(
   input  wire                i_start,
   input  wire                i_vas_start,
   input  wire  [3:0]         i_run_alg,
-  input  wire  [1:0]         i_run_op,
+  input  wire  [2:0]         i_run_op,
   input  wire  [2:0]         i_run_hash,
   input  wire  [31:0]        i_run_len_msg,
   input  wire  [7:0]         i_run_len_ctx,
@@ -191,7 +199,7 @@ module m_vlsit_dsig_ec #(
 
   // Operation snapshot
   logic [2:0]    reg_curve;
-  logic [1:0]    reg_op;
+  logic [2:0]    reg_op;
   logic [2:0]    reg_hash;
   logic          reg_vas;
   logic [31:0]   reg_len_msg;
@@ -261,6 +269,10 @@ module m_vlsit_dsig_ec #(
 
   // Instruction decode (live and latched)
   logic [63:0]   w_ins;
+  logic [63:0]   w_ins_rom;
+  logic [63:0]   reg_insf;
+  logic          reg_ins_vld;
+  logic          w_fetch;
   logic [5:0]    w_op;
   logic [4:0]    w_rd;
   logic [4:0]    w_ra;
@@ -383,9 +395,11 @@ module m_vlsit_dsig_ec #(
   // ---------------------------------------------------------------------------------------------
   // ROM
   // ---------------------------------------------------------------------------------------------
-  m_vlsit_dsig_ec_rom u_rom (
+  m_vlsit_dsig_ec_rom #(
+    .PARA_KEX_MASK (PARA_KEX_MASK)
+  ) u_rom (
     .i_pc      (reg_pc),
-    .o_ins     (w_ins),
+    .o_ins     (w_ins_rom),
     .i_curve   (reg_curve),
     .i_cid     (w_cid),
     .o_const   (w_const),
@@ -420,6 +434,9 @@ module m_vlsit_dsig_ec #(
     .o_r          (w_mm_r)
   );
 
+  // Timing option PARA_PIPE_ROM: the instruction comes from a register loaded by a fetch cycle
+  assign w_fetch = PARA_PIPE_ROM[0] & ~reg_ins_vld;
+  assign w_ins   = PARA_PIPE_ROM[0] ? reg_insf : w_ins_rom;
   assign w_op  = w_ins[63:58];
   assign w_rd  = w_ins[57:53];
   assign w_ra  = w_ins[52:48];
@@ -663,6 +680,8 @@ module m_vlsit_dsig_ec #(
           LPARA_OP_HGO:  w_fsm_ec_nxt_state = ENUM_ST_IOW;
           default:       w_fsm_ec_nxt_state = ENUM_ST_EXEC;
         endcase
+        if (w_fetch)
+          w_fsm_ec_nxt_state = ENUM_ST_EXEC;
       end
       ENUM_ST_MUL: begin
         if (reg_cnt == 10'd0) begin
@@ -757,8 +776,10 @@ module m_vlsit_dsig_ec #(
       reg_pc        <= 13'd0;
       reg_ret_pc    <= 13'd0;
       reg_ins       <= 64'd0;
+      reg_insf      <= 64'd0;
+      reg_ins_vld   <= 1'b0;
       reg_curve     <= 3'd0;
-      reg_op        <= 2'd0;
+      reg_op        <= 3'd0;
       reg_hash      <= 3'd0;
       reg_vas       <= 1'b0;
       reg_len_msg   <= 32'd0;
@@ -815,6 +836,8 @@ module m_vlsit_dsig_ec #(
         reg_rf[i] <= 576'd0;
       reg_f         <= 8'd0;
       reg_ins       <= 64'd0;
+      reg_insf      <= 64'd0;
+      reg_ins_vld   <= 1'b0;
       reg_err       <= 1'b0;
       reg_err_flags <= 12'd0;
       reg_sigok     <= 1'b0;
@@ -843,7 +866,7 @@ module m_vlsit_dsig_ec #(
           if (w_start_any) begin
             reg_vas       <= i_vas_start;
             reg_curve     <= w_curve_new;
-            reg_op        <= i_vas_start ? 2'd3 : i_run_op;
+            reg_op        <= i_vas_start ? 3'd3 : i_run_op;
             reg_hash      <= i_run_hash;
             reg_len_msg   <= i_run_len_msg;
             reg_len_ctx   <= i_run_len_ctx;
@@ -863,9 +886,16 @@ module m_vlsit_dsig_ec #(
           end
         end
         ENUM_ST_ENTRY: begin
+          reg_ins_vld <= 1'b0;
           reg_pc <= w_entry;
         end
         ENUM_ST_EXEC: begin
+          if (w_fetch) begin
+            reg_insf    <= w_ins_rom;
+            reg_ins_vld <= 1'b1;
+          end
+          else begin
+          reg_ins_vld <= 1'b0;
           reg_ins <= w_ins;
           reg_pc  <= reg_pc + 13'd1;
           case (w_op)
@@ -1018,6 +1048,7 @@ module m_vlsit_dsig_ec #(
               reg_pc <= reg_pc + 13'd1;
             end
           endcase
+          end
         end
         ENUM_ST_MUL: begin
           reg_acc <= w_mul_next;

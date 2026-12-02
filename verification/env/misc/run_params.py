@@ -32,6 +32,11 @@ LEGAL = [
                                    PARA_EN_DPA_PQ=1)),
     ('PARA_MUL_W 32', dict(EC, PARA_MUL_W=32)),
     ('PARA_MUL_W 128', dict(EC, PARA_MUL_W=128)),
+    ('CFG-KEX: key agreement X25519 and P-256 with the key interface', dict(PARA_EN_ED25519=1, PARA_EN_ECDSA_P256=1, PARA_OP_SIGN=0x21, PARA_OP_VRFY=0x21,
+                                                                            PARA_OP_KEX=0x21, PARA_EN_KEYIF=1, PARA_EN_AXI=1, PARA_EN_VAS=1, PARA_EN_DPA_EC=1)),
+    ('PARA_PIPE_ROM 1 with key agreement of every curve', dict(PARA_EN_ED25519=1, PARA_EN_ED448=1, PARA_EN_ECDSA_P256=1, PARA_EN_ECDSA_P384=1,
+                                                                 PARA_EN_ECDSA_P521=1, PARA_EN_ECDSA_K256=1, PARA_OP_VRFY=0x1E9, PARA_OP_KEX=0x1E9,
+                                                                 PARA_EN_KEYREG=1, PARA_PIPE_ROM=1)),
 ]
 ILLEGAL = [
     ('PARA_AXI_DW 32', dict(PARA_EN_AXI=1, PARA_AXI_DW=32), 'PARA_AXI_DW_shall_be_64'),
@@ -61,6 +66,12 @@ ILLEGAL = [
      'PARA_BUF_BYTES_smaller_than_signature_and_public_key'),
     ('buffer too small for SLH-DSA-SHA2-256f', dict(PARA_EN_SLHDSA=1, PARA_SLHDSA_SETS=0x20, PARA_OP_VRFY=0x1000, PARA_BUF_BYTES=32768),
      'PARA_BUF_BYTES_smaller_than_signature_and_public_key'),
+    ('key agreement of an algorithm not built', dict(EC, PARA_OP_KEX=0x1), 'PARA_OP_masks_name_an_algorithm'),
+    ('key agreement of Ed25519ctx (no such operation)', dict(PARA_EN_ED25519=1, PARA_EN_ED25519CTX=1, PARA_OP_VRFY=0x3, PARA_OP_KEX=0x2, PARA_EN_KEYREG=1),
+     'PARA_OP_masks_name_an_algorithm'),
+    ('key agreement without key source', dict(PARA_EN_ECDSA_P256=1, PARA_OP_VRFY=0x20, PARA_OP_KEX=0x20),
+     'signing_or_key_generation_needs_PARA_EN_KEYIF_or_PARA_EN_KEYREG'),
+    ('PARA_PIPE_ROM 2', dict(EC, PARA_PIPE_ROM=2), 'PARA_PIPE_ROM_shall_be_0_or_1'),
     ('signing without key source', dict(EC, PARA_EN_KEYREG=0), 'signing_or_key_generation_needs_PARA_EN_KEYIF_or_PARA_EN_KEYREG'),
 ]
 

@@ -38,8 +38,10 @@ def per_alg(kind):
                   ['0x0 not built', '0x1 built'], 'none',
                   'Follows the build parameter of the algorithm; the value is constant after reset.')
             t = 'ro'
-        elif kind in ('cap_kgen', 'cap_sign', 'cap_vrfy'):
-            op = {'cap_kgen': 'key generation', 'cap_sign': 'signing', 'cap_vrfy': 'verification'}[kind]
+        elif kind in ('cap_kgen', 'cap_sign', 'cap_vrfy', 'cap_kex'):
+            op = {'cap_kgen': 'key generation', 'cap_sign': 'signing', 'cap_vrfy': 'verification', 'cap_kex': 'key agreement'}[kind]
+            if kind == 'cap_kex':
+                n = {'Ed25519': 'X25519 (algorithm index 0)', 'Ed448': 'X448 (algorithm index 3)'}.get(n, n)
             d = D(n + ' ' + op + ' built flag', 'Reports whether the ' + op + ' path of ' + n + ' exists in this build of the IP.',
                   'Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.',
                   ['0x0 not built', '0x1 built'], 'none',
@@ -101,6 +103,7 @@ regs.append(R('dsig_cap_alg', '0x4', 'Digital signature algorithm capability reg
 regs.append(R('dsig_cap_kgen', '0x8', 'Digital signature key generation capability register. Reports which algorithms have key generation built.', per_alg('cap_kgen')))
 regs.append(R('dsig_cap_sign', '0xC', 'Digital signature signing capability register. Reports which algorithms have signing built.', per_alg('cap_sign')))
 regs.append(R('dsig_cap_vrfy', '0x10', 'Digital signature verification capability register. Reports which algorithms have verification built.', per_alg('cap_vrfy')))
+regs.append(R('dsig_cap_kex', '0x30', 'Digital signature key agreement capability register. Reports which algorithms have key agreement built: X25519 (index 0), X448 (index 3) and ECDH on P-256, P-384, P-521 and secp256k1 (indexes 5 to 8).', per_alg('cap_kex')))
 
 regs.append(R('dsig_cap_slh', '0x14', 'Digital signature SLH-DSA set capability register. Reports which SLH-DSA parameter sets are built.', [
     F('sets', '[11:0]', 'ro', '0x0', D('SLH-DSA built set mask', 'Bit n is 1 when SLH-DSA parameter set number n of the table in section 10 is built.',
@@ -159,7 +162,7 @@ regs.append(R('dsig_lock', '0x4C', 'Digital signature lock register. Freezes the
         'Cleared only by a reset of the core.')),
     RES('[31:9]')]))
 
-regs.append(R('dsig_op', '0x50', 'Digital signature operation register. Selects the algorithm, the operation and the modes of the next start command.', [
+regs.append(R('dsig_op', '0x50', 'Digital signature operation register. Selects the algorithm, the operation (key generation, signing, verification or key agreement) and the modes of the next start command.', [
     F('alg', '[3:0]', 'rw', '0x0', D('Algorithm index', 'Selects the algorithm that the next start command runs.',
         'Program before the start command; the index is checked against the algorithm built flag and the effective enable bit.',
         ['0x0 Ed25519;', '0x1 Ed25519ctx;', '0x2 Ed25519ph;', '0x3 Ed448;', '0x4 Ed448ph;', '0x5 ECDSA P-256;', '0x6 ECDSA P-384;', '0x7 ECDSA P-521;',
@@ -168,10 +171,10 @@ regs.append(R('dsig_op', '0x50', 'Digital signature operation register. Selects 
          '0x8 ECDSA secp256k1', '0x9 ML-DSA-44', '0xA ML-DSA-65', '0xB ML-DSA-87', '0xC SLH-DSA', '0xD LMS/HSS', '0xE XMSS/XMSS^MT'],
         'code', 'The code 0xF is reserved; a reserved or not built code sets the unsupported-operation error.')),
     RES('[7:4]'),
-    F('op', '[9:8]', 'rw', '0x2', D('Operation select', 'Selects key generation, signing or verification for the next start command.',
+    F('op', '[9:8]', 'rw', '0x2', D('Operation select', 'Selects key generation, signing, verification or key agreement for the next start command.',
         'Program before the start command; the operation must be built for the selected algorithm.',
-        ['0x0 key generation', '0x1 signing', '0x2 verification (reset value)', '0x3 reserved'], 'code',
-        'SLH-DSA, LMS/HSS and XMSS/XMSS^MT accept only verification in this version.')),
+        ['0x0 key generation', '0x1 signing', '0x2 verification (reset value)', '0x3 key agreement'], 'code',
+        'SLH-DSA, LMS/HSS and XMSS/XMSS^MT accept only verification in this version; key agreement exists only for the algorithm indexes 0 (X25519), 3 (X448) and 5 to 8 (ECDH) and is reported by dsig_cap_kex.')),
     RES('[11:10]'),
     F('form', '[13:12]', 'rw', '0x0', D('Message form', 'Selects whether the message is in the buffer (pure) or only its digest is supplied (prehash).',
         'Program before the start command; the form must be built.',

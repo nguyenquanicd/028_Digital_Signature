@@ -1,0 +1,11 @@
+M16 KILLED    ['VEC 3 FAIL cycles=134883', 'VEC 8 FAIL cycles=258967']
+M17 KILLED    ['VEC 4 FAIL cycles=134880', 'VEC 9 FAIL cycles=258964']
+M18 KILLED    ['VEC 5 FAIL cycles=134879', 'VEC 10 FAIL cycles=258963']
+M19 KILLED    ['VEC 7 FAIL cycles=46742', 'VEC 9 FAIL cycles=46742']
+M20 KILLED    ['AssertionError']
+M21 KILLED    ['VEC 1 FAIL cycles=46742', 'VEC 6 FAIL cycles=46742']
+M22 KILLED    ['VEC 6 FAIL cycles=11', 'VEC 11 FAIL cycles=13']
+M23 KILLED    ['VEC 0 FAIL cycles=47337', 'VEC 1 FAIL cycles=47337']
+M24 KILLED    ['VEC 0 FAIL cycles=134825', 'VEC 1 FAIL cycles=134825']
+run_mutants: 9 of 9 mutants killed
+RESULT: PASS

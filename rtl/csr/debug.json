@@ -832,6 +832,130 @@
             ]
         },
         {
+            "Register Name": "dsig_cap_kex",
+            "Offset": "0x0030",
+            "Repeat Mode": "NONE",
+            "Count or Default": "1",
+            "Offset Stride": "4",
+            "Maximum Count": "1",
+            "Reset Value": "0x00000000",
+            "Description": "Digital signature key agreement capability register. Reports which algorithms have key agreement built: X25519 (index 0), X448 (index 3) and ECDH on P-256, P-384, P-521 and secp256k1 (indexes 5 to 8).",
+            "Bits": [
+                {
+                    "Bit Name": "reserved",
+                    "Bit Type": "ro",
+                    "Bit Field": "[31:15]",
+                    "Reset Value": "0x0",
+                    "Description": "This field is unused.\nRead-as-zero and write-ignored."
+                },
+                {
+                    "Bit Name": "xmss",
+                    "Bit Type": "ro",
+                    "Bit Field": "[14]",
+                    "Reset Value": "0x0",
+                    "Description": "XMSS/XMSS^MT key agreement built flag. Reports whether the key agreement path of XMSS/XMSS^MT exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "lms",
+                    "Bit Type": "ro",
+                    "Bit Field": "[13]",
+                    "Reset Value": "0x0",
+                    "Description": "LMS/HSS key agreement built flag. Reports whether the key agreement path of LMS/HSS exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "slhdsa",
+                    "Bit Type": "ro",
+                    "Bit Field": "[12]",
+                    "Reset Value": "0x0",
+                    "Description": "SLH-DSA key agreement built flag. Reports whether the key agreement path of SLH-DSA exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "mldsa87",
+                    "Bit Type": "ro",
+                    "Bit Field": "[11]",
+                    "Reset Value": "0x0",
+                    "Description": "ML-DSA-87 key agreement built flag. Reports whether the key agreement path of ML-DSA-87 exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "mldsa65",
+                    "Bit Type": "ro",
+                    "Bit Field": "[10]",
+                    "Reset Value": "0x0",
+                    "Description": "ML-DSA-65 key agreement built flag. Reports whether the key agreement path of ML-DSA-65 exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "mldsa44",
+                    "Bit Type": "ro",
+                    "Bit Field": "[9]",
+                    "Reset Value": "0x0",
+                    "Description": "ML-DSA-44 key agreement built flag. Reports whether the key agreement path of ML-DSA-44 exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "k256",
+                    "Bit Type": "ro",
+                    "Bit Field": "[8]",
+                    "Reset Value": "0x0",
+                    "Description": "ECDSA secp256k1 key agreement built flag. Reports whether the key agreement path of ECDSA secp256k1 exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "p521",
+                    "Bit Type": "ro",
+                    "Bit Field": "[7]",
+                    "Reset Value": "0x0",
+                    "Description": "ECDSA P-521 key agreement built flag. Reports whether the key agreement path of ECDSA P-521 exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "p384",
+                    "Bit Type": "ro",
+                    "Bit Field": "[6]",
+                    "Reset Value": "0x0",
+                    "Description": "ECDSA P-384 key agreement built flag. Reports whether the key agreement path of ECDSA P-384 exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "p256",
+                    "Bit Type": "ro",
+                    "Bit Field": "[5]",
+                    "Reset Value": "0x0",
+                    "Description": "ECDSA P-256 key agreement built flag. Reports whether the key agreement path of ECDSA P-256 exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "ed448ph",
+                    "Bit Type": "ro",
+                    "Bit Field": "[4]",
+                    "Reset Value": "0x0",
+                    "Description": "Ed448ph key agreement built flag. Reports whether the key agreement path of Ed448ph exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "ed448",
+                    "Bit Type": "ro",
+                    "Bit Field": "[3]",
+                    "Reset Value": "0x0",
+                    "Description": "X448 (algorithm index 3) key agreement built flag. Reports whether the key agreement path of X448 (algorithm index 3) exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "ed25519ph",
+                    "Bit Type": "ro",
+                    "Bit Field": "[2]",
+                    "Reset Value": "0x0",
+                    "Description": "Ed25519ph key agreement built flag. Reports whether the key agreement path of Ed25519ph exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "ed25519ctx",
+                    "Bit Type": "ro",
+                    "Bit Field": "[1]",
+                    "Reset Value": "0x0",
+                    "Description": "Ed25519ctx key agreement built flag. Reports whether the key agreement path of Ed25519ctx exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                },
+                {
+                    "Bit Name": "ed25519",
+                    "Bit Type": "ro",
+                    "Bit Field": "[0]",
+                    "Reset Value": "0x0",
+                    "Description": "X25519 (algorithm index 0) key agreement built flag. Reports whether the key agreement path of X25519 (algorithm index 0) exists in this build of the IP.\n\nUsage: Read before issuing a start command for this operation; a command for an operation that is not built sets the unsupported-operation error.\n\nValues:\n0x0 not built;\n0x1 built.\n\nUnit: none\n\nLimits: Constant after reset; always 0 when the algorithm itself is not built."
+                }
+            ]
+        },
+        {
             "Register Name": "dsig_ctrl",
             "Offset": "0x0040",
             "Repeat Mode": "NONE",
@@ -1153,7 +1277,7 @@
             "Offset Stride": "4",
             "Maximum Count": "1",
             "Reset Value": "0x00000200",
-            "Description": "Digital signature operation register. Selects the algorithm, the operation and the modes of the next start command.",
+            "Description": "Digital signature operation register. Selects the algorithm, the operation (key generation, signing, verification or key agreement) and the modes of the next start command.",
             "Bits": [
                 {
                     "Bit Name": "reserved",
@@ -1237,7 +1361,7 @@
                     "Bit Type": "rw",
                     "Bit Field": "[9:8]",
                     "Reset Value": "0x2",
-                    "Description": "Operation select. Selects key generation, signing or verification for the next start command.\n\nUsage: Program before the start command; the operation must be built for the selected algorithm.\n\nValues:\n0x0 key generation;\n0x1 signing;\n0x2 verification (reset value);\n0x3 reserved.\n\nUnit: code\n\nLimits: SLH-DSA, LMS/HSS and XMSS/XMSS^MT accept only verification in this version."
+                    "Description": "Operation select. Selects key generation, signing, verification or key agreement for the next start command.\n\nUsage: Program before the start command; the operation must be built for the selected algorithm.\n\nValues:\n0x0 key generation;\n0x1 signing;\n0x2 verification (reset value);\n0x3 key agreement.\n\nUnit: code\n\nLimits: SLH-DSA, LMS/HSS and XMSS/XMSS^MT accept only verification in this version; key agreement exists only for the algorithm indexes 0 (X25519), 3 (X448) and 5 to 8 (ECDH) and is reported by dsig_cap_kex."
                 },
                 {
                     "Bit Name": "reserved",

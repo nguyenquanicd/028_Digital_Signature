@@ -12,7 +12,8 @@ IP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '
 
 def ports():
     t = open(IP + '/rtl/m_vlsit_dsig_top.sv', encoding='utf-8').read()
-    body = t[t.index(') (', t.index('module m_vlsit_dsig_top')):t.index(');', t.index('module m_vlsit_dsig_top'))]
+    j = t.index(') (', t.index('module m_vlsit_dsig_top'))
+    body = t[j:t.index(');', j)]
     return {m.group(2): m.group(1) for m in re.finditer(r'^\s*(input|output)\s+(?:wire|logic)\s*(?:\[[^\]]*\])?\s*(\w+)', body, re.M)}
 
 

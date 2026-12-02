@@ -34,7 +34,7 @@
 
   // Operation snapshot seen by the models (the CSR values at the start pulse)
   reg [3:0]  m_alg;
-  reg [1:0]  m_op;
+  reg [2:0]  m_op;           // engine operation: 0 key generation, 1 signing, 2 verification, 4 key agreement, 5 scrub
   reg [16:0] m_off_res;
   reg [16:0] m_off_msg;
 
@@ -110,7 +110,7 @@
             if (e_cnt > 0) e_cnt <= e_cnt - 1;
             else if (k_eng_err) begin
               eng_err <= 1'b1; eng_err_flags <= k_eng_err_flags; e_state <= 0;
-            end else if (m_op != 2'd2 && k_eng_words > 0) begin
+            end else if (m_op != 3'd2 && k_eng_words > 0) begin
               e_state <= 2;
             end else begin
               e_state <= 3;
@@ -119,7 +119,7 @@
           2: begin
             eng_wr_en   <= 1'b1;
             eng_wr_addr <= m_off_res[9:3] + e_wi[6:0];
-            eng_wr_data <= {16'hA55A, 16'(m_alg), 16'(m_op), 16'(e_wi)};
+            eng_wr_data <= {16'hA55A, 16'(m_alg), (m_op == 3'd4) ? 16'd3 : 16'(m_op), 16'(e_wi)};
             eng_wr_strb <= 8'hFF;
             eng_wr_en   <= 1'b1;
             eng_words_written <= e_wi + 1;

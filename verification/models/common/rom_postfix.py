@@ -33,6 +33,8 @@ def finish(path):
     lines = head + lines[j + 1:]
     # group comment at the start of the port list
     k = next(i for i, l in enumerate(lines) if l.startswith('module '))
+    if lines[k].rstrip().endswith('#('):
+        k = next(i for i in range(k, len(lines)) if lines[i].startswith(') ('))
     lines.insert(k + 1, '  // Lookup ports')
     t = '\n'.join(lines)
     # widths of the output ports

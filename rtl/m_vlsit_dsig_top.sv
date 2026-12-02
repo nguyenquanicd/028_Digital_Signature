@@ -114,6 +114,14 @@ module m_vlsit_dsig_top #(
   // Parameter values: 15-bit mask, only built algorithms; default is 0.
   // Parameter unit: mask
   parameter logic [31:0] PARA_OP_VRFY = 0,
+  // Parameter Description: algorithms with key agreement built, indexed by the algorithm code.
+  // Parameter values: bits 0, 3, 5 to 8 (X25519, X448, ECDH on four curves); default 0.
+  // Parameter unit: mask
+  parameter logic [31:0] PARA_OP_KEX = 0,
+  // Parameter Description: timing option of the EC engine, program ROM output registered.
+  // Parameter values: 0 or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE_ROM = 0,
   // Parameter Description: pure message form.
   // Parameter values: 0 or 1, at least one of PARA_EN_PURE and PARA_EN_PREHASH is 1; default is 1.
   // Parameter unit: none
@@ -223,6 +231,8 @@ module m_vlsit_dsig_top #(
   localparam logic [31:0] LPARA_CAP_KGEN = PARA_OP_KGEN & LPARA_CAP_ALG & 32'h0000_0FFF,
   localparam logic [31:0] LPARA_CAP_SIGN = PARA_OP_SIGN & LPARA_CAP_ALG & 32'h0000_0FFF,
   localparam logic [31:0] LPARA_CAP_VRFY = PARA_OP_VRFY & LPARA_CAP_ALG,
+  localparam logic [31:0] LPARA_CAP_KEX = PARA_OP_KEX & LPARA_CAP_ALG & 32'h0000_01E9,
+  localparam logic [31:0] LPARA_KEX_WIPE = {31'd0, |LPARA_CAP_KEX},
   localparam logic [31:0] LPARA_HAS_EC = {31'd0, |LPARA_CAP_ALG[8:0]},
   localparam logic [31:0] LPARA_HAS_LAT = {31'd0, |LPARA_CAP_ALG[11:9]},
   localparam logic [31:0] LPARA_HAS_HBS = {31'd0, |LPARA_CAP_ALG[14:12]},
@@ -370,8 +380,12 @@ module m_vlsit_dsig_top #(
       m_vlsit_dsig_top_error_PARA_EN_VAS_needs_a_signing_path u_err ();
     end
     if ((((PARA_OP_KGEN | PARA_OP_SIGN | PARA_OP_VRFY) & ~LPARA_CAP_ALG) != 32'd0) |
-        (((PARA_OP_KGEN | PARA_OP_SIGN) & 32'h0000_7000) != 32'd0)) begin : g_chk_op
+        (((PARA_OP_KGEN | PARA_OP_SIGN) & 32'h0000_7000) != 32'd0) |
+        (((PARA_OP_KEX & ~LPARA_CAP_ALG) | (PARA_OP_KEX & 32'hFFFF_FE16)) != 32'd0)) begin : g_chk_op
       m_vlsit_dsig_top_error_PARA_OP_masks_name_an_algorithm_or_operation_not_built u_err ();
+    end
+    if (PARA_PIPE_ROM > 32'd1) begin : g_chk_pipe_rom
+      m_vlsit_dsig_top_error_PARA_PIPE_ROM_shall_be_0_or_1 u_err ();
     end
     if ((PARA_MUL_W != 32'd32) & (PARA_MUL_W != 32'd64) & (PARA_MUL_W != 32'd128)) begin : g_chk_mulw
       m_vlsit_dsig_top_error_PARA_MUL_W_shall_be_32_64_or_128 u_err ();
@@ -380,7 +394,7 @@ module m_vlsit_dsig_top #(
       m_vlsit_dsig_top_error_PARA_BUF_BYTES_smaller_than_signature_and_public_key u_err ();
     end
     if ((PARA_EN_KEYIF[0] | PARA_EN_KEYREG[0]) == 1'b0) begin : g_chk_key
-      if ((LPARA_CAP_KGEN | LPARA_CAP_SIGN) != 32'd0) begin : g_chk_key_needed
+      if ((LPARA_CAP_KGEN | LPARA_CAP_SIGN | LPARA_CAP_KEX) != 32'd0) begin : g_chk_key_needed
         m_vlsit_dsig_top_error_signing_or_key_generation_needs_PARA_EN_KEYIF_or_PARA_EN_KEYREG u_err ();
       end
     end
@@ -467,7 +481,7 @@ module m_vlsit_dsig_top #(
   // Run snapshot of the control block
   logic [2:0]   w_eng_start;
   logic [3:0]   w_run_alg;
-  logic [1:0]   w_run_op;
+  logic [2:0]   w_run_op;
   logic [1:0]   w_run_form;
   logic         w_run_hedged;
   logic [1:0]   w_run_nonce;
@@ -705,6 +719,21 @@ module m_vlsit_dsig_top #(
     .i_dsig_cap_vrfy_slhdsa     (LPARA_CAP_VRFY[12]),
     .i_dsig_cap_vrfy_lms        (LPARA_CAP_VRFY[13]),
     .i_dsig_cap_vrfy_xmss       (LPARA_CAP_VRFY[14]),
+    .i_dsig_cap_kex_ed25519      (LPARA_CAP_KEX[0]),
+    .i_dsig_cap_kex_ed25519ctx   (LPARA_CAP_KEX[1]),
+    .i_dsig_cap_kex_ed25519ph    (LPARA_CAP_KEX[2]),
+    .i_dsig_cap_kex_ed448        (LPARA_CAP_KEX[3]),
+    .i_dsig_cap_kex_ed448ph      (LPARA_CAP_KEX[4]),
+    .i_dsig_cap_kex_p256         (LPARA_CAP_KEX[5]),
+    .i_dsig_cap_kex_p384         (LPARA_CAP_KEX[6]),
+    .i_dsig_cap_kex_p521         (LPARA_CAP_KEX[7]),
+    .i_dsig_cap_kex_k256         (LPARA_CAP_KEX[8]),
+    .i_dsig_cap_kex_mldsa44      (LPARA_CAP_KEX[9]),
+    .i_dsig_cap_kex_mldsa65      (LPARA_CAP_KEX[10]),
+    .i_dsig_cap_kex_mldsa87      (LPARA_CAP_KEX[11]),
+    .i_dsig_cap_kex_slhdsa       (LPARA_CAP_KEX[12]),
+    .i_dsig_cap_kex_lms          (LPARA_CAP_KEX[13]),
+    .i_dsig_cap_kex_xmss         (LPARA_CAP_KEX[14]),
     .i_dsig_cap_slh_sets   (PARA_SLHDSA_SETS[11:0]),
     .i_dsig_cap_lms_lms    (PARA_LMS_SETS[19:0]),
     .i_dsig_cap_xmss_sets  (PARA_XMSS_SETS_LO),
@@ -944,6 +973,8 @@ module m_vlsit_dsig_top #(
     .PARA_CAP_KGEN     (LPARA_CAP_KGEN),
     .PARA_CAP_SIGN     (LPARA_CAP_SIGN),
     .PARA_CAP_VRFY     (LPARA_CAP_VRFY),
+    .PARA_CAP_KEX      (LPARA_CAP_KEX),
+    .PARA_KEX_WIPE     (LPARA_KEX_WIPE),
     .PARA_EN_PURE      (PARA_EN_PURE),
     .PARA_EN_PREHASH   (PARA_EN_PREHASH),
     .PARA_EN_LOCK      (PARA_EN_LOCK),
@@ -1253,7 +1284,9 @@ module m_vlsit_dsig_top #(
       m_vlsit_dsig_ec #(
         .PARA_WA           (LPARA_WA),
         .PARA_EN_DPA       (PARA_EN_DPA_EC),
-        .PARA_MUL_W        (PARA_MUL_W)
+        .PARA_MUL_W        (PARA_MUL_W),
+        .PARA_KEX_MASK     (LPARA_CAP_KEX),
+        .PARA_PIPE_ROM     (PARA_PIPE_ROM)
       ) u_ec (
         .i_clk_core        (i_clk_core),
         .i_rst_n_core      (i_rst_n_core),
@@ -1344,7 +1377,7 @@ module m_vlsit_dsig_top #(
         .i_start           (w_lat_start),
         .i_vas_start       (w_lat_vas_start),
         .i_run_alg         (w_run_alg),
-        .i_run_op          (w_run_op),
+        .i_run_op          (w_run_op[1:0]),
         .i_run_form        (w_run_form),
         .i_run_hedged      (w_run_hedged),
         .i_run_hash        (w_run_hash),

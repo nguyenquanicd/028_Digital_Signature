@@ -62,3 +62,21 @@ tmp/
 !*.wlf
 !*.vpd
 !*.ghw
+
+# Run output of the verification flow (regenerate with verification/env/misc/regress_all.py): vectors, logs, build trees,
+# coverage data, mutant copies and the other intermediate files of the simulation folder. Kept in Git: the waveform evidence
+# of the specification (waveforms_sim, waveforms_kex) and the three result files that the specification cites.
+verification/sim/*
+!verification/sim/waveforms_sim/
+!verification/sim/waveforms_kex/
+!verification/sim/mutants.txt
+!verification/sim/mutants_extra.txt
+!verification/sim/mutants_kex.txt
+verification/vectors/
+# Work folders and logs of the formal runs (the sources are the .sby files and the property files beside them).
+verification/formal/harb/
+verification/formal/harb_mut/
+verification/formal/*_run.txt
+# Scratch files of the tools
+*.sqlite
+*.jsonl

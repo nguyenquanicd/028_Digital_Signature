@@ -49,14 +49,14 @@ M = [
     ('M11', CTL, "LPARA_POL_ED:   w_sigok_nxt = w_ed_nxt;", "LPARA_POL_ED:   w_sigok_nxt = w_ml_nxt;", 'DEC-030 hybrid policy Ed25519 valid'),
     ('M12', CTL, "casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;",
      "casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 abort clears the secrets'),
-    ('M13', CTL, "      o_eng_start[0] = w_ec_group;\n      o_eng_start[1] = w_is_mldsa;", "      o_eng_start[0] = w_ec_group | w_is_mldsa;\n      o_eng_start[1] = 1'b0;", 'section 14.2 engine group of ML-DSA'),
+    ('M13', CTL, "      o_eng_start[0] = w_ec_group | w_scr_sel;\n      o_eng_start[1] = w_is_mldsa & ~w_scr_sel;", "      o_eng_start[0] = w_ec_group | w_scr_sel | w_is_mldsa;\n      o_eng_start[1] = 1'b0;", 'section 14.2 engine group of ML-DSA'),
     ('M14', CTL, "        if (i_zero_done)\n          w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", "        w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 CLEAR waits for the cleared level'),
     ('M15', CTL, "          4'b01??: w_fsm_ctl_nxt_state = ENUM_ST_ERR;\n          4'b0011: w_fsm_ctl_nxt_state = ENUM_ST_RNG;",
      "          4'b01??: w_fsm_ctl_nxt_state = ENUM_ST_RUN;\n          4'b0011: w_fsm_ctl_nxt_state = ENUM_ST_RNG;", 'ERR-009 key timeout ends the operation'),
     ('M16', CTL, "assign w_done_ev = (reg_fsm_ctl_current_state == ENUM_ST_RESULT) | (reg_fsm_ctl_current_state == ENUM_ST_ERR);",
      "assign w_done_ev = (reg_fsm_ctl_current_state == ENUM_ST_ERR);", 'ENUM_ST_RESULT raises the done event'),
     ('M17', CTL, "reg_sigok <= w_sigok_nxt;", "reg_sigok <= ~w_sigok_nxt;", 'OP-004 sigok is the verification result'),
-    ('M18', CTL, "          2'b01:   w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;", "          2'b01:   w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'section 10.1 clear command enters ENUM_ST_CLEAR'),
+    ('M18', CTL, "            else\n              w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;\n          end\n          default: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", "            else\n              w_fsm_ctl_nxt_state = ENUM_ST_IDLE;\n          end\n          default: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'section 10.1 clear command enters ENUM_ST_CLEAR'),
     ('M19', CTL, "(w_state_bad ? LPARA_ALM_FAULT[2:0] : 3'd0) |", "3'd0 |", 'DEC-035 unused encoding sets the fault alarm'),
     ('M20', CTL, "LPARA_ERRF_ENTTMO[11:0]) != 12'd0)) ? LPARA_ALM_RNGFAIL", "LPARA_ERRF_ENTTMO[11:0] & 12'd0) != 12'd0)) ? LPARA_ALM_RNGFAIL", 'ERR-008 entropy timeout sets rngfail'),
     ('M21', CTL, "(w_is_mldsa & w_is_sign & reg_run_hedged) |", "(w_is_mldsa & w_is_sign) |", 'DEC-031 random only for hedged ML-DSA'),
@@ -82,6 +82,24 @@ M = [
     ('B08', BUF, "reg_err_busy   <= w_win_wr_ev & i_busy;", "reg_err_busy   <= 1'b0;", 'ERR-012 window write while busy'),
     ('B09', BUF, "reg_err_ovf    <= (w_win_wr_ev | w_win_rd_ev) & ~w_win_inr & ~i_busy;", "reg_err_ovf    <= (w_win_wr_ev) & ~w_win_inr & ~i_busy;", 'ERR-006 window read outside the buffer'),
     ('B10', BUF, "assign o_win_addr_we    = reg_win_wr_pend | w_win_rd_ok;", "assign o_win_addr_we    = reg_win_wr_pend;", 'section 10.5 the address advances after a read'),
+    # key agreement and the wipe of the shared secret (REQ-FUNC-013, DEC-054); these run in the build with TB_CAP_KEX 0x1A0
+    ('M41', CTL, "      LPARA_OP_KEX:  w_f_opuns = w_f_opuns | ~PARA_CAP_KEX[w_alg_idx5];",
+     "      LPARA_OP_KEX:  w_f_opuns = 1'b1;", 'REQ-FUNC-013 key agreement refused although built'),
+    ('M42', CTL, "assign w_needs_key = (w_op32 == LPARA_OP_KGEN) | w_is_sign | w_is_kex;",
+     "assign w_needs_key = (w_op32 == LPARA_OP_KGEN) | w_is_sign;", 'REQ-FUNC-013 key agreement runs without the key'),
+    ('M43', CTL, "assign o_run_off_res = w_scr_sel ? reg_scr_off : reg_run_off_res;",
+     "assign o_run_off_res = reg_run_off_res;", 'REQ-SEC-005 the wipe uses the current offset, not the saved one'),
+    ('M44', CTL, "      else if (w_kex_clr)\n        reg_kex_pend <= 1'b0;",
+     "", 'REQ-SEC-005 the wipe stays pending after it ran'),
+    ('M45', CTL, "assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_clr & ~w_start_ok & reg_kex_pend;",
+     "assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_clr & ~w_start_ok;",
+     'REQ-SEC-005 the clear command wipes also when nothing is pending'),
+    ('M46', CTL, "if (w_is_ecdsa & (w_is_sign | w_is_vrfy) & (w_dig_len < w_min_len))",
+     "if (w_is_ecdsa & (w_is_sign | w_is_vrfy | w_is_kex) & (w_dig_len < w_min_len))", 'DEC-032 applied to key agreement, which has no digest'),
+    ('M47', CTL, "        reg_scr_alg  <= reg_run_alg;\n        reg_scr_off  <= reg_run_off_res;",
+     "        reg_scr_alg  <= reg_run_alg;", 'REQ-SEC-005 the wipe offset is not saved'),
+    ('M48', CTL, "      else if (reg_fsm_ctl_current_state == ENUM_ST_CLEAR)\n        reg_scrub <= 1'b0;", "",
+     'REQ-SEC-005 the wipe flag stays set after the wipe'),
 ]
 
 
@@ -105,7 +123,8 @@ def make_copy(mid, fname, old, new, n):
             lines.append(os.path.normpath(os.path.join(RTL, s)).replace('\\', '/'))
     open(os.path.join(d, 'filelist.f'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     out = os.path.join(MUT, mid, 'tb.vvp')
-    cmd = ['iverilog', '-g2012', '-DVLSIT_SYNTHESIS', '-DCSR_ASYNC=1', '-s', 'tb_dsig_p1', '-I', HERE, '-I', MODELS, '-I', TESTS,
+    kx = ['-DTB_CAP_KEX=416'] if re.match(r'^M4[1-9]$', mid) else []         # the key-agreement mutants run in the build that has it
+    cmd = ['iverilog', '-g2012', '-DVLSIT_SYNTHESIS', '-DCSR_ASYNC=1'] + kx + ['-s', 'tb_dsig_p1', '-I', HERE, '-I', MODELS, '-I', TESTS,
            '-o', out, '-f', os.path.join(d, 'filelist.f')]
     cmd += [os.path.join(HERE, f) for f in ('dsig_p1_wrap.sv', 'dsig_apb_assert.sv', 'dsig_p1_assert.sv', 'dsig_wf_probe.sv')]
     cmd += [os.path.join(TESTS, 'tb_dsig_p1.sv')]

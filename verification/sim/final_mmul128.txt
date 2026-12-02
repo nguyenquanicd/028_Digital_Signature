@@ -1,2 +1,0 @@
-tb_mmul: w 128, 132 vectors, 0 failed
-RESULT: PASS

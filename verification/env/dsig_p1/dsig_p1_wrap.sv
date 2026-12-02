@@ -12,6 +12,8 @@ module dsig_p1_wrap #(
   parameter logic [31:0] PARA_CAP_KGEN      = 32'h0FFF,
   parameter logic [31:0] PARA_CAP_SIGN      = 32'h0FFF,
   parameter logic [31:0] PARA_CAP_VRFY      = 32'h7FFF,
+  parameter logic [31:0] PARA_CAP_KEX       = 32'h000,
+  parameter logic [31:0] PARA_KEX_WIPE      = 0,
   parameter logic [31:0] PARA_EN_PURE       = 1,
   parameter logic [31:0] PARA_EN_PREHASH    = 1,
   parameter logic [31:0] PARA_EN_LOCK       = 1,
@@ -164,7 +166,7 @@ module dsig_p1_wrap #(
   wire [31:0] w_win_rd_data;
   wire [31:0] w_key [0:16];
   wire [3:0]  w_run_alg;
-  wire [1:0]  w_run_op;
+  wire [2:0]  w_run_op;
 
   // Constant capability words derived from the parameters (section 11.3)
   localparam logic [31:0] LPARA_FEAT_FIXED = 32'h0000_007C;
@@ -257,6 +259,21 @@ module dsig_p1_wrap #(
     .i_dsig_cap_vrfy_slhdsa     (PARA_CAP_VRFY[12]),
     .i_dsig_cap_vrfy_lms        (PARA_CAP_VRFY[13]),
     .i_dsig_cap_vrfy_xmss       (PARA_CAP_VRFY[14]),
+    .i_dsig_cap_kex_ed25519      (PARA_CAP_KEX[0]),
+    .i_dsig_cap_kex_ed25519ctx   (PARA_CAP_KEX[1]),
+    .i_dsig_cap_kex_ed25519ph    (PARA_CAP_KEX[2]),
+    .i_dsig_cap_kex_ed448        (PARA_CAP_KEX[3]),
+    .i_dsig_cap_kex_ed448ph      (PARA_CAP_KEX[4]),
+    .i_dsig_cap_kex_p256         (PARA_CAP_KEX[5]),
+    .i_dsig_cap_kex_p384         (PARA_CAP_KEX[6]),
+    .i_dsig_cap_kex_p521         (PARA_CAP_KEX[7]),
+    .i_dsig_cap_kex_k256         (PARA_CAP_KEX[8]),
+    .i_dsig_cap_kex_mldsa44      (PARA_CAP_KEX[9]),
+    .i_dsig_cap_kex_mldsa65      (PARA_CAP_KEX[10]),
+    .i_dsig_cap_kex_mldsa87      (PARA_CAP_KEX[11]),
+    .i_dsig_cap_kex_slhdsa       (PARA_CAP_KEX[12]),
+    .i_dsig_cap_kex_lms          (PARA_CAP_KEX[13]),
+    .i_dsig_cap_kex_xmss         (PARA_CAP_KEX[14]),
     .i_dsig_cap_slh_sets   (PARA_SLHDSA_SETS[11:0]),
     .i_dsig_cap_lms_lms    (PARA_LMS_SETS[19:0]),
     .i_dsig_cap_xmss_sets  (PARA_XMSS_SETS_LO),
@@ -467,6 +484,8 @@ module dsig_p1_wrap #(
     .PARA_CAP_KGEN    (PARA_CAP_KGEN),
     .PARA_CAP_SIGN    (PARA_CAP_SIGN),
     .PARA_CAP_VRFY    (PARA_CAP_VRFY),
+    .PARA_CAP_KEX     (PARA_CAP_KEX),
+    .PARA_KEX_WIPE    (PARA_KEX_WIPE),
     .PARA_EN_PURE     (PARA_EN_PURE),
     .PARA_EN_PREHASH  (PARA_EN_PREHASH),
     .PARA_EN_LOCK     (PARA_EN_LOCK),

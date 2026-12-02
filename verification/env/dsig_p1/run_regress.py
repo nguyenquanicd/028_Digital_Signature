@@ -6,6 +6,7 @@ logs go to verification/sim/regress/ with the branch and the seed in the name (R
   syn_async1            synthesis branch (VLSIT_SYNTHESIS), asynchronous CSR clocks
   sim_async1_seed<n>    simulation branch with the metastability model, seeds 1 to 3
   syn_async0            synthesis branch, CSR register clock equal to the APB clock
+  kex_*                 the same with key agreement built for P-256, P-521 and secp256k1 (TB_CAP_KEX 0x1A0)
 
 Usage: python run_regress.py [--n N] [--seeds 1,2,3] [--only K] [--jobs J]
 Needs iverilog and vvp (OSS CAD Suite, see the PATH note in the README). Not part of the RTL.
@@ -70,6 +71,15 @@ def main():
                      ['+SEED=%d' % (10 + s), '+N=%d' % a.n, '+AFIFO_MSYNC_SEED=%d' % s]))
     syn0 = build(a.tag + 'syn_async0', ['VLSIT_SYNTHESIS', 'CSR_ASYNC=0'], a.rtl)
     runs.append((a.tag + 'syn_async0', syn0, ['+SEED=5', '+N=%d' % a.n]))
+    # key agreement built for P-256, P-521 and secp256k1 (mask 0x1A0): op 3 of dsig_op is then an operation, the scrub of the secret runs
+    kx = 'TB_CAP_KEX=416'
+    synk = build(a.tag + 'kex_syn_async1', ['VLSIT_SYNTHESIS', 'CSR_ASYNC=1', kx], a.rtl)
+    runs.append((a.tag + 'kex_syn_async1', synk, ['+SEED=3', '+N=%d' % a.n]))
+    simk = build(a.tag + 'kex_sim_async1', ['CSR_ASYNC=1', kx], a.rtl)
+    for s_ in seeds[:2]:
+        runs.append(('%skex_sim_async1_seed%d' % (a.tag, s_), simk, ['+SEED=%d' % (20 + s_), '+N=%d' % a.n, '+AFIFO_MSYNC_SEED=%d' % s_]))
+    syn0k = build(a.tag + 'kex_syn_async0', ['VLSIT_SYNTHESIS', 'CSR_ASYNC=0', kx], a.rtl)
+    runs.append((a.tag + 'kex_syn_async0', syn0k, ['+SEED=7', '+N=%d' % a.n]))
     if a.only:
         runs = [(n, v, args + ['+ONLY=%d' % a.only]) for n, v, args in runs]
     pending = list(runs)

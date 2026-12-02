@@ -3,6 +3,16 @@
 Decision DEC-052 (user, 2026-11-26): the lines of groups A, B, C and F that no program or test can reach stay in the RTL and stay
 untested; they are not removed and no test-only engine program is written. This file is their record.
 
+Update 2026-12-02 (key agreement, DEC-054 to DEC-057): the coverage run was repeated on the RTL with the key agreement, with the
+top tests of ecdh, xdh and `PARA_PIPE_ROM` added: 2370 of 2477 lines (95.7 %), 18 instrumented runs all PASS. The line numbers of the
+groups below are those of 2026-11-26; `m_vlsit_dsig_ctl.sv` and `m_vlsit_dsig_ec.sv` have shifted since, the current numbers are in
+`sim/cov_annotate`. The unhit lines are 21 in the control block (21 before) and 21 in the engine (27 before). Two unhit lines are
+new, both in the control block: the default arm of the operation case (all four codes of the 2-bit field now have an arm, so it is
+unreachable: group A) and the transition to ENUM_ST_CLEAR when the engine reports an error during the wipe run (the wipe program has
+no error exit: group C). The lines of the wipe, the key need of the key agreement and the capability check of operation 3 are hit by
+`tb_top_ec` ecdh and xdh; the fetch cycle of `PARA_PIPE_ROM` by the quick set with the option. The programs of the key agreement are
+in the ROM and are not in the total.
+
 Source: `COVERAGE_LINE.md` (Verilator line coverage of the top tests and the block unit tests, 2026-11-26) and the annotated
 files in `verification/sim/cov_annotate` (lines starting with `%000000`). The program ROMs are left out (see `COVERAGE_LINE.md`).
 Each never-hit line is put in one group below. "Phase 1" means the Icarus test of the CSR, control block and buffer

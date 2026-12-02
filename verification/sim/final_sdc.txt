@@ -1,2 +1,0 @@
-check_sdc: 58 ports, 58 constrained, 0 failures
-RESULT: PASS

@@ -18,6 +18,16 @@ Mutants:
   M14 SHAKE output length 0 not raised to one byte (hseq)                  -> tb_hseq
   M15 reseed lost when it coincides with a clear (rng)                      -> tb_rng_drbg
   M13 SHA3-256 (dsig_op.hash 3) mapped to SHA-256 in the EC engine          -> tb_ec sha3 (DEC-018)
+  M16 to M23 key agreement, the programs of the engine (ec_progs.py, ROM regenerated), M24 the engine takes only 2 bits of the operation:
+  M16 ECDH: on-curve check of the peer point removed                          -> tb_ec ecdh
+  M17 ECDH: range check of the peer coordinates removed                       -> tb_ec ecdh
+  M18 ECDH: range check of the private key removed                            -> tb_ec ecdh
+  M19 X25519 and X448: all-zero result not rejected                           -> tb_ec xdh
+  M20 X25519 and X448: u not reduced modulo p                                 -> model test (the instruction contract: operands below p)
+  M21 X25519: bit 255 of u not masked                                         -> tb_ec xdh
+  M22 scrub program wipes one byte less than the result                       -> tb_ec ecdh
+  M23 X25519 and X448: the masking factor lambda not applied to z3            -> tb_ec xdh with the masking (EC_DPA)
+  M24 engine: the operation 4 (key agreement) taken as the operation 0         -> tb_ec ecdh
 Usage: python run_mutants.py [M1 ...]"""
 import os
 import re
@@ -67,9 +77,37 @@ MUT['M15'] = ('m_vlsit_dsig_rng.sv', "      reg_go      <= 1'b0;\n      if (i_re
 MUT['M1'] = ('m_vlsit_dsig_ec.sv', "          2'd2:    w_fsm_ec_nxt_state = ENUM_ST_EXEC;",
              "          2'd2:    w_fsm_ec_nxt_state = w_sm_bit ? ENUM_ST_EXEC : ENUM_ST_SMUL;", None, 'ec_ct')
 
+# M16 to M23: a defect in a program of the engine (the model ec_progs.py); the ROM is generated again from the changed model
+PROG = 'ec_progs.py'
+MUT['M16'] = (PROG, "a.ldc(18, 'B'); a.add(17, 17, 18); a.eq(3, 16, 17); a.brn(3, 'BADPT')   # y^2 = x^3 + a x + b",
+              "a.ldc(18, 'B'); a.add(17, 17, 18)   # y^2 = x^3 + a x + b", None, 'ec_ecdh')
+MUT['M17'] = (PROG, "a.ldc(16, 'P'); a.ltu(1, 8, 16); a.ltu(2, 9, 16); a.fand(1, 1, 2); a.brn(1, 'BADPT')\n    a.mul(16, 9, 9); a.mul(17, 8, 8); a.mul(17, 17, 8); a.mul(18, 28, 8); a.add(17, 17, 18)\n    a.ldc(18, 'B'); a.add(17, 17, 18); a.eq(3, 16, 17); a.brn(3, 'BADPT')   # y^2",
+              "a.mul(16, 9, 9); a.mul(17, 8, 8); a.mul(17, 17, 8); a.mul(18, 28, 8); a.add(17, 17, 18)\n    a.ldc(18, 'B'); a.add(17, 17, 18); a.eq(3, 16, 17); a.brn(3, 'BADPT')   # y^2", None, 'ec_ecdh')
+MUT['M18'] = (PROG, "a.ldk(25, 0, nb, BE)                              # d\n    a.ldc(16, 'N'); a.ltu(0, 25, 16); a.isz(1, 25); a.fnot(1, 1); a.fand(0, 0, 1); a.brn(0, 'BADKEY')",
+              "a.ldk(25, 0, nb, BE)                              # d", None, 'ec_ecdh')
+MUT['M19'] = (PROG, "    a.isz(6, 21); a.brf(6, 'BADPT')\n    a.wrb(21, AREA_RES, 0, nb, LE)", "    a.wrb(21, AREA_RES, 0, nb, LE)", None, 'ec_xdh')
+MUT['M20'] = (PROG, "        a.ldc(16, 'MASKY'); a.and_(8, 8, 16)            # bit 255 of u is ignored\n    a.red(8, 8)",
+              "        a.ldc(16, 'MASKY'); a.and_(8, 8, 16)            # bit 255 of u is ignored", None, 'model_kex')
+MUT['M21'] = (PROG, "        a.ldc(16, 'MASKY'); a.and_(8, 8, 16)            # bit 255 of u is ignored\n", "        pass\n", None, 'ec_xdh')
+MUT['M22'] = (PROG, "    a.wrb(0, AREA_RES, 0, nb, BE if be else LE)", "    a.wrb(0, AREA_RES, 0, nb - 1, BE if be else LE)", None, 'ec_ecdh')
+MUT['M23'] = (PROG, "    a.mov(0, 14); a.mul(2, 8, 14); a.mov(3, 14)", "    a.mov(0, 14); a.mul(2, 8, 14); a.ldi(3, 1)", None, 'ec_xdh_dpa')
+MUT['M24'] = ('m_vlsit_dsig_ec.sv', "reg_op        <= i_vas_start ? 3'd3 : i_run_op;", "reg_op        <= i_vas_start ? 3'd3 : {1'b0, i_run_op[1:0]};", None, 'ec_ecdh')
+
 
 def mutate(m):
     f, old, new, _, test = MUT[m]
+    if f.endswith('.py'):
+        # copy the model, change it, generate the ROM of the mutant and use it in place of rtl/m_vlsit_dsig_ec_rom.sv
+        d = WORK + '/' + m
+        shutil.rmtree(d, ignore_errors=True)
+        shutil.copytree(V + '/models/ec', d + '/models/ec', ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(V + '/models/common', d + '/models/common', ignore=shutil.ignore_patterns('__pycache__'))
+        src = open(d + '/models/ec/' + f, encoding='utf-8').read()
+        assert src.count(old) == 1, (m, 'pattern not found once')
+        open(d + '/models/ec/' + f, 'w', encoding='utf-8').write(src.replace(old, new))
+        rom = d + '/m_vlsit_dsig_ec_rom.sv'
+        subprocess.run([PY, d + '/models/ec/gen_ec_rom.py', rom], check=True, capture_output=True)
+        return rom, test
     src = open(R + '/' + f, encoding='utf-8').read()
     assert src.count(old) == 1, (m, 'pattern not found once')
     d = WORK + '/' + m
@@ -94,6 +132,21 @@ def run(m):
         env['EC_TAG'] = 'ec_mut_' + m
         cmd = [PY, 'env/ec/run_ec.py', 'sha3']
         log = S + '/ec_mut_%s/sha3.log' % m
+    elif test == 'model_kex':
+        # the mutated model is run by its own test: the ISA contract (operands below the modulus) is asserted by the model
+        d = os.path.dirname(path) + '/models/ec'
+        r = subprocess.run([PY, 'test_kex_model.py'], cwd=d, capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        os.makedirs(S + '/mutants/' + m, exist_ok=True)
+        open(S + '/mutants/%s/model.log' % m, 'w').write(out)
+        return r.returncode != 0, True, [l for l in out.splitlines() if 'Error' in l][:2]
+    elif test in ('ec_ecdh', 'ec_xdh', 'ec_xdh_dpa'):
+        env['EC_TAG'] = 'ec_mut_' + m
+        if test == 'ec_xdh_dpa':
+            env['EC_DPA'] = '1'
+        sname = 'ecdh' if test == 'ec_ecdh' else 'xdh'
+        cmd = [PY, 'env/ec/run_ec.py', sname]
+        log = S + '/ec_mut_%s/%s.log' % (m, sname)
     elif test == 'ec_ct':
         env['EC_TAG'] = 'ec_mut_' + m
         cmd = [PY, 'env/ec/run_ec.py', 'ct']

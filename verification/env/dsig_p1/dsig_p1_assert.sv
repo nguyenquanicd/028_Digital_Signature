@@ -25,7 +25,7 @@ module dsig_p1_assert #(
   input  wire [14:0] i_alg_act,
   input  wire        i_locked,
   input  wire [3:0]  i_run_alg,
-  input  wire [1:0]  i_run_op,
+  input  wire [2:0]  i_run_op,
   input  wire [31:0] i_cnt_ops,
   input  wire [31:0] i_cnt_fail,
   input  wire        i_log_locked,
@@ -125,7 +125,7 @@ module dsig_p1_assert #(
     if (i_rstn === 1'b1) begin
       // Legal transitions of the control FSM
       case (r_state)
-        S_IDLE:   ok_trans = (i_state == S_IDLE) | (i_state == S_CHECK) | (i_state == S_CLEAR);
+        S_IDLE:   ok_trans = (i_state == S_IDLE) | (i_state == S_CHECK) | (i_state == S_CLEAR) | (i_state == S_RUN);
         S_CHECK:  ok_trans = (i_state == S_KEY) | (i_state == S_RNG) | (i_state == S_RUN) | (i_state == S_ERR);
         S_KEY:    ok_trans = (i_state == S_KEY) | (i_state == S_RNG) | (i_state == S_RUN) | (i_state == S_ERR) |
                              (i_state == S_CLEAR);
@@ -142,15 +142,15 @@ module dsig_p1_assert #(
       as_chk(2,  (r_state > S_ERR) & ~i_mask[2],                   i_state == S_CLEAR);
       as_chk(3,  (i_state == S_IDLE) & ~i_mask[3],                 ~i_sts[0]);
       as_chk(4,  (i_state == S_RUN) & ~i_mask[4],                  i_sts[0]);
-      as_chk(5,  (|i_eng_start) & ~i_mask[5],                      (i_run_alg <= 4'd14) & i_alg_act[i_run_alg]);
+      as_chk(5,  (|i_eng_start) & ~i_mask[5],                      (i_run_alg <= 4'd14) & (i_alg_act[i_run_alg] | (i_run_op == 3'd5)));
       as_chk(6,  (|i_eng_start) & ~i_mask[6],                      ~inflight);
       as_chk(7,  (|i_eng_start) & ~i_mask[7],                      (i_eng_start == 3'b001) | (i_eng_start == 3'b010) | (i_eng_start == 3'b100));
-      as_chk(8,  (|i_eng_start) & ~i_mask[8],                      i_busy);
+      as_chk(8,  (|i_eng_start) & ~i_mask[8],                      i_busy | (i_run_op == 3'd5));      // the wipe run starts in the cycle that leaves ENUM_ST_IDLE
       as_chk(9,  (r_state == S_CHECK) & (i_state == S_ERR) & ((|i_err_set[5:0]) | (|r_err_set[5:0])) & ~i_mask[9],
                  (((i_err_set[5:0] | r_err_set[5:0]) & ((i_err_set[5:0] | r_err_set[5:0]) - 6'd1)) == 6'd0));
-      as_chk(10, i_key_start & ~i_mask[10],                        (i_run_op == 2'd0) | (i_run_op == 2'd1));
-      as_chk(11, i_vas_start & ~i_mask[11],                        i_run_op == 2'd1);
-      as_chk(12, i_rng_start & ~i_mask[12],                        (i_run_op == 2'd0) | (i_run_op == 2'd1));
+      as_chk(10, i_key_start & ~i_mask[10],                        (i_run_op == 3'd0) | (i_run_op == 3'd1) | (i_run_op == 3'd4));
+      as_chk(11, i_vas_start & ~i_mask[11],                        i_run_op == 3'd1);
+      as_chk(12, i_rng_start & ~i_mask[12],                        (i_run_op == 3'd0) | (i_run_op == 3'd1) | (i_run_op == 3'd4));
       as_chk(13, (i_state == S_CLEAR) & ~i_mask[13],               i_zero_req);
       as_chk(14, (i_state == S_CLEAR) & ~i_mask[14],               clr_cnt <= 100);
       as_chk(15, r_locked & i_locked & ~i_mask[15],                i_alg_act == r_alg_act);

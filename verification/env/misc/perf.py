@@ -61,6 +61,16 @@ def main(out):
             ok = r[1] <= lim
             nfail += not ok
             lines.append('| %s | %s | %s | %d | %.1f | %d | %s |' % (alg, op, r[0], r[1], r[1] / 1e5, lim, 'meets' if ok else 'FAILS'))
+    # PERF-004 (key agreement, 100 per second like signing): the first valid vector of each curve
+    for alg, s, key in (('P-256', 'ecdh', 'P-256 ecdh valid'), ('P-384', 'ecdh', 'P-384 ecdh valid'), ('P-521', 'ecdh', 'P-521 ecdh valid'),
+                        ('secp256k1', 'ecdh', 'secp256k1 ecdh valid'), ('X25519', 'xdh', 'X25519 rfc7748 5.2 #0'), ('X448', 'xdh', 'X448 rfc7748 5.2 #0')):
+        r = pick(ec_cycles(s), key)
+        if r is None:
+            lines.append('| %s | key agreement | - | no log | - | 1000000 | not measured |' % alg)
+            continue
+        ok = r[1] <= 1000000
+        nfail += not ok
+        lines.append('| %s | key agreement | %s | %d | %.1f | %d | %s |' % (alg, r[0], r[1], r[1] / 1e5, 1000000, 'meets' if ok else 'FAILS'))
     for d, names in (('lat_all', 'lat_names.txt'), ('hbs_slh', 'hbs_names.txt')):
         for n, c in unit_cycles(d, names):
             is_sign = re.search(r"\bsign\b", n) is not None

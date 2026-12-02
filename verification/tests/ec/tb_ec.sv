@@ -8,7 +8,7 @@ module tb_ec;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
   reg clr, start, vas_start;
-  reg [3:0] alg; reg [1:0] op_op; reg [2:0] hsh; reg [31:0] len_msg; reg [7:0] len_ctx; reg det;
+  reg [3:0] alg; reg [2:0] op_op; reg [2:0] hsh; reg [31:0] len_msg; reg [7:0] len_ctx; reg det;
   reg [543:0] key; reg [767:0] pool;
   wire busy, done, err, sigok, vas_done, vas_ok, cleared; wire [11:0] err_flags;
   wire rd_en, wr_en; wire [6:0] rd_addr, wr_addr; reg [63:0] rd_data; reg rd_valid; wire [63:0] wr_data; wire [7:0] wr_strb;
@@ -19,7 +19,13 @@ module tb_ec;
 `ifndef TB_DPA
   `define TB_DPA 0
 `endif
-  m_vlsit_dsig_ec #(.PARA_WA(7), .PARA_EN_DPA(`TB_DPA)) dut (
+`ifndef TB_KEX
+  `define TB_KEX 32'h1E9
+`endif
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
+  m_vlsit_dsig_ec #(.PARA_WA(7), .PARA_EN_DPA(`TB_DPA), .PARA_KEX_MASK(`TB_KEX), .PARA_PIPE_ROM(`TB_PIPE)) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(start), .i_vas_start(vas_start),
     .i_run_alg(alg), .i_run_op(op_op), .i_run_hash(hsh), .i_run_len_msg(len_msg), .i_run_len_ctx(len_ctx), .i_run_det(det),
     .i_run_off_msg(17'd0), .i_run_off_sig(17'd256), .i_run_off_pk(17'd512), .i_run_off_res(17'd768),
@@ -100,13 +106,17 @@ module tb_ec;
       for (j = 0; j < 96; j = j + 1) pool[8*j +: 8] = vecmem[i*BLK + 84 + j];
       // scalar blinding: a fresh 48-bit r in the pool bytes 88 to 93 (the results must not change)
       if (`TB_DPA) for (j = 88; j < 94; j = j + 1) pool[8*j +: 8] = $urandom;
+      // key agreement with the masking: the random pool also gives the projective factor of the ladder (bytes 0 to 55)
+      if (`TB_DPA && vecmem[i*BLK + 1] == 5) for (j = 0; j < 56; j = j + 1) pool[8*j +: 8] = $urandom;
       alg = vecmem[i*BLK + 0]; vop = vecmem[i*BLK + 1]; hsh = vecmem[i*BLK + 2];
       len_msg = {vecmem[i*BLK + 7], vecmem[i*BLK + 6], vecmem[i*BLK + 5], vecmem[i*BLK + 4]};
       len_ctx = vecmem[i*BLK + 3];
       det = vecmem[i*BLK + 12][0];
       ex_err = vecmem[i*BLK + 8] + (vecmem[i*BLK + 9] << 8);
       ex_ok = vecmem[i*BLK + 10]; rl = vecmem[i*BLK + 11];
-      op_op = (vop == 0) ? 2'd0 : ((vop == 2) ? 2'd2 : 2'd1);
+      // vector op 5 is the key agreement (engine op 4), vector op 6 the scrub of the result area (engine op 5)
+      op_op = (vop == 0) ? 3'd0 : ((vop == 2) ? 3'd2 : ((vop == 5) ? 3'd4 : ((vop == 6) ? 3'd5 : 3'd1)));
+      if (vop == 6) for (j = 0; j < rl + 16; j = j + 1) bmem[768 + j] = 8'hA5;     // the area to wipe, and the bytes after it
       @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
       wait_result;
       if (cyc < 0) begin ok = 0; $display("VEC %0d TIMEOUT", i); end
@@ -124,7 +134,7 @@ module tb_ec;
               eb = vecmem[i*BLK + 688 + j];
               if (bmem[768 + j] != eb) begin ok = 0; if (j < 400) $display("VEC %0d: result byte %0d is %02x, expected %02x", i, j, bmem[768 + j], eb); j = rl; end
             end
-            if (rl != 0) for (j = rl; j < rl + 16; j = j + 1) if (bmem[768 + j] != 8'd0) begin ok = 0; $display("VEC %0d: byte %0d after the result was written (%02x)", i, j, bmem[768 + j]); end
+            if (rl != 0) for (j = rl; j < rl + 16; j = j + 1) if (bmem[768 + j] != ((vop == 6) ? 8'hA5 : 8'd0)) begin ok = 0; $display("VEC %0d: byte %0d after the result was written (%02x)", i, j, bmem[768 + j]); end
           end
           for (j = 0; j < 768; j = j + 1) if (bmem[j] != snap[j]) begin ok = 0; $display("VEC %0d: input byte %0d changed", i, j); j = 768; end
           if (vop == 3 || vop == 4) begin

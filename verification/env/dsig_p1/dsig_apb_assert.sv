@@ -39,7 +39,7 @@ module dsig_apb_assert (
   function automatic logic f_unmapped(input logic [15:0] a);
     begin
       f_unmapped = (a[1:0] == 2'b00) & ((a > 16'h144) | ((a > 16'h0AC) & (a < 16'h100)) |
-                   ((a > 16'h02C) & (a < 16'h040)) | ((a > 16'h0A4) & (a < 16'h0A8)));
+                   ((a > 16'h030) & (a < 16'h040)) | ((a > 16'h0A4) & (a < 16'h0A8)));
     end
   endfunction
 

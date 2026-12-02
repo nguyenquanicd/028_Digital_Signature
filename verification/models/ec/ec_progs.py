@@ -27,11 +27,13 @@ def consts(c):
             k['IDENT%d' % i] = v
         k['MASKY'] = (1 << (8 * c.nbytes - 1)) - 1
         if c.name == 'Ed448':
+            k['A24'] = 39081                      # (A - 2) / 4 of Curve448 (RFC 7748 section 5)
             k['P34'] = (c.p - 3) // 4
             k['CLAMP_AND'] = (1 << 448) - 4
             k['CLAMP_OR'] = 1 << 447
             k['TWO576'] = pow(2, 576, c.n)
         if c.name == 'Ed25519':
+            k['A24'] = 121665                     # (A - 2) / 4 of Curve25519 (RFC 7748 section 5)
             k['P58'] = (c.p - 5) // 8
             k['SQRTM1'] = pow(2, (c.p - 1) // 4, c.p)
             k['CLAMP_AND'] = (1 << 254) - 8
@@ -492,6 +494,107 @@ def prog_ecdsa(c, op, vas=False, det=None):
         a.label('BADPT'); a.err(ERR_BADPT)
     build_point_code(a, c)
     load_base(a, c)
+    return a
+
+
+def prog_ecdh(c):
+    """Key agreement on a prime-order Weierstrass curve (ECDH, SP 800-56A Rev. 3 section 5.7.1.2 with cofactor 1):
+    the peer public key Q = (x, y) is read from the public-key area (x then y, big endian), validated as a full public key
+    (SP 800-56A section 5.6.2.3.3: coordinates below p and the curve equation; nQ = O holds because the cofactor is 1),
+    and the shared secret is the affine x-coordinate of d Q written to the result area. Errors: BADKEY (d not in 1..n-1),
+    BADPT (invalid peer point). The scalar multiplication is the masked one of the signature programs (smul_secret)."""
+    a = Asm()
+    nb = c.nbytes
+    a.label('START')
+    a.setm(SEL_P)
+    a.ldc(28, 'A')
+    a.ldc(29, 'B3')
+    a.ldk(25, 0, nb, BE)                              # d
+    a.ldc(16, 'N'); a.ltu(0, 25, 16); a.isz(1, 25); a.fnot(1, 1); a.fand(0, 0, 1); a.brn(0, 'BADKEY')
+    a.rdb(8, AREA_PK, 0, nb, BE); a.rdb(9, AREA_PK, nb, nb, BE)           # Q
+    a.ldc(16, 'P'); a.ltu(1, 8, 16); a.ltu(2, 9, 16); a.fand(1, 1, 2); a.brn(1, 'BADPT')
+    a.mul(16, 9, 9); a.mul(17, 8, 8); a.mul(17, 17, 8); a.mul(18, 28, 8); a.add(17, 17, 18)
+    a.ldc(18, 'B'); a.add(17, 17, 18); a.eq(3, 16, 17); a.brn(3, 'BADPT')   # y^2 = x^3 + a x + b
+    a.ldi(10, 1)
+    smul_secret(a, c, 25, c.nbits)                    # R0..R2 = d Q (never the point at infinity: d in 1..n-1, Q of order n)
+    a.ldc(16, 'PM2'); a.pow(20, 2, 16); a.mul(21, 0, 20)                  # x = X / Z
+    a.wrb(21, AREA_RES, 0, nb, BE)
+    a.fset(7, 1); a.end()
+    a.label('BADKEY'); a.err(ERR_BADKEY)
+    a.label('BADPT'); a.err(ERR_BADPT)
+    build_point_code(a, c)
+    return a
+
+
+def prog_xdh(c):
+    """X25519 and X448 (RFC 7748 section 5): Montgomery ladder on the u-coordinate, the field of Ed25519 and Ed448. The scalar is
+    clamped, u is reduced modulo p (a non-canonical u, and for X25519 the bit 255, are accepted as the RFC requires), the ladder
+    runs a fixed number of steps with conditional swaps (CMOV) and no branch on the key, and the result u = x2 / z2 is written
+    little endian. An all-zero result (a peer value of small order) is rejected with BADPT (RFC 7748 section 6.1, RFC 8446
+    section 7.4.2). With the masking of the engine (LDV 2) the projective representation of both ladder points is multiplied by
+    a random lambda taken from the random pool (bytes 0 to nb - 1); the result does not change. The same program makes the
+    public key X25519(k, 9): software gives u = 9 (X448: 5)."""
+    assert c.name in ('Ed25519', 'Ed448')
+    a = Asm()
+    nb, nbits = (32, 255) if c.name == 'Ed25519' else (56, 448)
+    top = nbits - 1
+    a.label('START')
+    a.setm(SEL_P)
+    a.ldk(24, 0, nb, LE)
+    a.ldc(16, 'CLAMP_AND'); a.and_(24, 24, 16); a.ldc(16, 'CLAMP_OR'); a.or_(24, 24, 16)     # clamped scalar
+    a.rdb(8, AREA_PK, 0, nb, LE)                        # u
+    if c.name == 'Ed25519':
+        a.ldc(16, 'MASKY'); a.and_(8, 8, 16)            # bit 255 of u is ignored
+    a.red(8, 8)
+    a.ldc(15, 'A24')
+    a.ldi(0, 1); a.ldi(1, 0); a.mov(2, 8); a.ldi(3, 1)  # (x2 : z2) = infinity, (x3 : z3) = u
+    a.ldv(14, 2); a.isz(0, 14); a.brf(0, 'NODPA')
+    a.ldr(14, 0, nb, LE); a.red(14, 14)                 # lambda (zero has the probability 2^-250: the result is then rejected)
+    a.mov(0, 14); a.mul(2, 8, 14); a.mov(3, 14)
+    a.label('NODPA')
+    a.ldi(25, nbits)                                    # step counter
+    a.ldi(26, 1)
+    a.fset(2, 0)                                        # swap flag of the previous bit
+    a.label('LOOP')
+    a.bit(0, 24, top)                                   # k_t
+    a.fand(3, 0, 2); a.forr(4, 0, 2); a.fnot(3, 3); a.fand(1, 4, 3)     # swap = k_t xor previous bit
+    a.forr(2, 0, 0)
+    xdh_cswap(a)
+    a.add(4, 0, 1); a.mul(5, 4, 4)                      # A, AA
+    a.sub(6, 0, 1); a.mul(7, 6, 6)                      # B, BB
+    a.sub(9, 5, 7)                                      # E = AA - BB
+    a.add(10, 2, 3); a.sub(11, 2, 3)                    # C, D
+    a.mul(12, 11, 4); a.mul(13, 10, 6)                  # DA, CB
+    a.add(14, 12, 13); a.mul(2, 14, 14)                 # x3 = (DA + CB)^2
+    a.sub(14, 12, 13); a.mul(14, 14, 14); a.mul(3, 8, 14)   # z3 = x1 (DA - CB)^2
+    a.mul(0, 5, 7)                                      # x2 = AA BB
+    a.mul(14, 15, 9); a.add(14, 5, 14); a.mul(1, 9, 14)     # z2 = E (AA + a24 E)
+    a.shl(24, 24, 1)
+    a.sub(25, 25, 26); a.isz(5, 25); a.brn(5, 'LOOP')
+    a.fset(1, 0); a.forr(1, 2, 2)                       # last swap
+    xdh_cswap(a)
+    a.ldc(16, 'PM2'); a.pow(20, 1, 16); a.mul(21, 0, 20)    # u = x2 / z2
+    a.isz(6, 21); a.brf(6, 'BADPT')
+    a.wrb(21, AREA_RES, 0, nb, LE)
+    a.fset(7, 1); a.end()
+    a.label('BADPT'); a.err(ERR_BADPT)
+    return a
+
+
+def xdh_cswap(a):
+    """Swap (R0, R1) with (R2, R3) when flag F1 is 1, with moves only (CMOV): no branch, no secret-dependent address."""
+    a.mov(14, 0); a.cmov(0, 2, 1); a.cmov(2, 14, 1)
+    a.mov(14, 1); a.cmov(1, 3, 1); a.cmov(3, 14, 1)
+
+
+def prog_scrub(nb, be):
+    """Overwrites the result area (nb bytes) with zeros: used to remove a shared secret that the key-agreement program wrote
+    to the buffer (the clear command and the abort of the control block)."""
+    a = Asm()
+    a.label('START')
+    a.ldi(0, 0)
+    a.wrb(0, AREA_RES, 0, nb, BE if be else LE)
+    a.fset(7, 1); a.end()
     return a
 
 

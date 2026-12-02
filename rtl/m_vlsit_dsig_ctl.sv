@@ -41,6 +41,14 @@ module m_vlsit_dsig_ctl #(
   // Parameter values: bits 14:0 used and a subset of PARA_CAP_ALG; default is 0x7FFF.
   // Parameter unit: none
   parameter logic [31:0] PARA_CAP_VRFY = 32'h7FFF,
+  // Parameter Description: mask of the algorithms with key agreement built.
+  // Parameter values: bits 0, 3 and 5 to 8 used and a subset of PARA_CAP_ALG; default is 0x000.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_CAP_KEX = 32'h000,
+  // Parameter Description: wipe of the shared secret of a key agreement (scrub run).
+  // Parameter values: 1 when a key agreement is built, 0 otherwise; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_KEX_WIPE = 0,
   // Parameter Description: pure message form built (message in the buffer).
   // Parameter values: 0 or 1; default is 1.
   // Parameter unit: none
@@ -120,6 +128,7 @@ module m_vlsit_dsig_ctl #(
   localparam logic [31:0] LPARA_OP_KGEN = 0,
   localparam logic [31:0] LPARA_OP_SIGN = 1,
   localparam logic [31:0] LPARA_OP_VRFY = 2,
+  localparam logic [31:0] LPARA_OP_KEX = 3,
   // Error flag masks of dsig_err, one bit for each flag (section 12)
   localparam logic [31:0] LPARA_ERRF_ALGDIS = 1,
   localparam logic [31:0] LPARA_ERRF_OPUNS = 2,
@@ -232,7 +241,7 @@ module m_vlsit_dsig_ctl #(
   // Engine start and the snapshot of the operation that the engines use
   output logic [2:0]  o_eng_start,
   output logic [3:0]  o_run_alg,
-  output logic [1:0]  o_run_op,
+  output logic [2:0]  o_run_op,
   output logic [1:0]  o_run_form,
   output logic        o_run_hedged,
   output logic [1:0]  o_run_nonce,
@@ -310,6 +319,12 @@ module m_vlsit_dsig_ctl #(
   logic              w_is_mldsa;
   logic              w_is_vrfy;
   logic              w_is_sign;
+  logic              w_is_kex;
+  logic              w_scrub_now;
+  logic              w_scr_sel;
+  logic              w_run_ent;
+  logic              w_kex_set;
+  logic              w_kex_clr;
   logic              w_f_algdis;
   logic              w_f_opuns;
   logic              w_f_badlen;
@@ -358,6 +373,10 @@ module m_vlsit_dsig_ctl #(
   logic [16:0]       reg_run_off_pk;
   logic [16:0]       reg_run_off_res;
   logic [11:0]       reg_err_flags;
+  logic              reg_scrub;
+  logic              reg_kex_pend;
+  logic [3:0]        reg_scr_alg;
+  logic [16:0]       reg_scr_off;
   logic              reg_raw_ok;
   logic              reg_resvld;
   logic              reg_sigok;
@@ -386,6 +405,7 @@ module m_vlsit_dsig_ctl #(
   assign w_is_mldsa = (w_alg32 >= LPARA_ALG_MLDSA44) & (w_alg32 <= LPARA_ALG_MLDSA87);
   assign w_is_vrfy  = (w_op32 == LPARA_OP_VRFY);
   assign w_is_sign  = (w_op32 == LPARA_OP_SIGN);
+  assign w_is_kex   = (w_op32 == LPARA_OP_KEX);
   assign w_alg_valid = (w_alg32 != LPARA_ALG_RSVD);
 
   // Digest length selected by dsig_op.hash and the minimum length of the curve (DEC-032).
@@ -450,6 +470,7 @@ module m_vlsit_dsig_ctl #(
       LPARA_OP_KGEN: w_f_opuns = w_f_opuns | ~PARA_CAP_KGEN[w_alg_idx5];
       LPARA_OP_SIGN: w_f_opuns = w_f_opuns | ~PARA_CAP_SIGN[w_alg_idx5];
       LPARA_OP_VRFY: w_f_opuns = w_f_opuns | ~PARA_CAP_VRFY[w_alg_idx5];
+      LPARA_OP_KEX:  w_f_opuns = w_f_opuns | ~PARA_CAP_KEX[w_alg_idx5];
       default:       w_f_opuns = 1'b1;
     endcase
     case ({30'd0, reg_run_form})
@@ -511,7 +532,7 @@ module m_vlsit_dsig_ctl #(
 
   // Needs of the operation (DEC-031): the key for signing and key generation; random bytes for
   // a random ECDSA nonce, hedged ML-DSA signing and masked engines.
-  assign w_needs_key = (w_op32 == LPARA_OP_KGEN) | w_is_sign;
+  assign w_needs_key = (w_op32 == LPARA_OP_KGEN) | w_is_sign | w_is_kex;
   assign w_needs_rng = (w_is_ecdsa & w_is_sign & ((PARA_ECDSA_NONCE == 32'd0) |
                         ((PARA_ECDSA_NONCE == LPARA_NONCE_CSR) & ~reg_run_nonce[0]))) |
                        (w_is_mldsa & w_is_sign & reg_run_hedged) |
@@ -554,7 +575,12 @@ module m_vlsit_dsig_ctl #(
       ENUM_ST_IDLE: begin
         casez ({w_start_ok, i_cmd_clr})
           2'b1?:   w_fsm_ctl_nxt_state = ENUM_ST_CHECK;
-          2'b01:   w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;
+          2'b01: begin
+            if (w_scrub_now)
+              w_fsm_ctl_nxt_state = ENUM_ST_RUN;
+            else
+              w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;
+          end
           default: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;
         endcase
       end
@@ -586,9 +612,19 @@ module m_vlsit_dsig_ctl #(
       ENUM_ST_RUN: begin
         casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en})
           4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;
-          4'b01??: w_fsm_ctl_nxt_state = ENUM_ST_ERR;
+          4'b01??: begin
+            if (reg_scrub)
+              w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;
+            else
+              w_fsm_ctl_nxt_state = ENUM_ST_ERR;
+          end
           4'b0011: w_fsm_ctl_nxt_state = ENUM_ST_VAS;
-          4'b0010: w_fsm_ctl_nxt_state = ENUM_ST_RESULT;
+          4'b0010: begin
+            if (reg_scrub)
+              w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;
+            else
+              w_fsm_ctl_nxt_state = ENUM_ST_RESULT;
+          end
           default: w_fsm_ctl_nxt_state = ENUM_ST_RUN;
         endcase
       end
@@ -613,6 +649,15 @@ module m_vlsit_dsig_ctl #(
     endcase
   end
 
+  // Scrub of the shared secret of a key agreement: the clear command in IDLE with a secret pending
+  // runs the scrub program of the elliptic-curve engine on the saved algorithm and result offset,
+  // and then clears like a normal clear command. The operation snapshot is not used or changed.
+  assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_clr & ~w_start_ok & reg_kex_pend;
+  assign w_scr_sel   = reg_scrub | w_scrub_now;
+  assign w_run_ent   = (w_fsm_ctl_nxt_state == ENUM_ST_RUN) & (reg_fsm_ctl_current_state != ENUM_ST_RUN);
+  assign w_kex_set   = PARA_KEX_WIPE[0] & w_run_ent & w_is_kex & ~w_scr_sel;
+  assign w_kex_clr   = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_RUN) & reg_scrub & i_eng_done;
+
   // Part 3, combinational: handshake outputs. Each start pulse is the entry into its state; the
   // clearing request and the busy level follow the current state.
   always_comb begin : p_com_fsm_out
@@ -633,10 +678,10 @@ module m_vlsit_dsig_ctl #(
       o_rng_start = 1'b1;
     if ((w_fsm_ctl_nxt_state == ENUM_ST_VAS) & (reg_fsm_ctl_current_state != ENUM_ST_VAS))
       o_vas_start = 1'b1;
-    if ((w_fsm_ctl_nxt_state == ENUM_ST_RUN) & (reg_fsm_ctl_current_state != ENUM_ST_RUN)) begin
-      o_eng_start[0] = w_ec_group;
-      o_eng_start[1] = w_is_mldsa;
-      o_eng_start[2] = (w_alg32 >= LPARA_ALG_SLHDSA) & (w_alg32 <= LPARA_ALG_XMSS);
+    if (w_run_ent) begin
+      o_eng_start[0] = w_ec_group | w_scr_sel;
+      o_eng_start[1] = w_is_mldsa & ~w_scr_sel;
+      o_eng_start[2] = (w_alg32 >= LPARA_ALG_SLHDSA) & (w_alg32 <= LPARA_ALG_XMSS) & ~w_scr_sel;
     end
   end
 
@@ -668,6 +713,29 @@ module m_vlsit_dsig_ctl #(
         reg_alg_act <= w_alg_cap;
       if (i_lock_req & PARA_EN_LOCK[0])
         reg_locked <= 1'b1;
+    end
+  end
+
+  // Scrub state: saved algorithm and offset of the last key agreement, pending flag, run flag.
+  always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_scrub
+    if (!i_rst_n_core) begin
+      reg_scrub    <= 1'b0;
+      reg_kex_pend <= 1'b0;
+      reg_scr_alg  <= 4'd0;
+      reg_scr_off  <= 17'd0;
+    end
+    else begin
+      if (w_scrub_now)
+        reg_scrub <= 1'b1;
+      else if (reg_fsm_ctl_current_state == ENUM_ST_CLEAR)
+        reg_scrub <= 1'b0;
+      if (w_kex_set) begin
+        reg_kex_pend <= 1'b1;
+        reg_scr_alg  <= reg_run_alg;
+        reg_scr_off  <= reg_run_off_res;
+      end
+      else if (w_kex_clr)
+        reg_kex_pend <= 1'b0;
     end
   end
 
@@ -851,8 +919,8 @@ module m_vlsit_dsig_ctl #(
   assign o_log_locked  = reg_log_locked;
   assign o_cnt_ops     = reg_cnt_ops;
   assign o_cnt_fail    = reg_cnt_fail;
-  assign o_run_alg     = reg_run_alg;
-  assign o_run_op      = reg_run_op;
+  assign o_run_alg     = w_scr_sel ? reg_scr_alg : reg_run_alg;
+  assign o_run_op      = w_scr_sel ? 3'd5 : (w_is_kex ? 3'd4 : {1'b0, reg_run_op});
   assign o_run_form    = reg_run_form;
   assign o_run_hedged  = reg_run_hedged;
   assign o_run_nonce   = reg_run_nonce;
@@ -867,6 +935,6 @@ module m_vlsit_dsig_ctl #(
   assign o_run_off_msg = reg_run_off_msg;
   assign o_run_off_sig = reg_run_off_sig;
   assign o_run_off_pk  = reg_run_off_pk;
-  assign o_run_off_res = reg_run_off_res;
+  assign o_run_off_res = w_scr_sel ? reg_scr_off : reg_run_off_res;
 
 endmodule

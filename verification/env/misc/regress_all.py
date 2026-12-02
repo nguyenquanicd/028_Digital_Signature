@@ -25,6 +25,17 @@ def job(name, cmd, env=None):
     return name, subprocess.Popen(cmd, cwd=V, env=e, stdout=log, stderr=subprocess.STDOUT), log, time.time()
 
 
+def gen_or_keep(cmd, keep):
+    """Run a vector generator; when it fails because the standards text (RFC 8032, RFC 6979) is not installed and the files of
+    the earlier run exist, use those files (they were written by the same generator on 2026-11-26)."""
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        if os.path.exists(keep):
+            print('NOTE: %s failed (standards text not installed); the files of the earlier run in %s are used' % (os.path.basename(cmd[1]), keep), flush=True)
+        else:
+            raise SystemExit(r.stderr[-1500:])
+
+
 def wait(jobs):
     rc = 0
     for name, p, log, t0 in jobs:
@@ -59,9 +70,12 @@ def wave1():
 
 def wave2():
     rc = wait([job('ec', [PY, 'env/ec/run_ec.py', 'ed25519', 'ed448', 'edvar', 'det', 'ct', 'p256', 'p384', 'p521', 'k256', 'sha3', 'p384full',
-                    'p521full'], {'EC_TAG': 'ec_final'})])
-    rc |= wait([job('ec_dpa', [PY, 'env/ec/run_ec.py', 'ct', 'det', 'ed25519', 'ed448', 'p256', 'k256'],
+                    'p521full', 'ecdh', 'xdh', 'ctkex'], {'EC_TAG': 'ec_final'})])
+    rc |= wait([job('ec_dpa', [PY, 'env/ec/run_ec.py', 'ct', 'det', 'ed25519', 'ed448', 'p256', 'k256', 'ecdh', 'xdh', 'ctkex'],
                     {'EC_TAG': 'ec_final_dpa', 'EC_DPA': '1'})])
+    # timing option PARA_PIPE_ROM 1 (DEC-057): the same results, +1 cycle per instruction (check_pipe.py compares with the model)
+    rc |= wait([job('ec_pipe', [PY, 'env/ec/run_ec.py', 'ecdh', 'xdh', 'p256', 'ed25519'], {'EC_TAG': 'ec_final_pipe', 'EC_PIPE': '1'})])
+    subprocess.run([PY, V + '/env/misc/check_pipe.py'])
     return rc
 
 
@@ -77,6 +91,12 @@ def wave4():
             ('top_ec_edvar', [PY, t, 'top_ec', '+VEC=' + S + '/top_edvar.hex', '+NVEC=68'], {'UNIT_TAG': '_fe'}),
             ('top_ec_det', [PY, t, 'top_ec', '+VEC=' + S + '/det.hex', '+NVEC=26'],
                 {'UNIT_TAG': '_fd', 'UNIT_DEFS': '-DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
+            ('top_ec_kecdh', [PY, t, 'top_ec', '+VEC=' + S + '/ecdh.hex', '+NVEC=22'], {'UNIT_TAG': '_fkc'}),
+            ('top_ec_kxdh', [PY, t, 'top_ec', '+VEC=' + S + '/xdh.hex', '+NVEC=21'], {'UNIT_TAG': '_fkx'}),
+            ('top_ec_kecdh_dpa', [PY, t, 'top_ec', '+VEC=' + S + '/ecdh.hex', '+NVEC=22'],
+                {'UNIT_TAG': '_fkcd', 'UNIT_DEFS': '-DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
+            ('top_ec_kxdh_dpa', [PY, t, 'top_ec', '+VEC=' + S + '/xdh.hex', '+NVEC=21'],
+                {'UNIT_TAG': '_fkxd', 'UNIT_DEFS': '-DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
             ('top_ec_dpa_ed', [PY, t, 'top_ec', '+VEC=' + S + '/top_edvar.hex', '+NVEC=20'],
                 {'UNIT_TAG': '_fde', 'UNIT_DEFS': '-DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
             ('top_pq_lat', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'], {'UNIT_TAG': '_fl'}),
@@ -97,8 +117,10 @@ def main(waves):
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'quick', S + '/quick.hex', S + '/quick.txt'], check=True)
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'edvar', S + '/top_edvar.hex', S + '/top_edvar.txt'], check=True)
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'det', S + '/det.hex', S + '/det.txt'], check=True)
-    subprocess.run([PY, V + '/models/top/gen_sys_vec.py', S + '/sys'], check=True)
-    subprocess.run([PY, V + '/models/hbs/gen_hbs_vec.py', S + '/hbs_quick', 'quick'], check=True)
+    subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'ecdh', S + '/ecdh.hex', S + '/ecdh.txt'], check=True)
+    subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'xdh', S + '/xdh.hex', S + '/xdh.txt'], check=True)
+    gen_or_keep([PY, V + '/models/top/gen_sys_vec.py', S + '/sys'], S + '/sys/sys_ed.hex')
+    gen_or_keep([PY, V + '/models/hbs/gen_hbs_vec.py', S + '/hbs_quick', 'quick'], S + '/hbs_quick')
     rc = 0
     for w in waves:
         print('wave', w, flush=True)

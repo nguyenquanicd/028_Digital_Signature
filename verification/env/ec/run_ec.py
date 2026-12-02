@@ -1,8 +1,9 @@
 """Build tb_ec with Verilator (OSS CAD Suite on Windows) and run the vector sets of the EC engine test.
-Usage: python run_ec.py [set ...]   (sets: quick ed25519 ed448 edvar det p256 p384 p521 k256 sha3; default: all but quick)
+Usage: python run_ec.py [set ...]   (sets: quick ed25519 ed448 edvar det p256 p384 p521 k256 sha3 ecdh xdh ctkex; default: all but quick)
 The sets run in parallel processes; a log per set is kept in verification/sim/ec."""
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -43,6 +44,10 @@ def build(trace=False):
         cmd.append('--trace')
     if os.environ.get('EC_DPA'):
         cmd += ['-DTB_DPA=1']           # build the engine with PARA_EN_DPA = 1 (scalar blinding)
+    if os.environ.get('EC_PIPE'):
+        cmd += ['-DTB_PIPE=' + os.environ['EC_PIPE']]    # PARA_PIPE_ROM of the engine (timing option, one fetch cycle per instruction)
+    if os.environ.get('EC_KEX'):
+        cmd += ['-DTB_KEX=' + os.environ['EC_KEX']]      # PARA_KEX_MASK of the engine (default 0x1E9: every key agreement built)
     cmd += ['-Mdir', SIM + '/obj', '-j', '4', '-CFLAGS', '-O2 -std=gnu++17', '-LDFLAGS', '-static-libstdc++ -static-libgcc', '-o', 'Vtb_ec'] + files
     r = subprocess.run(cmd, capture_output=True, text=True, env=env_for(SIM))
     open(SIM + '/build.log', 'w').write(r.stdout + r.stderr)
@@ -54,17 +59,27 @@ def build(trace=False):
 
 
 def main(argv):
-    sets = argv or ['ed25519', 'ed448', 'edvar', 'det', 'p256', 'p384', 'p521', 'k256', 'sha3']
+    sets = argv or ['ed25519', 'ed448', 'edvar', 'det', 'p256', 'p384', 'p521', 'k256', 'sha3', 'ecdh', 'xdh', 'ctkex']
     exe = build()
     if not exe:
         return 2
     procs = []
     for s in sets:
         hexf, man = SIM + '/%s.hex' % s, SIM + '/%s.txt' % s
-        subprocess.run([sys.executable, IP + '/verification/models/ec/gen_ec_vec.py', s, hexf, man], check=True)
+        g = subprocess.run([sys.executable, IP + '/verification/models/ec/gen_ec_vec.py', s, hexf, man], capture_output=True, text=True)
+        if g.returncode != 0:
+            # the standards text (RFC 8032, RFC 6979) that the generator reads is not installed: use the frozen copy of the vectors
+            # that the generator wrote on 2026-11-26 (verification/vectors/ec); the sets of key agreement need no standards text
+            fz = IP + '/verification/vectors/ec/%s' % s
+            if not os.path.exists(fz + '.hex'):
+                print(g.stderr[-1500:])
+                raise SystemExit('no generator and no frozen vectors for set ' + s)
+            shutil.copyfile(fz + '.hex', hexf)
+            shutil.copyfile(fz + '.txt', man)
+            print('NOTE: set %s read from the frozen vectors (the generator needs the standards text, which is not installed)' % s)
         n = len(open(man).read().splitlines())
         log = open(SIM + '/%s.log' % s, 'w')
-        p = subprocess.Popen([exe, '+VEC=' + hexf, '+NVEC=%d' % n] + (['+CT'] if s == 'ct' else []), stdout=log, stderr=subprocess.STDOUT, env=env_for(SIM), cwd=SIM)
+        p = subprocess.Popen([exe, '+VEC=' + hexf, '+NVEC=%d' % n] + (['+CT'] if s in ('ct', 'ctkex') else []), stdout=log, stderr=subprocess.STDOUT, env=env_for(SIM), cwd=SIM)
         procs.append((s, n, p, log, time.time()))
     rc = 0
     for s, n, p, log, t0 in procs:

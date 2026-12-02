@@ -17,13 +17,15 @@ S = V + '/sim/'
 P1 = (S + 'regress/syn_async1.log', r'SUMMARY: tests=19 failed tests=0 checks=\d+ failed checks=0\s+assertion failures: 0, assertions never exercised: 0\s+RESULT: PASS')
 P1A = (S + 'regress/sim_async1_seed1.log', P1[1])
 P1S = (S + 'regress/syn_async0.log', P1[1])
-EC_N = {'p384full': 32, 'p521full': 32, 'ed25519': 33, 'ed448': 49, 'edvar': 68, 'det': 26, 'ct': 30, 'p256': 32, 'p384': 16, 'p521': 12, 'k256': 12, 'sha3': 33}
+EC_N = {'p384full': 32, 'p521full': 32, 'ed25519': 33, 'ed448': 49, 'edvar': 68, 'det': 26, 'ct': 30, 'p256': 32, 'p384': 16, 'p521': 12, 'k256': 12, 'sha3': 33, 'ecdh': 22, 'xdh': 21, 'ctkex': 18}
 
 
 def ec(s, tag='ec_final'):
     pat = r'tb_ec: %d vectors, 0 failed, 0 protocol failures\s+RESULT: PASS' % EC_N[s]
     if s == 'ct':
         pat = r'constant-time check: 30 vectors compared by algorithm and operation\s+' + pat
+    if s == 'ctkex':
+        pat = r'constant-time check: 18 vectors compared by algorithm and operation\s+' + pat
     return (S + '%s/%s.log' % (tag, s), pat)
 
 
@@ -49,13 +51,18 @@ TOP_EC_Q, TOP_EC_E, TOP_EC_D, TOP_EC_DE = top('top_ec', '_fq', 10), top('top_ec'
 TOP_LAT, TOP_LATP = top('top_pq', '_fl', 25), top('top_pq', '_flp', 16)
 TOP_HBS, TOP_HBSP = top('top_pq', '_fh', 19), top('top_pq', '_fhp', 12)
 TOP_ERR, TOP_SYS = top('top_err', '_fr', 27, 'checks'), top('top_sys', '_fs', 57, 'checks')
+KEX_P1 = (S + 'regress/kex_syn_async1.log', r'SUMMARY: tests=20 failed tests=0 checks=\d+ failed checks=0\s+assertion failures: 0, assertions never exercised: 0\s+RESULT: PASS')
+KEX_P1A = (S + 'regress/kex_sim_async1_seed1.log', KEX_P1[1])
+KEX_P1S = (S + 'regress/kex_syn_async0.log', KEX_P1[1])
+TOP_KC, TOP_KX = top('top_ec', '_fkc', 22), top('top_ec', '_fkx', 21)
+TOP_KCD, TOP_KXD = top('top_ec', '_fkcd', 22), top('top_ec', '_fkxd', 21)
 AXI = unit('axi', '_final', r'tb_axi: 566 checks, 0 failed')
 KEY = unit('key_rng', '_final', r'tb_key_rng: 247 checks, 0 failed')
 DRBG = unit('rng_drbg', '_final', r'tb_rng_drbg: 38 checks, 0 failed')
 KATF = unit('rng_drbg', '_katfail', r'tb_rng_drbg: 6 checks, 0 failed')
 HFEED = unit('hfeed', '_final', r'hfeed: 500 vectors, 0 failed')
 HSEQ = unit('hseq', '_final', r'hseq: \d+ vectors, 0 failed')
-PARAMS = (S + 'final_params.txt', r'run_params: 8 legal, 22 illegal, 0 failed\s+RESULT: PASS')
+PARAMS = (S + 'final_params.txt', r'run_params: 10 legal, 26 illegal, 0 failed\s+RESULT: PASS')
 
 
 ROWS = [
@@ -76,6 +83,29 @@ ROWS = [
     ('REQ-FUNC-004/005', 'Deterministic ECDSA nonce RFC 6979 (ASM-024)', 'tb_ec det (26); tb_top_ec det with Hash_DRBG and blinding (26)',
      'r and s equal to RFC 6979 with no random pool; DEC-032 rejections expected at the top', 'RFC 6979 A.2.5 to A.2.7',
      [ec('det'), TOP_EC_D]),
+    ('REQ-FUNC-013', 'Key agreement ECDH on P-256, P-384, P-521, secp256k1 (peer point validation, key range, shared secret x of d Q)',
+     'tb_ec ecdh (22), tb_top_ec ecdh (22: shared secret through the buffer and the AXI4 port)',
+     'shared secret bytes; BADPT for a point off the curve and for x + p; BADKEY for d = 0 and d = n; d = 1 and n - 1',
+     'OpenSSL 3.6 (pkeyutl -derive), group law of ec_curves.py', [ec('ecdh'), TOP_KC]),
+    ('REQ-FUNC-013', 'Key agreement X25519 and X448 (RFC 7748), public key from the base point, non-canonical u, bit 255, values of small order',
+     'tb_ec xdh (21), tb_top_ec xdh (21)', 'result bytes of the RFC vectors (sections 5.2, 6.1, 6.2, iterated 1), random pairs, BADPT for u of small order',
+     'RFC 7748, OpenSSL 3.6', [ec('xdh'), TOP_KX]),
+    ('REQ-SEC-002', 'Key agreement in a time independent of the key and of the valid peer value', 'tb_ec ctkex (18) with +CT, ECDH P-256 and P-521, X25519, X448',
+     'equal cycle count for 5 (ECDH) or 4 (X) very different keys per curve', 'OpenSSL 3.6', [ec('ctkex'), ec('ctkex', 'ec_final_dpa')]),
+    ('REQ-SEC-004', 'Key agreement with the masking (blinded scalar of ECDH, random projective factor of X25519 and X448)',
+     'tb_ec ecdh, xdh, ctkex with PARA_EN_DPA_EC; tb_top_ec ecdh and xdh with Hash_DRBG', 'results unchanged with the random pool',
+     'OpenSSL 3.6, RFC 7748', [ec('ecdh', 'ec_final_dpa'), ec('xdh', 'ec_final_dpa'), TOP_KCD, TOP_KXD]),
+    ('REQ-SEC-008, DEC-055', 'Wipe of the shared secret by the clear command (saved algorithm and offset; after abort, error, another operation, abort of the wipe)',
+     'phase 1 T20 (kex build, three builds); tb_ec scrub vectors (6); tb_top_ec: after every key agreement the result area read through the AXI4 port is zero',
+     'wipe run starts only when a secret is pending, with operation 5, the saved algorithm and result offset; area zero and the bytes after it unchanged',
+     'section 10.2, DEC-055', [KEX_P1, KEX_P1A, KEX_P1S, ec('ecdh'), ec('xdh'), TOP_KC, TOP_KX]),
+    ('DEC-057 (timing option)', 'PARA_PIPE_ROM 1: ROM output registered, results unchanged, +1 cycle per instruction',
+     'tb_ec ecdh, xdh, p256, ed25519 with the option', 'same pass lines as without the option; delta of the cycle count equals the instruction count of the model (X25519 8,707, X448 15,267, ECDH P-256 24,357)',
+     'model ec_isa.py', [(S + 'ec_final_pipe/ecdh.log', r'tb_ec: 22 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS'),
+      (S + 'ec_final_pipe/xdh.log', r'tb_ec: 21 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS'),
+      (S + 'ec_final_pipe/p256.log', r'tb_ec: 32 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS'),
+      (S + 'ec_final_pipe/ed25519.log', r'tb_ec: 33 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS'),
+      (S + 'pipe_delta.txt', r'pipe delta: X25519 8707 X448 15267 ECDH 24357\s+model instructions: .*\s+RESULT: PASS')]),
     ('REQ-FUNC-006', 'ML-DSA-44/65/87 keygen, deterministic and hedged signing, verify, context', 'tb_lat all (25), tb_top_pq (25)',
      'public key and signature bytes, verify with 4 corrupted forms, verify-after-sign, word RAM zero after clear', 'OpenSSL 3.6',
      [lat('all', 25), TOP_LAT]),
@@ -142,18 +172,19 @@ ROWS = [
      [unit('mmul', '_w32', r'tb_mmul: w 32, 132 vectors, 0 failed'), unit('mmul', '_w64', r'tb_mmul: w 64, 132 vectors, 0 failed'),
       unit('mmul', '_w128', r'tb_mmul: w 128, 132 vectors, 0 failed')]),
     ('Hash stack', 'hseq, hfeed (head, tails, mid)', 'tb_hseq (493 vectors and a SHAKE job of length 0), tb_hfeed (500)', 'digest bytes', 'Python hashlib', [HSEQ, HFEED]),
-    ('Checker strength', 'Defects put back into RTL copies', 'run_mutants.py (15 mutants: M1-M11 in one run, M12-M15 in a second run); phase 1 run_mutation.py (40 mutants of the control block and buffer)', 'each mutant makes its test fail',
+    ('Checker strength', 'Defects put back into RTL copies and into the programs of the engine', 'run_mutants.py (24 mutants: M1-M11, M12-M15, M16-M24 in three runs); phase 1 run_mutation.py (48 mutants of the control block and buffer, M41-M48 of the key agreement)', 'each mutant makes its test fail',
      'the defects found during the work', [(S + 'mutants.txt', r'run_mutants: 11 of 11 mutants killed\s+RESULT: PASS'),
       (S + 'mutants_extra.txt', r'run_mutants: 4 of 4 mutants killed\s+RESULT: PASS'),
-      (V + '/docs/mutation_report.md', r'Caught 40 of 40\.')]),
+      (S + 'mutants_kex.txt', r'run_mutants: 9 of 9 mutants killed\s+RESULT: PASS'),
+      (V + '/docs/mutation_report.md', r'Caught 48 of 48\.')]),
     ('SVA-002, OP-008 (formal)', 'Hash arbiter: one owner, grant to a requester only, owner keeps the grant, fixed priority, stream isolation',
      'formal/harb.sby (SymbiYosys, k-induction) and a mutant', '28 assertions proven; the re-arbitrating mutant fails',
      'section 10.4', [(S + 'final_formal.txt', r'harb proof: PASS \(k-induction\); mutant: FAIL as required\s+RESULT: PASS')]),
     ('REQ-PERF-001/002', 'Verification time, signature rate', 'cycle counts of the engine logs (perf.py)', 'every limit of REQ-PERF-001 met; ML-DSA signing reported, not limited (DEC-048)', 'section 13, DEC-048',
      [(S + 'perf_out.txt', r'PERF.md written, 0 failing operations')]),
     ('Functional coverage', 'Operation space of the specification: algorithm x operation x outcome, ECDSA curve x hash (DEC-032 pairs), nonce mode, ML-DSA set x form x mode, SLH-DSA set x form, verify-after-sign',
-     'func_cover.py over the vectors of the passing engine sets (docs/FUNC_COVERAGE.md)', '156 bins, every bin hit by at least one vector of a passing set',
-     'section 10, DEC-018, DEC-032', [(S + 'func_cover_out.txt', r'func_cover: 156 bins, 0 not hit'), ec('sha3'), ec('k256'), ec('p256'), ec('p384'), ec('p521'),
+     'func_cover.py over the vectors of the passing engine sets (docs/FUNC_COVERAGE.md)', '187 bins (156 + 31 of the key agreement), every bin hit by at least one vector of a passing set',
+     'section 10, DEC-018, DEC-032', [(S + 'func_cover_out.txt', r'func_cover: 187 bins, 0 not hit'), ec('ecdh'), ec('xdh'), ec('sha3'), ec('k256'), ec('p256'), ec('p384'), ec('p521'),
       ec('ed25519'), ec('ed448'), ec('edvar'), ec('det'), ec('p384full'), ec('p521full'), lat('all', 25), lat('prehash', 16), lat('hedged', 5),
       hbs('slh', 56), hbs('prehash', 12), hbs('lms', 50), hbs('xmss', 32), hbs('rfc8554', 3)]),
     ('Section 17 (SDC)', 'Timing constraints of the IP', 'sdc/m_vlsit_dsig_top.sdc, check_sdc.py', 'every port constrained, patterns match ports, no clock group over the bundled CSR data',
@@ -161,6 +192,8 @@ ROWS = [
     ('Section 7.2, 7.3 (CDC, RDC)', 'CSR crossing and RST-APB alone', 'check_cdc.py (yosys netlist walk: no CDC tool is available), 3 mutants; cdc/CDC_RDC_NOTES.md; tb_top_err (asynchronous CSR, RST-APB in a write)',
      'every crossing is a synchronizer fed by one flip-flop or bundled data qualified by a synchronized handshake; every flip-flop reset by the reset of its clock; old or new value after RST-APB in a write', 'section 7.2, 7.3',
      [(S + 'final_cdc.txt', r'check_cdc: 98 flip-flop cells, 4 synchronizer cells, 7 crossing groups, 0 violations\s+mutant C1.*CAUGHT.*\s+mutant C2.*CAUGHT.*\s+mutant C3.*CAUGHT.*\s+check_cdc mutants: 3 of 3 caught\s+RESULT: PASS'), TOP_ERR, P1A]),
+    ('DEC-057, section 13 (depth)', 'The key-agreement option adds no gate level to the ROM and the control block', 'run_depth.py (yosys ltp, no STA)', 'depth of ec_rom and ctl with and without the option',
+     'section 13', [(S + 'depth_out.txt', r'ec_rom: key agreement adds \+0 gate levels.*\s+ctl: key agreement adds [-+]?\d+ gate levels.*\s+RESULT: PASS')]),
     ('REQ-PPA-001 (generic synthesis)', 'Blocks synthesize without latches', 'run_synth.py (yosys, no library)', 'cells and flip-flops per block, 0 latches',
      'section 13', [(S + 'synth_out.txt', r'RESULT: PASS')]),
     ('Not run', 'Commercial CDC/RDC tool, STA, synthesis with a technology library', 'not available in this environment', '-', '-', []),

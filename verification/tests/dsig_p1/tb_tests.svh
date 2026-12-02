@@ -187,6 +187,7 @@
       apb_expect("dsig_cap_kgen equals PARA_CAP_KGEN", A_CAP_KGEN, {17'h0, P_CAP_KGEN[14:0]});
       apb_expect("dsig_cap_sign equals PARA_CAP_SIGN", A_CAP_SIGN, {17'h0, P_CAP_SIGN[14:0]});
       apb_expect("dsig_cap_vrfy equals PARA_CAP_VRFY", A_CAP_VRFY, {17'h0, P_CAP_VRFY[14:0]});
+      apb_expect("dsig_cap_kex equals PARA_CAP_KEX (key agreement, REQ-FUNC-013)", A_CAP_KEX, {17'h0, P_CAP_KEX[14:0]});
       apb_expect("dsig_cap_slh equals PARA_SLHDSA_SETS", A_CAP_SLH, {20'h0, P_SLH_SETS[11:0]});
       apb_expect("dsig_cap_lms equals PARA_LMS_SETS", A_CAP_LMS, {12'h0, P_LMS_SETS[19:0]});
       apb_expect("dsig_cap_xmss equals PARA_XMSS_SETS_LO", A_CAP_XMSS, P_XMSS_LO);
@@ -356,7 +357,7 @@
       // Aligned address that is not a register: OKAY, read 0, write ignored
       apb_expect("read of an aligned non-register returns 0 (11.4)", 16'h200, 32'h0);
       apb_expect("read of a hole between registers returns 0 (11.4)", 16'h0B0, 32'h0);
-      apb_expect("read of a hole after the capability words returns 0 (11.4)", 16'h030, 32'h0);
+      apb_expect("read of a hole after the capability words returns 0 (11.4)", 16'h034, 32'h0);
       apb_w(16'h0B0, 32'hFFFF_FFFF);
       apb_w(16'h1F0, 32'hFFFF_FFFF);
       // Reads of write-only registers return 0
@@ -1383,6 +1384,93 @@
   endtask
 
   // ----------------------------------------------------------------------------------------
+  // T20: key agreement (dsig_op.op 3) and the wipe of the shared secret that stays in the buffer
+  // (REQ-FUNC-013, REQ-SEC-005, DEC-054): built only when PARA_CAP_KEX is not 0
+  // ----------------------------------------------------------------------------------------
+  task scrub_expect;   // after a clear command: one scrub run of the engine on the saved algorithm and result offset
+    input [3:0]  alg;
+    input [16:0] off;
+    input        first;
+    input [255:0] why;
+    begin
+      ck32("scrub: one engine start in the clear command", n_eng_start0, 1);
+      ck32("scrub: no other engine, no key, no random start", n_eng_start1 + n_eng_start2 + n_key_start + n_rng_start, 0);
+      ck(m_op === 3'd5, "scrub: the engine operation is 5");
+      ck(m_alg === alg, "scrub: the saved algorithm, not the current snapshot");
+      ck(m_off_res === off, "scrub: the saved result offset, not the current snapshot");
+      apb_expect("scrub: the clear command ends idle with no flag", A_STS, 32'h0);
+    end
+  endtask
+
+  task t_kex;
+    reg [31:0] d;
+    begin
+      if (P_CAP_KEX != 32'd0) begin
+        test_begin("TEST-040 REQ-FUNC-013 REQ-SEC-005 key agreement and wipe of the shared secret");
+        enable_ip(15'h7FFF);
+        // 1. a built key agreement: key, engine, result, no verification flag, counters (the checks of run_op)
+        set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256; run_op;
+        ck(r_sts[9] === 1'b0, "key agreement leaves sts.sigok 0");
+        // 1b. key agreement has no digest: the default hash code 0 is accepted for P-521, whose signing needs 64 bytes (DEC-032 applies to signing only)
+        set_default_op; o_alg = ALG_P521; o_op = OP_KEX; o_hash = 3'd0; run_op;
+        // 2. the clear command wipes the result area: one scrub run with the saved context
+        clear_counters; cmd_clr;
+        scrub_expect(ALG_P521, 17'd256, 1'b1, "");       // the last agreement was the P-521 one of step 1b
+        apb_expect("scrub: the clear command clears the result flag", A_STS, 32'h0);
+        // 3. nothing pending: the next clear command starts no engine
+        clear_counters; cmd_clr;
+        ck32("second clear: no engine start (nothing to wipe)", n_eng_start0 + n_eng_start1 + n_eng_start2, 0);
+        // 4. another operation between the agreement and the clear command: the scrub uses the saved context
+        set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256; run_op;
+        set_default_op; o_alg = ALG_ED25519; o_op = OP_VRFY; o_offr = 17'd512; o_clr_before = 1'b0; run_op;
+        clear_counters; cmd_clr;
+        scrub_expect(ALG_P256, 17'd256, 1'b0, "");
+        // 5. an abort during the agreement: the result may have been written, the clear command wipes it
+        k_eng_lat = 300;
+        set_default_op; o_alg = ALG_K256; o_op = OP_KEX; o_offr = 17'd128;
+        clr_all; clear_flags; clear_counters; program_op; write_keys;
+        cmd_start;
+        cyc(60);
+        cmd_abort;
+        cyc(150);
+        apb_expect("abort in a key agreement: idle, no result", A_STS, 32'h0);
+        k_eng_lat = 12;
+        clear_counters; cmd_clr;
+        scrub_expect(ALG_K256, 17'd128, 1'b0, "");
+        // 6. an error of the engine (invalid peer point) also leaves the wipe pending
+        k_eng_err = 1'b1; k_eng_err_flags = 12'h1 << E_BADPT;
+        set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd192; run_raw;
+        ck32("key agreement: the invalid point of the engine is reported (ERR-005)", r_err, 32'h1 << E_BADPT);
+        ck(r_sts[8] === 1'b0, "key agreement: no result after an engine error");
+        k_eng_err = 1'b0; k_eng_err_flags = 12'h0;
+        clear_counters; cmd_clr;
+        scrub_expect(ALG_P256, 17'd192, 1'b0, "");
+        // 7. an abort during the scrub: the secret is still pending, the next clear command scrubs again
+        set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256; run_op;
+        k_eng_lat = 300;
+        clear_counters;
+        apb_w(A_CMD, 32'h4);
+        cyc(60);
+        apb_r(A_STS, d);
+        ck(d[0] === 1'b1, "scrub in progress: busy");
+        cmd_abort;
+        cyc(150);
+        apb_expect("abort during the scrub: idle", A_STS, 32'h0);
+        k_eng_lat = 12;
+        clear_counters; cmd_clr;
+        scrub_expect(ALG_P256, 17'd256, 1'b0, "");
+        // 8. an algorithm without key agreement is refused with the unsupported-operation flag and starts no wipe
+        set_default_op; o_alg = ALG_ED25519; o_op = OP_KEX; run_op;
+        clear_counters; cmd_clr;
+        ck32("refused key agreement: no engine start in the clear command", n_eng_start0 + n_eng_start1 + n_eng_start2, 0);
+        // 9. the verification path is unchanged after the whole sequence
+        set_default_op; o_alg = ALG_ED25519; o_op = OP_VRFY; run_op;
+        test_end;
+      end
+    end
+  endtask
+
+  // ----------------------------------------------------------------------------------------
   // T18: constrained-random operations checked by the reference model of the specification
   // ----------------------------------------------------------------------------------------
   integer rc_ee [0:11];
@@ -1496,6 +1584,18 @@
           wf_dump_start; cmd_start; wait_op_done;
           prog_op(ALG_MLDSA65, OP_VRFY, FORM_PURE, 1'b0, 2'd0, 3'd0, 2'd0); cmd_start; wait_op_done; cyc(20);
         end
+        19: begin  // WF-019 key agreement (ECDH on P-256), start to result
+          enable_ip(15'h7FFF); apb_w(A_IRQ_EN, 32'h1); k_eng_lat = 6;
+          set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256;
+          clr_all; clear_flags; program_op; write_keys;
+          wf_dump_start; cmd_start; wait_op_done; cyc(20);
+        end
+        20: begin  // WF-020 the clear command after a key agreement runs the wipe of the shared secret
+          enable_ip(15'h7FFF); k_eng_lat = 6;
+          set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256;
+          clr_all; clear_flags; program_op; write_keys; cmd_start; wait_op_done; cyc(10);
+          wf_dump_start; apb_w(A_CMD, 32'h4); cyc(50);
+        end
         12: begin  // WF-012 secret clearing after completion
           enable_ip(15'h7FFF); k_eng_lat = 6;
           set_default_op; o_alg = ALG_ED25519; o_op = OP_SIGN;
@@ -1577,6 +1677,7 @@
     if (sel == 0 || sel == 17) t_flows;
     if (sel == 0 || sel == 18) t_hybrid;
     if (sel == 0 || sel == 19) t_random;
+    if (sel == 0 || sel == 20) t_kex;
 
     cyc(20);
     u_apb_chk.as_report("APB4", a_fail, a_never);

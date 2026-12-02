@@ -1,0 +1,80 @@
+{
+ "signal": [
+  {
+   "name": "i_clk_core",
+   "wave": "p......................................."
+  },
+  [
+   "command",
+   {
+    "name": "o_dsig_cmd_start",
+    "wave": "0.10...................................."
+   },
+   {
+    "name": "o_key_start",
+    "wave": "0..10..................................."
+   }
+  ],
+  [
+   "control block",
+   {
+    "name": "reg_fsm_ctl_current_state",
+    "wave": "=..==......=............==.........=....",
+    "data": [
+     "ENUM_ST_IDLE",
+     "ENUM_ST_CHECK",
+     "ENUM_ST_KEY",
+     "ENUM_ST_RUN",
+     "ENUM_ST_RESULT",
+     "ENUM_ST_CLEAR",
+     "ENUM_ST_IDLE"
+    ]
+   },
+   {
+    "name": "w_eng_start",
+    "wave": "=.........==............................",
+    "data": [
+     "0x0",
+     "0x1",
+     "0x0"
+    ]
+   },
+   {
+    "name": "w_run_op",
+    "wave": "=..=....................................",
+    "data": [
+     "0x0",
+     "0x4"
+    ]
+   },
+   {
+    "name": "i_dsig_sts_busy",
+    "wave": "0..1...............................0...."
+   }
+  ],
+  [
+   "result",
+   {
+    "name": "i_dsig_sts_resvld",
+    "wave": "0........................1.............."
+   },
+   {
+    "name": "i_dsig_sts_sigok",
+    "wave": "0......................................."
+   },
+   {
+    "name": "o_irq",
+    "wave": "0........................1.............."
+   }
+  ]
+ ],
+ "head": {
+  "text": "OP-009, success: ECDH on P-256 from the start command to the result"
+ },
+ "foot": {
+  "text": "Simulated (phase 1 testbench, build with key agreement for P-256, P-521 and secp256k1, engine model latency 12 cycles, zeroization model 8 cycles); the slots are core clock cycles."
+ },
+ "config": {
+  "hscale": 4
+ }
+}

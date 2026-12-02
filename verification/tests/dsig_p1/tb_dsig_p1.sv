@@ -14,6 +14,9 @@
 `ifndef CSR_ASYNC
 `define CSR_ASYNC 1
 `endif
+`ifndef TB_CAP_KEX
+`define TB_CAP_KEX 0
+`endif
 
 module tb_dsig_p1;
 
@@ -25,6 +28,7 @@ module tb_dsig_p1;
   localparam logic [31:0] P_CAP_KGEN    = 32'h0FFF;
   localparam logic [31:0] P_CAP_SIGN    = 32'h0FFF;
   localparam logic [31:0] P_CAP_VRFY    = 32'h7FFF;
+  localparam logic [31:0] P_CAP_KEX     = `TB_CAP_KEX;   // algorithms with key agreement (0: not built)
   localparam logic [31:0] P_EN_PURE     = 1;
   localparam logic [31:0] P_EN_PREHASH  = 1;
   localparam logic [31:0] P_EN_LOCK     = 1;
@@ -45,7 +49,7 @@ module tb_dsig_p1;
   localparam [15:0] A_VERSION = 16'h000, A_CAP_ALG = 16'h004, A_CAP_KGEN = 16'h008,
                     A_CAP_SIGN = 16'h00C, A_CAP_VRFY = 16'h010, A_CAP_SLH = 16'h014,
                     A_CAP_LMS = 16'h018, A_CAP_XMSS = 16'h01C, A_CAP_XMSSH = 16'h020,
-                    A_CAP_FEAT = 16'h024, A_CAP_BUF = 16'h028, A_CAP_LMOTS = 16'h02C,
+                    A_CAP_FEAT = 16'h024, A_CAP_BUF = 16'h028, A_CAP_LMOTS = 16'h02C, A_CAP_KEX = 16'h030,
                     A_CTRL = 16'h040, A_ALG_EN = 16'h044, A_ALG_ACT = 16'h048, A_LOCK = 16'h04C,
                     A_OP = 16'h050, A_SET = 16'h054, A_LEN_MSG = 16'h058, A_LEN_CTX = 16'h05C,
                     A_OFF_MSG = 16'h060, A_OFF_SIG = 16'h064, A_OFF_PK = 16'h068,
@@ -61,7 +65,7 @@ module tb_dsig_p1;
                    ALG_ED448PH = 4, ALG_P256 = 5, ALG_P384 = 6, ALG_P521 = 7, ALG_K256 = 8,
                    ALG_MLDSA44 = 9, ALG_MLDSA65 = 10, ALG_MLDSA87 = 11, ALG_SLHDSA = 12,
                    ALG_LMS = 13, ALG_XMSS = 14, ALG_RSVD = 15;
-  localparam [1:0] OP_KGEN = 0, OP_SIGN = 1, OP_VRFY = 2, OP_RSVD = 3;
+  localparam [1:0] OP_KGEN = 0, OP_SIGN = 1, OP_VRFY = 2, OP_RSVD = 3, OP_KEX = 3;   // code 3 is key agreement when built
   localparam [1:0] FORM_PURE = 0, FORM_PREHASH = 1;
 
   // Error flag bit numbers of dsig_err
@@ -136,6 +140,8 @@ module tb_dsig_p1;
     .PARA_CAP_KGEN     (P_CAP_KGEN),
     .PARA_CAP_SIGN     (P_CAP_SIGN),
     .PARA_CAP_VRFY     (P_CAP_VRFY),
+    .PARA_CAP_KEX      (P_CAP_KEX),
+    .PARA_KEX_WIPE     ((P_CAP_KEX != 32'd0) ? 32'd1 : 32'd0),
     .PARA_EN_PURE      (P_EN_PURE),
     .PARA_EN_PREHASH   (P_EN_PREHASH),
     .PARA_EN_LOCK      (P_EN_LOCK),

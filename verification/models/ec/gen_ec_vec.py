@@ -2,13 +2,13 @@
 
 Every vector is a block of 1024 bytes, one byte per line in a $readmemh file:
   0 alg, 1 op (0 key generation, 1 sign, 2 verify, 3 sign then verify-after-sign, 4 sign, corrupt, then
-  verify-after-sign), 2 hash of dsig_op.hash, 4..7 len_msg, 8..9 expected dsig_err flags, 10 expected
+  verify-after-sign, 5 key agreement, 6 scrub of the result area), 2 hash of dsig_op.hash, 4..7 len_msg, 8..9 expected dsig_err flags, 10 expected
   result of the check (sigok or vas ok), 11 number of result bytes to compare, 12 deterministic ECDSA nonce (1: RFC 6979, no pool),
   16..83 key (68 bytes), 84..179 random pool (96 bytes), 192..391 message, 400..539 signature area,
   544..683 public key area, 688..827 expected result area.
 The expected values are independent of the RTL: the RFC 8032 and RFC 6979 vectors, the verdict that a
 corrupted input must be rejected, and the textbook group law of ec_curves.py (secp256k1).
-Usage: python gen_ec_vec.py <set> <out.hex> <manifest.txt>   (sets: ed25519 ed448 edvar det ct p256 p384 p521 k256 quick)"""
+Usage: python gen_ec_vec.py <set> <out.hex> <manifest.txt>   (sets: ed25519 ed448 edvar det ct p256 p384 p521 k256 sha3 ecdh xdh ctkex quick)"""
 import hashlib
 import os
 import random
@@ -16,10 +16,21 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ec_curves import CURVES, mul
-import test_ec_model as T
+import kex_ref as K
+
+T = None          # test_ec_model (the RFC 8032 and RFC 6979 vectors), loaded when a set needs it
+
+
+def _t():
+    global T
+    if T is None:
+        import test_ec_model
+        T = test_ec_model
+    return T
 
 BLK = 1024
-ALG = {'Ed25519': 0, 'Ed25519ctx': 1, 'Ed25519ph': 2, 'Ed448': 3, 'Ed448ph': 4, 'P-256': 5, 'P-384': 6, 'P-521': 7, 'secp256k1': 8}
+ALG = {'Ed25519': 0, 'Ed25519ctx': 1, 'Ed25519ph': 2, 'Ed448': 3, 'Ed448ph': 4, 'P-256': 5, 'P-384': 6, 'P-521': 7, 'secp256k1': 8,
+       'X25519': 0, 'X448': 3}              # key agreement uses the algorithm index of the curve (op 3 of dsig_op)
 HASHF = [hashlib.sha256, hashlib.sha384, hashlib.sha512]
 
 
@@ -84,7 +95,7 @@ def edvar_set():
     """Ed25519ctx, Ed25519ph, Ed448 with a context and Ed448ph (RFC 8032 sections 7.2 to 7.5). The message of the ph forms is the
     digest PH(M); the context stands right after the message in the buffer."""
     out = []
-    for n, (cname, sk, pk, msg, ctx, f, sig) in enumerate(T.ed_variant_cases()):
+    for n, (cname, sk, pk, msg, ctx, f, sig) in enumerate(_t().ed_variant_cases()):
         alg = {('Ed25519', 0): 'Ed25519ctx', ('Ed25519', 1): 'Ed25519ph', ('Ed448', 0): 'Ed448', ('Ed448', 1): 'Ed448ph'}[(cname, f)]
         nb = 32 if cname == 'Ed25519' else 57
         tag = '%s var%d' % (alg, n)
@@ -106,7 +117,7 @@ def ecdsa_set(cname, per_curve=None):
     c = CURVES[cname]
     nb = c.nbytes
     used = {}
-    for (cn, x, ux, uy, hop, msg, k, r, s) in T.ecdsa_vectors():
+    for (cn, x, ux, uy, hop, msg, k, r, s) in _t().ecdsa_vectors():
         if cn != cname:
             continue
         key = (hop, msg)
@@ -140,7 +151,7 @@ def det_set():
     (SHA-256, SHA-384, SHA-512), no random pool; the signature must equal the vector. One verify-after-sign per curve."""
     out = []
     seen = set()
-    for (cn, x, ux, uy, hop, msg, k, r, s) in T.ecdsa_vectors():
+    for (cn, x, ux, uy, hop, msg, k, r, s) in _t().ecdsa_vectors():
         c = CURVES[cn]
         nb = c.nbytes
         sig = r.to_bytes(nb, 'big') + s.to_bytes(nb, 'big')
@@ -316,9 +327,116 @@ def sha3_set():
     return out
 
 
+XSIZE = {'X25519': 32, 'X448': 56}
+BADPT, BADKEY = 16, 8                       # dsig_err flags of the engine errors (bit 4, bit 3)
+
+
+def ecdh_set():
+    """ ECDH on the four Weierstrass curves (SP 800-56A): the shared secret is the x-coordinate of d Q. References: OpenSSL (pkeyutl
+    -derive, checked against the group law at generation time). Per curve: a valid key pair, a point off the curve, a key that is not
+    in 1..n-1; P-256 also with the key 1 and n - 1; every curve also with a coordinate that is not below p; and the scrub of
+    the result area (vector op 6) per curve."""
+    out = []
+    rnd = random.Random(5903)
+    for cname in ('P-256', 'P-384', 'P-521', 'secp256k1'):
+        c = CURVES[cname]
+        nb = c.nbytes
+        da, db = rnd.randrange(2, c.n - 1), rnd.randrange(2, c.n - 1)
+        qb = K.ec_public(cname, db)
+        pk = qb[0].to_bytes(nb, 'big') + qb[1].to_bytes(nb, 'big')
+        ss = K.ec_derive(cname, da, qb[0], qb[1])
+        assert ss == K.ec_shared(cname, da, qb)
+        out.append(Vec(cname + ' ecdh valid', cname, 5, key=da.to_bytes(nb, 'big'), pk=pk, exp_ok=1, exp_res=ss))
+        if cname == 'P-256':
+            for d in (1, c.n - 1):
+                out.append(Vec('%s ecdh d = %s' % (cname, 'n - 1' if d > 1 else '1'), cname, 5, key=d.to_bytes(nb, 'big'), pk=pk,
+                               exp_ok=1, exp_res=K.ec_derive(cname, d, qb[0], qb[1])))
+        out.append(Vec(cname + ' ecdh point off the curve', cname, 5, key=da.to_bytes(nb, 'big'), pk=flip(pk, 2 * nb - 1), exp_err=BADPT))
+        # a point on the curve whose x-coordinate is written as x + p: the curve equation holds modulo p, so only the range
+        # check of SP 800-56A 5.6.2.3.3 rejects it (x is small so that x + p still fits in the field element length)
+        xs = rnd.getrandbits(31 if cname == 'secp256k1' else 100)
+        while True:
+            rhs = (xs ** 3 + c.a * xs + c.b) % c.p
+            ys = pow(rhs, (c.p + 1) // 4, c.p)
+            if ys * ys % c.p == rhs:
+                break
+            xs += 1
+        assert xs + c.p < (1 << (8 * nb))
+        out.append(Vec(cname + ' ecdh x + p (valid modulo p)', cname, 5, key=da.to_bytes(nb, 'big'),
+                       pk=(xs + c.p).to_bytes(nb, 'big') + ys.to_bytes(nb, 'big'), exp_err=BADPT))
+        bad = bytes(nb) if cname in ('P-256', 'P-521') else c.n.to_bytes(nb, 'big')
+        out.append(Vec(cname + ' ecdh d = %s' % ('0' if cname in ('P-256', 'P-521') else 'n'), cname, 5, key=bad, pk=pk, exp_err=BADKEY))
+        out.append(Vec(cname + ' scrub', cname, 6, exp_ok=1, exp_res=bytes(nb)))
+    return out
+
+
+def xdh_set():
+    """ X25519 and X448 (RFC 7748): the vectors of sections 5.2 and 6, the iterated X25519 (1 iteration), the public key from the base
+    point, non-canonical u and bit 255 of u, results of small order (all zero: BADPT), random pairs; each checked by OpenSSL at
+    generation time. The scrub of the result area per curve."""
+    out = []
+    rnd = random.Random(7748)
+    for name in ('X25519', 'X448'):
+        nb = XSIZE[name]
+        base = bytes([9 if name == 'X25519' else 5]) + bytes(nb - 1)
+        for i, (k, u, o) in enumerate(K.RFC7748[name]):
+            out.append(Vec('%s rfc7748 5.2 #%d' % (name, i), name, 5, key=bytes.fromhex(k), pk=bytes.fromhex(u), exp_ok=1, exp_res=bytes.fromhex(o)))
+        ka, pa, kb, pb, ss = [bytes.fromhex(v) for v in K.RFC7748_DH[name]]
+        out.append(Vec(name + ' public key (base point)', name, 5, key=ka, pk=base, exp_ok=1, exp_res=pa))
+        out.append(Vec(name + ' shared secret', name, 5, key=ka, pk=pb, exp_ok=1, exp_res=ss))
+        k, u = rnd.randbytes(nb), rnd.randbytes(nb)
+        ref = K.x_derive(name, k, u)
+        out.append(Vec(name + ' random pair', name, 5, key=k, pk=u, exp_ok=1, exp_res=ref))
+        u0 = (5).to_bytes(nb, 'little')
+        if name == 'X25519':
+            p = 2 ** 255 - 19
+            it = K.x_derive(name, base, base)
+            assert it.hex() == '422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079'
+            out.append(Vec(name + ' iterated 1', name, 5, key=base, pk=base, exp_ok=1, exp_res=it))
+            hi = bytearray(u0)
+            hi[-1] |= 0x80
+            out.append(Vec(name + ' u with bit 255 set', name, 5, key=k, pk=bytes(hi), exp_ok=1, exp_res=K.x_derive(name, k, u0)))
+            out.append(Vec(name + ' u of order 8', name, 5, key=k, exp_err=BADPT,
+                           pk=bytes.fromhex('e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800')))
+        else:
+            p = 2 ** 448 - 2 ** 224 - 1
+        out.append(Vec(name + ' non-canonical u = 5 + p', name, 5, key=k, pk=(5 + p).to_bytes(nb, 'little'), exp_ok=1, exp_res=K.x_derive(name, k, u0)))
+        out.append(Vec(name + ' u = 0', name, 5, key=k, pk=bytes(nb), exp_err=BADPT))
+        out.append(Vec(name + ' u = 1', name, 5, key=k, pk=bytes([1]) + bytes(nb - 1), exp_err=BADPT))
+        out.append(Vec(name + ' scrub', name, 6, exp_ok=1, exp_res=bytes(nb)))
+    return out
+
+
+def ctkex_set():
+    """ Constant time of the key agreement (REQ-SEC-002): valid vectors with very different keys and points. The testbench
+    option +CT requires the same number of cycles for every vector of an algorithm and operation."""
+    out = []
+    rnd = random.Random(2002)
+    for cname in ('P-256', 'P-521'):
+        c = CURVES[cname]
+        nb = c.nbytes
+        qb = K.ec_public(cname, 12345)
+        pk = qb[0].to_bytes(nb, 'big') + qb[1].to_bytes(nb, 'big')
+        for d in (1, 2, c.n - 1, (1 << (c.n.bit_length() - 1)) + 1, rnd.randrange(2, c.n)):
+            out.append(Vec('%s ecdh d = %x' % (cname, d % (1 << 32)), cname, 5, key=d.to_bytes(nb, 'big'), pk=pk, exp_ok=1,
+                           exp_res=K.ec_derive(cname, d, qb[0], qb[1])))
+    for name in ('X25519', 'X448'):
+        nb = XSIZE[name]
+        for k in (bytes(nb), bytes([255]) * nb, rnd.randbytes(nb), bytes([1]) + bytes(nb - 1)):
+            u = rnd.randbytes(nb)
+            out.append(Vec('%s k = %s' % (name, k[:2].hex()), name, 5, key=k, pk=u, exp_ok=1, exp_res=K.x_derive(name, k, u)))
+    return out
+
+
 def build(setname):
-    ed25519 = T.ed25519_vectors()
-    ed448 = T.ed448_vectors()
+    if setname == 'ecdh':
+        return ecdh_set()
+    if setname == 'xdh':
+        return xdh_set()
+    if setname == 'ctkex':
+        return ctkex_set()
+    ed25519 = _t().ed25519_vectors()
+    ed448 = _t().ed448_vectors()
     if setname == 'ed25519':
         return ed_set('Ed25519', ed25519, 32, False)
     if setname == 'ed448':
@@ -349,7 +467,19 @@ def build(setname):
 
 
 def main(setname, out, manifest):
-    vecs = build(setname)
+    try:
+        vecs = build(setname)
+    except FileNotFoundError:
+        # the standards text (RFC 8032, RFC 6979) that the sets of the signature algorithms are generated from is not installed:
+        # use the frozen copy that this generator wrote on 2026-11-26 (verification/vectors/ec)
+        import shutil
+        fz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'vectors', 'ec', setname)
+        if not os.path.exists(fz + '.hex'):
+            raise
+        shutil.copyfile(fz + '.hex', out)
+        shutil.copyfile(fz + '.txt', manifest)
+        print('%s: frozen vectors (the standards text is not installed)' % setname)
+        return
     with open(out, 'w') as fh:
         for v in vecs:
             for byte in v.block():

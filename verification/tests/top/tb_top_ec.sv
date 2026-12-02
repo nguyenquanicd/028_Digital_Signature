@@ -10,6 +10,12 @@
 `ifndef TB_DPA_EC
   `define TB_DPA_EC 0
 `endif
+`ifndef TB_KEX
+  `define TB_KEX 32'h1E9
+`endif
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_top_ec;
   localparam int BLK = 1024;
   reg clk = 0; always #5 clk = ~clk;
@@ -32,7 +38,7 @@ module tb_top_ec;
   localparam logic [31:0] ALGMASK = 32'h0000_01FF;
   m_vlsit_dsig_top #(
     .PARA_EN_ED25519(1), .PARA_EN_ED25519CTX(1), .PARA_EN_ED25519PH(1), .PARA_EN_ED448(1), .PARA_EN_ED448PH(1), .PARA_EN_ECDSA_P256(1), .PARA_EN_ECDSA_P384(1), .PARA_EN_ECDSA_P521(1), .PARA_EN_ECDSA_K256(1),
-    .PARA_OP_KGEN(ALGMASK), .PARA_OP_SIGN(ALGMASK), .PARA_OP_VRFY(ALGMASK),
+    .PARA_OP_KGEN(ALGMASK), .PARA_OP_SIGN(ALGMASK), .PARA_OP_VRFY(ALGMASK), .PARA_OP_KEX(`TB_KEX), .PARA_PIPE_ROM(`TB_PIPE),
     .PARA_EN_PURE(1), .PARA_EN_PREHASH(1), .PARA_BUF_BYTES(1024), .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(1),
     .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_ECDSA_NONCE(2), .PARA_EN_VAS(1), .PARA_EN_LOG(1),
     .PARA_CSR_ASYNC(0), .PARA_RNG_SRC(`TB_RNG_SRC), .PARA_EN_DPA_EC(`TB_DPA_EC)
@@ -55,7 +61,7 @@ module tb_top_ec;
 
   // Monitors of the features under test: scalar multiplications (blinded = scalar register R14, see ec_progs.smul_secret),
   // entropy words taken, distinct blinding values of the pool
-  integer n_smul_blind = 0, n_smul_plain = 0, n_ent_words = 0, n_r_change = 0;
+  integer n_smul_blind = 0, n_smul_plain = 0, n_ent_words = 0, n_r_change = 0, n_kex_ldr = 0;
   reg [3:0] ec_st_q = 0; reg [47:0] r_prev = 0;
   always @(posedge clk) begin
     ec_st_q <= dut.g_ec.u_ec.reg_fsm_ec_current_state;
@@ -63,6 +69,9 @@ module tb_top_ec;
     if (dut.g_ec.u_ec.reg_fsm_ec_current_state == 4'd6 && ec_st_q == 4'd2 && dut.g_ec.u_ec.reg_sm_ph == 2'd0) begin
       if (dut.g_ec.u_ec.reg_sm_k == 5'd14) n_smul_blind = n_smul_blind + 1; else n_smul_plain = n_smul_plain + 1;
     end
+    // X25519 and X448 have no scalar multiplication loop: the masking is the random projective factor, one LDR (op 36) of the pool per run
+    if (dut.g_ec.u_ec.reg_fsm_ec_current_state == 4'd2 && dut.g_ec.u_ec.w_op == 6'd36 && dut.g_ec.u_ec.reg_op == 3'd4 && dut.g_ec.u_ec.reg_curve <= 3'd1)
+      n_kex_ldr = n_kex_ldr + 1;
     if (ent_req) n_ent_words = n_ent_words + 1;
     if (dut.w_rng_done) begin
       if (dut.w_pool[8*88 +: 48] != r_prev && dut.w_pool[8*88 +: 48] != 48'd0) n_r_change = n_r_change + 1;
@@ -72,7 +81,7 @@ module tb_top_ec;
 
   reg [7:0] vecmem [0:1048575];
   reg [7:0] bmem [0:1023];
-  integer nvec, maxcyc, i, j, nfail = 0, ok, vop, ex_err, ex_ok, rl, alg, hsh, lenm, cyc, n_ok_ops = 0;
+  integer nvec, maxcyc, i, j, nfail = 0, ok, vop, ex_err, ex_ok, rl, alg, hsh, lenm, cyc, n_ok_ops = 0, n_scrub = 0;
   reg [31:0] rd, sts, errv;
   reg [8*200-1:0] vecpath;
   reg [63:0] w64;
@@ -145,8 +154,8 @@ module tb_top_ec;
       lenm = {vecmem[i*BLK + 7], vecmem[i*BLK + 6], vecmem[i*BLK + 5], vecmem[i*BLK + 4]};
       ex_err = vecmem[i*BLK + 8] + (vecmem[i*BLK + 9] << 8); ex_ok = vecmem[i*BLK + 10]; rl = vecmem[i*BLK + 11];
       // curve and hash pairing of the control block (DEC-032): P-384 needs a digest of at least 48 bytes, P-521 of 64
-      if (vop != 0 && ((alg == 6 && (hsh % 3) == 0) || (alg == 7 && (hsh % 3) != 2))) ex_err = 4;
-      if (vop == 4) begin $display("VEC %0d SKIP", i); end
+      if ((vop == 1 || vop == 2 || vop == 3) && ((alg == 6 && (hsh % 3) == 0) || (alg == 7 && (hsh % 3) != 2))) ex_err = 4;
+      if (vop == 4 || vop == 6) begin $display("VEC %0d SKIP", i); end     // (the scrub is checked after every key agreement below)
       else begin
         for (j = 0; j < 1024; j = j + 1) bmem[j] = 8'd0;
         for (j = 0; j < 200; j = j + 1) bmem[j] = vecmem[i*BLK + 192 + j];
@@ -154,11 +163,13 @@ module tb_top_ec;
         for (j = 0; j < 140; j = j + 1) bmem[512 + j] = vecmem[i*BLK + 544 + j];
         for (j = 0; j < 68; j = j + 1) key_vec[8*j +: 8] = vecmem[i*BLK + 16 + j];
         for (j = 0; j < 96; j = j + 1) pool_vec[8*j +: 8] = vecmem[i*BLK + 84 + j];
+        // key agreement under the masking: the projective factor of the ladder comes from the entropy words (nonzero)
+        if (`TB_DPA_EC && vop == 5) for (j = 0; j < 96; j = j + 1) pool_vec[8*j +: 8] = $urandom;
         axi_load(128);
-        apb_w(16'h050, (hsh << 24) | (vecmem[i*BLK + 12][0] << 20) | (((alg == 2 || alg == 4) ? 1 : 0) << 12) | ((vop == 3 ? 1 : vop) << 8) | alg);     // dsig_op: alg, op, form, nonce, hash
+        apb_w(16'h050, (hsh << 24) | (vecmem[i*BLK + 12][0] << 20) | (((alg == 2 || alg == 4) ? 1 : 0) << 12) | ((vop == 3 ? 1 : (vop == 5 ? 3 : vop)) << 8) | alg);     // dsig_op: alg, op, form, nonce, hash
         apb_w(16'h05C, vecmem[i*BLK + 3]);     // dsig_len_ctx
         apb_w(16'h058, lenm); apb_w(16'h060, 0); apb_w(16'h064, 256); apb_w(16'h068, 512); apb_w(16'h06C, 768);
-        if ((vop == 0 || vop == 1 || vop == 3) && (i % 2 == 0))
+        if ((vop == 0 || vop == 1 || vop == 3 || vop == 5) && (i % 2 == 0))
           for (j = 0; j < 17; j = j + 1) apb_w(16'h100 + 4*j, {key_vec[32*j+24 +: 8], key_vec[32*j+16 +: 8], key_vec[32*j+8 +: 8], key_vec[32*j +: 8]});
         apb_w(16'h070, 32'd1);             // dsig_cmd.start
         cyc = 0; sts = 32'd1;
@@ -194,22 +205,32 @@ module tb_top_ec;
         repeat (4) @(posedge clk);
         apb_r(16'h078, errv); apb_r(16'h074, sts);
         if (errv != 0 || sts[8]) begin ok = 0; $display("VEC %0d: dsig_cmd.clr did not clear err/result", i); end
+        if (vop == 5) begin
+          // the clear command wipes the shared secret that the key agreement left in the buffer (scrub run of the engine)
+          cyc = 0; sts = 32'd1;
+          while (sts[0] && cyc < 4000) begin repeat (10) @(posedge clk); cyc = cyc + 10; apb_r(16'h074, sts); end
+          if (sts[0]) begin ok = 0; $display("VEC %0d: busy after the clear command of a key agreement", i); end
+          axi_store(768, 24);
+          for (j = 0; j < 72; j = j + 1) if (bmem[768 + j] != 8'd0) begin ok = 0; $display("VEC %0d: byte %0d of the result area not wiped by the clear command (%02x)", i, j, bmem[768 + j]); j = 72; end
+          n_scrub = n_scrub + 1;
+        end
         if (!ok) nfail = nfail + 1; else n_ok_ops = n_ok_ops + 1;
         $display("VEC %0d %s cycles=%0d", i, ok ? "PASS" : "FAIL", cyc);
       end
     end
     apb_r(16'h09C, rd); $display("dsig_cnt_ops = %0d", rd);
-    $display("SMUL instructions: %0d on the blinded register R14, %0d on other registers; entropy words %0d; new blinding values %0d",
-             n_smul_blind, n_smul_plain, n_ent_words, n_r_change);
+    $display("SMUL instructions: %0d on the blinded register R14, %0d on other registers; entropy words %0d; new blinding values %0d; ladder randomizations %0d",
+             n_smul_blind, n_smul_plain, n_ent_words, n_r_change, n_kex_ldr);
     if (`TB_DPA_EC) begin
-      if (n_smul_blind == 0) begin nfail = nfail + 1; $display("FAIL: PARA_EN_DPA_EC 1 but no blinded scalar multiplication"); end
+      if (n_smul_blind == 0 && n_kex_ldr == 0) begin nfail = nfail + 1; $display("FAIL: PARA_EN_DPA_EC 1 but no blinded scalar multiplication and no ladder randomization"); end
       if (n_r_change < 2) begin nfail = nfail + 1; $display("FAIL: the blinding random does not change between operations"); end
-    end else if (n_smul_blind != 0) begin nfail = nfail + 1; $display("FAIL: blinded scalar multiplication without PARA_EN_DPA_EC"); end
+    end else if (n_smul_blind != 0 || n_kex_ldr != 0) begin nfail = nfail + 1; $display("FAIL: blinded scalar multiplication or ladder randomization without PARA_EN_DPA_EC"); end
     if (`TB_RNG_SRC) begin
       apb_r(16'h0A8, rd);
       if (!rd[8]) begin nfail = nfail + 1; $display("FAIL: dsig_rng.ready is 0 with PARA_RNG_SRC 1"); end
       if (n_ent_words != 24) begin nfail = nfail + 1; $display("FAIL: %0d entropy words with PARA_RNG_SRC 1 (one seed = 24)", n_ent_words); end
     end
+    if (n_scrub != 0) $display("key agreements followed by a clear command that wiped the result area: %0d", n_scrub);
     $display("tb_top_ec: %0d vectors, %0d failed", nvec, nfail);
     if (nfail == 0) $display("RESULT: PASS"); else $display("RESULT: FAIL");
     $finish;

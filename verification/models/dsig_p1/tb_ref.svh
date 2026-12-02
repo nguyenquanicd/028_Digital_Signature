@@ -81,7 +81,7 @@
         bad = 1'b0;
         if (alg == ALG_RSVD) bad = 1'b1;
         else begin
-          if (op == OP_RSVD) bad = 1'b1;
+          if (op == OP_KEX && !P_CAP_KEX[alg]) bad = 1'b1;          // op 3 is key agreement; reserved when no build has it
           else if (op == OP_KGEN && !P_CAP_KGEN[alg]) bad = 1'b1;
           else if (op == OP_SIGN && !P_CAP_SIGN[alg]) bad = 1'b1;
           else if (op == OP_VRFY && !P_CAP_VRFY[alg]) bad = 1'b1;
@@ -112,12 +112,12 @@
       if (r < 0) begin
         bad = 1'b0;
         // DEC-032 and the digest length: signing and verification only (key generation uses no message)
-        if (f_is_ecdsa(alg) && op != OP_KGEN && (f_dig_len(hash) * 8 < f_min_bits(alg))) bad = 1'b1;
+        if (f_is_ecdsa(alg) && (op == OP_SIGN || op == OP_VRFY) && (f_dig_len(hash) * 8 < f_min_bits(alg))) bad = 1'b1;
         if (alg == ALG_LMS && (hsslvl < 4'd1 || hsslvl > 4'd8)) bad = 1'b1;
-        if (form == FORM_PREHASH && op != OP_KGEN && (f_is_ecdsa(alg) || f_is_mldsa(alg) || alg == ALG_SLHDSA) &&
+        if (form == FORM_PREHASH && (op == OP_SIGN || op == OP_VRFY) && (f_is_ecdsa(alg) || f_is_mldsa(alg) || alg == ALG_SLHDSA) &&
             (len_msg != f_dig_len(hash))) bad = 1'b1;
         // ASM-023: the digest of Ed25519ph and Ed448ph has 64 bytes whatever the hash code
-        if (form == FORM_PREHASH && op != OP_KGEN && (alg == ALG_ED25519PH || alg == ALG_ED448PH) &&
+        if (form == FORM_PREHASH && (op == OP_SIGN || op == OP_VRFY) && (alg == ALG_ED25519PH || alg == ALG_ED448PH) &&
             len_msg != 32'd64) bad = 1'b1;
         if (bad) r = E_BADLEN;
       end
