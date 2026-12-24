@@ -34,8 +34,8 @@ BUF = 'm_vlsit_dsig_buf.sv'
 M = [
     ('M01', CTL, "w_alg_valid & ~(PARA_CAP_ALG[w_alg_idx5] & w_alg_act16[reg_run_alg])",
      "w_alg_valid & ~PARA_CAP_ALG[w_alg_idx5]", 'REQ-REG-001 effective enable bit ignored'),
-    ('M02', CTL, "      4'b01??: w_chk_flag = LPARA_ERRF_OPUNS[11:0];\n      4'b001?: w_chk_flag = LPARA_ERRF_BADLEN[11:0];",
-     "      4'b0?1?: w_chk_flag = LPARA_ERRF_BADLEN[11:0];\n      4'b01??: w_chk_flag = LPARA_ERRF_OPUNS[11:0];", 'DEC-038 priority of the checks'),
+    ('M02', CTL, "      5'b01???: w_chk_flag = LPARA_ERRF_OPUNS[11:0];\n      5'b001??: w_chk_flag = LPARA_ERRF_BADLEN[11:0];",
+     "      5'b0?1??: w_chk_flag = LPARA_ERRF_BADLEN[11:0];\n      5'b01???: w_chk_flag = LPARA_ERRF_OPUNS[11:0];", 'DEC-038 priority of the checks'),
     ('M03', CTL, "if (w_is_ecdsa & (w_is_sign | w_is_vrfy) & (w_dig_len < w_min_len))",
      "if (w_is_ecdsa & (w_is_sign | w_is_vrfy) & (w_dig_len <= w_min_len))", 'DEC-032 curve and hash pairing'),
     ('M04', CTL, "({28'd0, reg_run_hsslvl} > LPARA_HSS_MAX)", "({28'd0, reg_run_hsslvl} >= LPARA_HSS_MAX)", 'ERR-003 HSS level count 1 to 8'),
@@ -50,11 +50,11 @@ M = [
     ('M12', CTL, "casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;",
      "casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 abort clears the secrets'),
     ('M13', CTL, "      o_eng_start[0] = w_ec_group | w_scr_sel;\n      o_eng_start[1] = w_is_mldsa & ~w_scr_sel;", "      o_eng_start[0] = w_ec_group | w_scr_sel | w_is_mldsa;\n      o_eng_start[1] = 1'b0;", 'section 14.2 engine group of ML-DSA'),
-    ('M14', CTL, "        if (i_zero_done)\n          w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", "        w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 CLEAR waits for the cleared level'),
+    ('M14', CTL, "        if (w_clr_exit)\n          w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", "        w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 CLEAR waits for the cleared level'),
     ('M15', CTL, "          4'b01??: w_fsm_ctl_nxt_state = ENUM_ST_ERR;\n          4'b0011: w_fsm_ctl_nxt_state = ENUM_ST_RNG;",
      "          4'b01??: w_fsm_ctl_nxt_state = ENUM_ST_RUN;\n          4'b0011: w_fsm_ctl_nxt_state = ENUM_ST_RNG;", 'ERR-009 key timeout ends the operation'),
-    ('M16', CTL, "assign w_done_ev = (reg_fsm_ctl_current_state == ENUM_ST_RESULT) | (reg_fsm_ctl_current_state == ENUM_ST_ERR);",
-     "assign w_done_ev = (reg_fsm_ctl_current_state == ENUM_ST_ERR);", 'ENUM_ST_RESULT raises the done event'),
+    ('M16', CTL, "assign w_done_ev = w_clr_exit & reg_done_pend;",
+     "assign w_done_ev = w_clr_exit & reg_done_pend & ~reg_res_pend;", 'a result raises the done event'),
     ('M17', CTL, "reg_sigok <= w_sigok_nxt;", "reg_sigok <= ~w_sigok_nxt;", 'OP-004 sigok is the verification result'),
     ('M18', CTL, "            else\n              w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;\n          end\n          default: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", "            else\n              w_fsm_ctl_nxt_state = ENUM_ST_IDLE;\n          end\n          default: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'section 10.1 clear command enters ENUM_ST_CLEAR'),
     ('M19', CTL, "(w_state_bad ? LPARA_ALM_FAULT[2:0] : 3'd0) |", "3'd0 |", 'DEC-035 unused encoding sets the fault alarm'),
@@ -100,6 +100,14 @@ M = [
      "        reg_scr_alg  <= reg_run_alg;", 'REQ-SEC-005 the wipe offset is not saved'),
     ('M48', CTL, "      else if (reg_fsm_ctl_current_state == ENUM_ST_CLEAR)\n        reg_scrub <= 1'b0;", "",
      'REQ-SEC-005 the wipe flag stays set after the wipe'),
+    # corrections of the review of 2026-12-23 (DEC-058 to DEC-061); M49 runs in the build with TB_CAP_KEX 0x1A0
+    ('M49', CTL, "assign w_f_kexpend = w_is_kex & reg_kex_pend;", "assign w_f_kexpend = 1'b0;", 'DEC-061 second key agreement before the clear'),
+    ('M50', CTL, "assign w_wipe_set  = w_vas_en & ~reg_scrub &", "assign w_wipe_set  = 1'b0 &", 'DEC-058 the unverified signature is erased'),
+    ('M51', CTL, "assign w_wipe_last = (w_wipe_end >= w_res_end);", "assign w_wipe_last = 1'b1;", 'DEC-058 every word of the signature is erased'),
+    ('M52', CTL, "(w_is_vrfy & (w_sig_end > PARA_BUF_BYTES))", "1'b0", 'DEC-060 signature region'),
+    ('M53', CTL, "((w_is_vrfy | w_is_kex) & (w_pk_end > PARA_BUF_BYTES))", "((w_is_vrfy | w_is_kex) & (w_pk_end >= PARA_BUF_BYTES))", 'DEC-060 public-key region, exact limit'),
+    ('M54', CTL, "(~w_is_vrfy & (w_res_end > PARA_BUF_BYTES))", "(w_is_sign & (w_res_end > PARA_BUF_BYTES))", 'DEC-060 result region of the key generation'),
+    ('M55', CTL, "assign w_res_ev   = w_clr_exit & reg_res_pend;", "assign w_res_ev   = (reg_fsm_ctl_current_state == ENUM_ST_RESULT);", 'DEC-059 the result flags rise with the fall of busy'),
 ]
 
 

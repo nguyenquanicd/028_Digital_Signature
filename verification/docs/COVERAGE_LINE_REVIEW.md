@@ -3,6 +3,10 @@
 Decision DEC-052 (user, 2026-11-26): the lines of groups A, B, C and F that no program or test can reach stay in the RTL and stay
 untested; they are not removed and no test-only engine program is written. This file is their record.
 
+Update 2026-12-24: the later request for 99 % coverage goes beyond DEC-052. The lines of groups A and B are now run by TEST-047
+(random programs in place of the program ROM) and by illegal state codes that the tests force. The RTL is unchanged. The current
+numbers and every uncovered point are in `verification/coverage/`; the lists below are kept as history.
+
 Update 2026-12-02 (key agreement, DEC-054 to DEC-057): the coverage run was repeated on the RTL with the key agreement, with the
 top tests of ecdh, xdh and `PARA_PIPE_ROM` added: 2370 of 2477 lines (95.7 %), 18 instrumented runs all PASS. The line numbers of the
 groups below are those of 2026-11-26; `m_vlsit_dsig_ctl.sv` and `m_vlsit_dsig_ec.sv` have shifted since, the current numbers are in

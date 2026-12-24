@@ -1,0 +1,331 @@
+{
+  "report": "REVIEW_DSIG_IMPL.md",
+  "findings": [
+    {
+      "id": "F-02",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "spec section 4, REQ-IF-005; rtl/m_vlsit_dsig_top.sv:746",
+      "cells": [
+        "F-02",
+        "Minor",
+        "spec section 4, REQ-IF-005; rtl/m_vlsit_dsig_top.sv:746",
+        "FACT: PARA_EN_WIN = 0 does not remove the data window",
+        "PARA_EN_WIN = 0 không loại bỏ data window",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-51",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "REQ-SEC-005 (line 215) against section 14.2.2 (line 3019)",
+      "cells": [
+        "F-51",
+        "Major",
+        "REQ-SEC-005 (line 215) against section 14.2.2 (line 3019)",
+        "FACT: The 100-cycle clearing requirement contradicts the lattice engine",
+        "Yêu cầu xóa trong 100 chu kỳ mâu thuẫn với engine lattice",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-57",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "REQ-FUNC-002 against DEC-044 (line 3359)",
+      "cells": [
+        "F-57",
+        "Observation",
+        "REQ-FUNC-002 against DEC-044 (line 3359)",
+        "FACT: Requirement for a context above 255 bytes cannot be tested",
+        "Yêu cầu context trên 255 byte không thể kiểm thử",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-01",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "spec section 7.3 and DEC-027; rtl/m_vlsit_dsig_top.sv:995, rtl/m_vlsit_dsig_top.sv:639",
+      "cells": [
+        "F-01",
+        "Major",
+        "spec section 7.3 and DEC-027; rtl/m_vlsit_dsig_top.sv:995, rtl/m_vlsit_dsig_top.sv:639",
+        "FACT: Reset synchronizers required by DEC-027 are missing",
+        "Thiếu bộ đồng bộ reset mà DEC-027 yêu cầu",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-55",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641",
+      "cells": [
+        "F-55",
+        "Minor",
+        "section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641",
+        "FACT: The reset of the CSR status is described differently from the RTL",
+        "Reset của trạng thái CSR được mô tả khác RTL",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-03",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "spec section 8, REQ-PARAM-001; rtl/m_vlsit_dsig_top.sv:334",
+      "cells": [
+        "F-03",
+        "Minor",
+        "spec section 8, REQ-PARAM-001; rtl/m_vlsit_dsig_top.sv:334",
+        "FACT: Several illegal parameter values pass elaboration",
+        "Một số giá trị tham số không hợp lệ vẫn qua elaboration",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-52",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018)",
+      "cells": [
+        "F-52",
+        "Minor",
+        "section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018)",
+        "FACT: PARA_AXI_DW allows 32 and 128, but only 64 can be built",
+        "PARA_AXI_DW cho phép 32 và 128 nhưng chỉ dựng được 64",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-04",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "lint/, rdc/ and syn/ folders (each holds only .gitkeep); verification/docs/SYNTH.md line 3",
+      "cells": [
+        "F-04",
+        "Minor",
+        "lint/, rdc/ and syn/ folders (each holds only .gitkeep); verification/docs/SYNTH.md line 3",
+        "FACT: No lint, RDC, library synthesis or STA evidence",
+        "Không có bằng chứng lint, RDC, tổng hợp thư viện hay STA",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-59",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 13 table PPA-001 to PPA-003, TBD-012",
+      "cells": [
+        "F-59",
+        "Minor",
+        "section 13 table PPA-001 to PPA-003, TBD-012",
+        "FACT: No area, power or frequency target is fixed",
+        "Chưa chốt mục tiêu diện tích, công suất hay tần số",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-06",
+      "severity": "Minor",
+      "label": "INFERENCE",
+      "locator": "verification/docs/SYNTH.md table, row mmul64; REQ-PPA-001",
+      "cells": [
+        "F-06",
+        "Minor",
+        "verification/docs/SYNTH.md table, row mmul64; REQ-PPA-001",
+        "INFERENCE: The 64-bit multiplier is very large and purely generic so far",
+        "Bộ nhân 64 bit rất lớn và mới chỉ có số liệu generic",
+        "none"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-07",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "rtl/m_vlsit_dsig_top.sv:1572 (line 1572 to 1574)",
+      "cells": [
+        "F-07",
+        "Observation",
+        "rtl/m_vlsit_dsig_top.sv:1572 (line 1572 to 1574)",
+        "FACT: All three hash cores are always built",
+        "Cả ba lõi hash luôn được dựng",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-08",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "rtl/m_vlsit_dsig_ctl.sv:843 (line 843); spec section 11.2.9 step HY01",
+      "cells": [
+        "F-08",
+        "Observation",
+        "rtl/m_vlsit_dsig_ctl.sv:843 (line 843); spec section 11.2.9 step HY01",
+        "FACT: Hybrid result bits survive a start without a clear",
+        "Bit kết quả hybrid còn lại khi start không có clear",
+        "waive"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-53",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 6.2 port table (line 801) and section 18 (line 3222)",
+      "cells": [
+        "F-53",
+        "Major",
+        "section 6.2 port table (line 801) and section 18 (line 3222)",
+        "FACT: Buffer secrets are outside the access protection",
+        "Bí mật trong buffer nằm ngoài cơ chế bảo vệ truy cập",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-56",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "REQ-SEC-002 (line 212)",
+      "cells": [
+        "F-56",
+        "Minor",
+        "REQ-SEC-002 (line 212)",
+        "FACT: Constant-time requirement does not exclude the rejection loops",
+        "Yêu cầu thời gian hằng chưa loại trừ vòng lặp rejection",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-05",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "tb_rng_drbg.sv line 32, tb_top_ec.sv line 169, TEST_REVIEW.md line 59, tb_tests.svh line 682",
+      "cells": [
+        "F-05",
+        "Minor",
+        "tb_rng_drbg.sv line 32, tb_top_ec.sv line 169, TEST_REVIEW.md line 59, tb_tests.svh line 682",
+        "FACT: The tests pass over the main defects of this review",
+        "Bộ test bỏ sót các lỗi chính của review này",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-09",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "rtl/m_vlsit_dsig_ec.sv header; rtl/csr/CSR_GENERATED.md line 7",
+      "cells": [
+        "F-09",
+        "Observation",
+        "rtl/m_vlsit_dsig_ec.sv header; rtl/csr/CSR_GENERATED.md line 7",
+        "FACT: Stale comments in the RTL",
+        "Chú thích cũ trong RTL",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-54",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "section 10.2.2 (line 1218), TBD-009 (line 3332)",
+      "cells": [
+        "F-54",
+        "Observation",
+        "section 10.2.2 (line 1218), TBD-009 (line 3332)",
+        "FACT: LMS and LM-OTS codes are now assigned, so TBD-009 can close",
+        "Mã LMS và LM-OTS đã được cấp, có thể đóng TBD-009",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-58",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "section 8 (line 960), section 14.2.2 (line 3018), section 13 (line 2918), DEC-018 (line 3309), section 10.4 (line 2646)",
+      "cells": [
+        "F-58",
+        "Observation",
+        "section 8 (line 960), section 14.2.2 (line 3018), section 13 (line 2918), DEC-018 (line 3309), section 10.4 (line 2646)",
+        "FACT: Port existence and stale statements",
+        "Sự tồn tại của port và các câu đã cũ",
+        "fix"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    }
+  ],
+  "matrix_rows": 41,
+  "matrix_non_match": 22
+}

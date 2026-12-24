@@ -38,15 +38,15 @@
    "result",
    {
     "name": "i_dsig_sts_resvld",
-    "wave": "0.............1........."
+    "wave": "0..............1........"
    },
    {
     "name": "i_dsig_sts_sigok",
-    "wave": "0.............1........."
+    "wave": "0..............1........"
    },
    {
     "name": "o_irq",
-    "wave": "0.............1........."
+    "wave": "0..............1........"
    }
   ]
  ],
@@ -54,7 +54,7 @@
   "text": "OP-004, success: verification from start command to done"
  },
  "foot": {
-  "text": "Simulated (tb_dsig_p1, synthesis branch, one clock): the start bit is set for one cycle and cleared by hardware in the same cycle; ENUM_ST_CHECK lasts one cycle; the engine model needs 6 cycles; busy is 1 from ENUM_ST_RUN to the end of ENUM_ST_RESULT."
+  "text": "Simulated (tb_dsig_p1, synthesis branch, one clock): the start bit is set for one cycle and cleared by hardware in the same cycle; ENUM_ST_CHECK lasts one cycle; the engine model needs 6 cycles; busy falls at the end of ENUM_ST_CLEAR, together with the rise of the result flags (DEC-059)."
  },
  "config": {
   "hscale": 3

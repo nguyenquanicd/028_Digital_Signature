@@ -154,13 +154,24 @@ module m_vlsit_dsig_rng #(
   // Hash_DRBG (PARA_RNG_SRC 1)
   generate
     if (PARA_RNG_SRC == 32'd1) begin : g_drbg
+      logic w_drbg_act;
+      logic w_drbg_zero;
+
+      // Uninstantiate of the Hash_DRBG: at the end of the health test, and when the clear request finds
+      // a seed or generate step running (abort): the step cannot be resumed, so its hash request is
+      // dropped and the next request seeds again with fresh entropy.
+      assign w_drbg_act   = (reg_fsm_rng_current_state == ENUM_ST_SEED) | (reg_fsm_rng_current_state == ENUM_ST_GEN) |
+                            (reg_fsm_rng_current_state == ENUM_ST_KS1) | (reg_fsm_rng_current_state == ENUM_ST_KG1) |
+                            (reg_fsm_rng_current_state == ENUM_ST_KS2) | (reg_fsm_rng_current_state == ENUM_ST_KG2);
+      assign w_drbg_zero  = (reg_fsm_rng_current_state == ENUM_ST_KCHK) | (i_clr & w_drbg_act);
+
       m_vlsit_dsig_drbg #(
         .PARA_RESEED_INT (PARA_RESEED_INT)
       ) u_drbg (
         .i_clk_core      (i_clk_core),
         .i_rst_n_core    (i_rst_n_core),
         .i_clr           (i_clr),
-        .i_zero          (reg_fsm_rng_current_state == ENUM_ST_KCHK),
+        .i_zero          (w_drbg_zero),
         .i_seed          (reg_go & ((reg_fsm_rng_current_state == ENUM_ST_SEED) |
                                     (reg_fsm_rng_current_state == ENUM_ST_KS1) |
                                     (reg_fsm_rng_current_state == ENUM_ST_KS2))),

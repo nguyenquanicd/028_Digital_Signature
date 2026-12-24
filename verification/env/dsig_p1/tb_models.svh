@@ -103,7 +103,7 @@
               e_state <= 1;
               // Read the first message word through the engine port (engine read path)
               eng_rd_en   <= 1'b1;
-              eng_rd_addr <= m_off_msg[9:3];
+              eng_rd_addr <= m_off_msg[15:3];
             end
           end
           1: begin
@@ -118,7 +118,7 @@
           end
           2: begin
             eng_wr_en   <= 1'b1;
-            eng_wr_addr <= m_off_res[9:3] + e_wi[6:0];
+            eng_wr_addr <= m_off_res[15:3] + e_wi[12:0];
             eng_wr_data <= {16'hA55A, 16'(m_alg), (m_op == 3'd4) ? 16'd3 : 16'(m_op), 16'(e_wi)};
             eng_wr_strb <= 8'hFF;
             eng_wr_en   <= 1'b1;

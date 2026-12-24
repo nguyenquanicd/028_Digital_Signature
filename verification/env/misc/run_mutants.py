@@ -28,6 +28,8 @@ Mutants:
   M22 scrub program wipes one byte less than the result                       -> tb_ec ecdh
   M23 X25519 and X448: the masking factor lambda not applied to z3            -> tb_ec xdh with the masking (EC_DPA)
   M24 engine: the operation 4 (key agreement) taken as the operation 0         -> tb_ec ecdh
+  M51 to M53 the RTL before the corrections of PB-16, PB-17 and PB-18          -> top_rev/t7, top_if/s1, isa_ec/pb18
+  M25 to M50 tests written for the code coverage: see the table MUT           -> run_codecov.py builds
 Usage: python run_mutants.py [M1 ...]"""
 import os
 import re
@@ -93,6 +95,40 @@ MUT['M22'] = (PROG, "    a.wrb(0, AREA_RES, 0, nb, BE if be else LE)", "    a.wr
 MUT['M23'] = (PROG, "    a.mov(0, 14); a.mul(2, 8, 14); a.mov(3, 14)", "    a.mov(0, 14); a.mul(2, 8, 14); a.ldi(3, 1)", None, 'ec_xdh_dpa')
 MUT['M24'] = ('m_vlsit_dsig_ec.sv', "reg_op        <= i_vas_start ? 3'd3 : i_run_op;", "reg_op        <= i_vas_start ? 3'd3 : {1'b0, i_run_op[1:0]};", None, 'ec_ecdh')
 
+# M25 to M50: the tests written for the code coverage (run_codecov.py builds); test name cov:<build>/<run>
+CLR = "    if (i_clr)\n      w_fsm_%s_nxt_state = ENUM_ST_IDLE;"
+CLM = "    if (i_clr & (reg_fsm_%s_current_state != %s))\n      w_fsm_%s_nxt_state = ENUM_ST_IDLE;"
+MUT['M25'] = ('m_vlsit_dsig_rng.sv', CLR % 'rng', CLM % ('rng', 'ENUM_ST_REQ', 'rng'), None, 'cov:rng_drbg/abort')
+MUT['M26'] = ('m_vlsit_dsig_key.sv', CLR % 'key', CLM % ('key', 'ENUM_ST_REG', 'key'), None, 'cov:key_rng/r')
+MUT['M27'] = ('m_vlsit_dsig_ec.sv', CLR % 'ec', CLM % ('ec', 'ENUM_ST_MUL', 'ec'), None, 'cov:isa_ec/r')
+MUT['M28'] = ('m_vlsit_dsig_lat.sv', "assign w_unsup     = (i_run_alg < 4'd9) | (i_run_alg > 4'd11);", "assign w_unsup     = (i_run_alg < 4'd9);", None, 'cov:lat/abort')
+MUT['M29'] = ('m_vlsit_dsig_hbs.sv', "| (i_run_alg < 4'd12) | (i_run_alg > 4'd14))", "| (i_run_alg < 4'd12))", None, 'cov:hbs/abort')
+MUT['M30'] = ('m_vlsit_dsig_hbs.sv', "reg_len_msg   <= i_run_len_msg;", "reg_len_msg   <= {17'd0, i_run_len_msg[14:0]};", None, 'cov:hbs/place')
+MUT['M31'] = ('m_vlsit_dsig_lat.sv', "reg_off_pk    <= i_run_off_pk;", "reg_off_pk    <= {2'd0, i_run_off_pk[14:0]};", None, 'cov:lat/place')
+MUT['M32'] = ('m_vlsit_dsig_ctl.sv', "6'd15, 6'd31: w_len_sig = 18'd5403;", "6'd15, 6'd31: w_len_sig = 18'd5404;", None, 'cov:p1sets/v')
+MUT['M33'] = ('m_vlsit_dsig_hseq.sv', "LPARA_M_SK128: begin w_blkb = 8'd168;", "LPARA_M_SK128: begin w_blkb = 8'd136;", None, 'cov:hash_ext/r')
+MUT['M34'] = ('m_vlsit_dsig_bwr.sv', "reg_strb <= reg_strb >> 8;", "reg_strb <= reg_strb >> 7;", None, 'cov:helpers/s5')
+MUT['M35'] = ('m_vlsit_dsig_harb.sv', "if (reg_grant[i] & i_req[i])", "if (i_req[i])", None, 'cov:helpers/s5')
+MUT['M36'] = ('m_vlsit_dsig_ctl.sv', "& w_chk_ok & (reg_cnt_ops != 32'hFFFFFFFF))", "& w_chk_ok)", None, 'cov:top_cfg/s1')
+MUT['M37'] = ('m_vlsit_dsig_axi.sv', "assign o_buf_wr_strb = i_axi_wstrb;", "assign o_buf_wr_strb = {LPARA_LANES{1'b1}};", None, 'cov:axi_wide/r')
+MUT['M38'] = ('m_vlsit_dsig_ctl.sv', "      reg_fsm_ctl_current_state <= ENUM_ST_IDLE;\n", "      reg_fsm_ctl_current_state <= (reg_fsm_ctl_current_state == ENUM_ST_KEY) ? ENUM_ST_KEY : ENUM_ST_IDLE;\n", None, 'cov:top_rev/t8')
+MUT['M39'] = ('csr/m_vlsit_csr_dsig.sv', "w_dsig_version_value[31:16] = i_dsig_version_major;", "w_dsig_version_value[31:16] = {1'b0, i_dsig_version_major[14:0]};", None, 'cov:csr/s1')
+MUT['M40'] = ('csr/m_vlsit_csr_dsig.sv', "assign w_dsig_err_buserr_nxt = (i_hw_we_dsig_err_buserr) ? i_hw_wdata_dsig_err_buserr", "assign w_dsig_err_buserr_nxt = (i_hw_we_dsig_err_buserr & ~w_we_dsig_err) ? i_hw_wdata_dsig_err_buserr", None, 'cov:csr/s1')
+MUT['M41'] = ('m_vlsit_dsig_ctl.sv', "        reg_alg_act <= w_alg_cap;", "        reg_alg_act <= {1'b0, w_alg_cap[13:0]};", None, 'cov:top_if/s1')
+MUT['M42'] = ('m_vlsit_dsig_ctl.sv', "      if (~reg_locked)\n        reg_alg_act", "      if (1'b1)\n        reg_alg_act", None, 'cov:top_if/s1')
+MUT['M43'] = ('m_vlsit_dsig_mmul.sv', "assign w_qm    = {{PARA_MUL_W{1'b0}}, reg_m} *", "assign w_qm    = {{PARA_MUL_W{1'b0}}, 55'd0, reg_m[520:0]} *", None, 'cov:mmul/r')
+MUT['M44'] = ('m_vlsit_dsig_hfeed.sv', "            reg_mid       <= i_mid;", "            reg_mid       <= i_mid & {1'b0, {(8*PARA_MID_BYTES-1){1'b1}}};", None, 'cov:hfeed_wide/r')
+MUT['M45'] = ('m_vlsit_dsig_hbs.sv', "LPARA_OP_XOR:  reg_rf[w_rd] <= w_ra_v ^ w_rb_v;", "LPARA_OP_XOR:  reg_rf[w_rd] <= w_ra_v | w_rb_v;", None, 'cov:isa_hbs/r')
+MUT['M46'] = ('m_vlsit_dsig_lat.sv', "w_fill = x[31] ? ~(32'hFFFF_FFFF >> n) : 32'd0;", "w_fill = 32'd0;", None, 'cov:isa_lat/r')
+MUT['M47'] = ('m_vlsit_dsig_ec.sv', "              else if (w_e_msb == 10'd0)\n                reg_rf[w_rd] <= w_ra_v;", "              else if (w_e_msb == 10'd0)\n                reg_rf[w_rd] <= 576'd1;", None, 'cov:isa_ec/r')
+MUT['M48'] = ('m_vlsit_dsig_ec.sv', "reg_f[w_rd[2:0]] <= reg_f[w_ra[2:0]] | reg_f[w_rb[2:0]];", "reg_f[w_rd[2:0]] <= reg_f[w_ra[2:0]] ^ reg_f[w_rb[2:0]];", None, 'cov:isa_ec/r')
+MUT['M49'] = ('m_vlsit_dsig_lat.sv', "      default: w_fsm_lat_nxt_state = ENUM_ST_IDLE;\n    endcase\n    if (i_clr)", "      default: w_fsm_lat_nxt_state = ENUM_ST_EXEC;\n    endcase\n    if (i_clr)", None, 'cov:isa_lat/r')
+MUT['M50'] = ('m_vlsit_dsig_axi.sv', "        if (i_buf_rd_valid)\n          w_fsm_axir_nxt_state = ENUM_ST_R_DATA;", "        if (1'b1)\n          w_fsm_axir_nxt_state = ENUM_ST_R_DATA;", None, 'cov:axi/r')
+# the RTL before the corrections of the findings PB-16, PB-17 and PB-18
+MUT['M51'] = ('m_vlsit_dsig_ctl.sv', "i_eng_done, w_vas_en & ~reg_scrub})", "i_eng_done, w_vas_en})", None, 'cov:top_rev/t7')
+MUT['M52'] = ('m_vlsit_dsig_top.sv', "assign w_apb_pstrb = i_apb_pstrb | {4{~i_slverr_en}};", "assign w_apb_pstrb = i_apb_pstrb;", None, 'cov:top_if/s1')
+MUT['M53'] = ('m_vlsit_dsig_ec.sv', "if (w_brd_done & ~reg_dig_buf)", "if (w_brd_done)", None, 'cov:isa_ec/pb18')
+
 
 def mutate(m):
     f, old, new, _, test = MUT[m]
@@ -111,7 +147,7 @@ def mutate(m):
     src = open(R + '/' + f, encoding='utf-8').read()
     assert src.count(old) == 1, (m, 'pattern not found once')
     d = WORK + '/' + m
-    os.makedirs(d, exist_ok=True)
+    os.makedirs(os.path.dirname(d + '/' + f), exist_ok=True)
     txt = src.replace(old, new)
     if m == 'M1':
         # phase 2 must not call ADD for a 0 bit either
@@ -128,7 +164,14 @@ def run(m):
     env = dict(os.environ)
     env['UNIT_TAG'] = '_mut_' + m
     env['MUT_FILE'] = path
-    if test == 'ec_sha3':
+    if test.startswith('cov:'):
+        b, r = test[4:].split('/')
+        env['COV_TAG'] = '_mut_' + m
+        cmd = [PY, 'env/misc/run_codecov.py', '--jobs', '1', '--builds', b, '--runs', test[4:]]
+        log = S + '/cc_%s_mut_%s/%s.log' % (b, m, r)
+        if os.path.exists(log):
+            os.remove(log)
+    elif test == 'ec_sha3':
         env['EC_TAG'] = 'ec_mut_' + m
         cmd = [PY, 'env/ec/run_ec.py', 'sha3']
         log = S + '/ec_mut_%s/sha3.log' % m

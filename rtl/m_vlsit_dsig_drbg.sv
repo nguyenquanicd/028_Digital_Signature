@@ -171,7 +171,7 @@ module m_vlsit_dsig_drbg #(
   m_vlsit_dsig_hfeed #(.PARA_HEAD_BYTES(256), .PARA_DIG_BYTES(64), .PARA_TA_W(24), .PARA_MID_BYTES(8)) u_hfeed (
     .i_clk_core     (i_clk_core),
     .i_rst_n_core   (i_rst_n_core),
-    .i_clr          (1'b0),
+    .i_clr          (i_zero),
     .i_go           (reg_go),
     .i_mode         (LPARA_H_SHA512[3:0]),
     .i_outlen       (16'd0),
@@ -266,6 +266,8 @@ module m_vlsit_dsig_drbg #(
       ENUM_ST_ADDH: w_fsm_drbg_nxt_state = ENUM_ST_DONE;
       default:      w_fsm_drbg_nxt_state = ENUM_ST_IDLE;
     endcase
+    if (i_zero)
+      w_fsm_drbg_nxt_state = ENUM_ST_IDLE;
   end
 
   // Part 3: datapath
@@ -283,11 +285,15 @@ module m_vlsit_dsig_drbg #(
       reg_go     <= 1'b0;
     end
     else if (i_zero) begin
-      // uninstantiate: the working state and the pool are cleared (end of the health test)
+      // uninstantiate: the working state, the seed material and the pool are cleared (end of the
+      // health test, or an abort while a seed or generate step runs)
       reg_v      <= 888'd0;
       reg_c      <= 888'd0;
       reg_cnt    <= 32'd0;
       reg_inst   <= 1'b0;
+      reg_ent    <= 768'd0;
+      reg_t1     <= 512'd0;
+      reg_h      <= 512'd0;
       reg_pool   <= 768'd0;
       reg_go     <= 1'b0;
     end

@@ -432,6 +432,9 @@ module m_vlsit_dsig_top #(
   logic         w_cmd_abort_clr;
   logic         w_cmd_clr_clr;
   logic         w_sts_busy;
+  logic         w_wipe_en;
+  logic [LPARA_WA-1:0] w_wipe_addr;
+  logic [7:0]   w_wipe_strb;
   logic         w_sts_resvld;
   logic         w_sts_sigok;
   logic         w_sts_edok;
@@ -453,6 +456,7 @@ module m_vlsit_dsig_top #(
   logic         w_busy;
   logic         w_buf_err_ovf;
   logic         w_buf_err_busy;
+  logic [3:0]   w_apb_pstrb;
   logic         w_reg_rd_en;
   logic [15:0]  w_reg_rd_addr;
   logic         w_reg_wr_en;
@@ -631,6 +635,10 @@ module m_vlsit_dsig_top #(
                       w_key[9], w_key[8], w_key[7], w_key[6], w_key[5], w_key[4], w_key[3], w_key[2],
                       w_key[1], w_key[0]};
 
+  // Without error responses a write with a byte strobe low is written as a whole word (section 11.4,
+  // DEC-024). The generated CSR applies the byte strobes, so they are all set to 1 here in that case.
+  assign w_apb_pstrb = i_apb_pstrb | {4{~i_slverr_en}};
+
   // Generated CSR (clock of the registers is the core clock)
   m_vlsit_csr_dsig #(
     .PARA_ASYNCHRONOUS (PARA_CSR_ASYNC)
@@ -644,7 +652,7 @@ module m_vlsit_dsig_top #(
     .i_apb_pwrite      (i_apb_pwrite),
     .i_apb_paddr       (i_apb_paddr),
     .i_apb_pwdata      (i_apb_pwdata),
-    .i_apb_pstrb       (i_apb_pstrb),
+    .i_apb_pstrb       (w_apb_pstrb),
     .i_apb_pprot       (i_apb_pprot),
     .o_apb_pready      (o_apb_pready),
     .o_apb_pslverr     (o_apb_pslverr),
@@ -1078,6 +1086,9 @@ module m_vlsit_dsig_top #(
     .o_zero            (w_zero),
     .i_zero_done       (w_zero_done),
     .o_busy            (w_busy),
+    .o_wipe_en         (w_wipe_en),
+    .o_wipe_addr       (w_wipe_addr),
+    .o_wipe_strb       (w_wipe_strb),
     .i_buf_err_ovf     (w_buf_err_ovf),
     .i_buf_err_busy    (w_buf_err_busy)
   );
@@ -1126,11 +1137,15 @@ module m_vlsit_dsig_top #(
   assign w_eng_rd_addr = (w_ec_rd_en ? w_ec_rd_addr : {LPARA_WA{1'b0}}) |
                          (w_lat_rd_en ? w_lat_rd_addr : {LPARA_WA{1'b0}}) |
                          (w_hbs_rd_en ? w_hbs_rd_addr : {LPARA_WA{1'b0}});
-  assign w_eng_wr_en   = w_ec_wr_en | w_lat_wr_en;
-  assign w_eng_wr_addr = (w_ec_wr_en ? w_ec_wr_addr : {LPARA_WA{1'b0}}) |
-                         (w_lat_wr_en ? w_lat_wr_addr : {LPARA_WA{1'b0}});
-  assign w_eng_wr_data = (w_ec_wr_en ? w_ec_wr_data : 64'd0) | (w_lat_wr_en ? w_lat_wr_data : 64'd0);
-  assign w_eng_wr_strb = (w_ec_wr_en ? w_ec_wr_strb : 8'd0) | (w_lat_wr_en ? w_lat_wr_strb : 8'd0);
+  // The wipe of the control block (zeros over an unverified signature) has priority.
+  assign w_eng_wr_en   = w_wipe_en | w_ec_wr_en | w_lat_wr_en;
+  assign w_eng_wr_addr = w_wipe_en ? w_wipe_addr :
+                         ((w_ec_wr_en ? w_ec_wr_addr : {LPARA_WA{1'b0}}) |
+                          (w_lat_wr_en ? w_lat_wr_addr : {LPARA_WA{1'b0}}));
+  assign w_eng_wr_data = w_wipe_en ? 64'd0 :
+                         ((w_ec_wr_en ? w_ec_wr_data : 64'd0) | (w_lat_wr_en ? w_lat_wr_data : 64'd0));
+  assign w_eng_wr_strb = w_wipe_en ? w_wipe_strb :
+                         ((w_ec_wr_en ? w_ec_wr_strb : 8'd0) | (w_lat_wr_en ? w_lat_wr_strb : 8'd0));
 
   // AXI4 block; the address and data channels are masked when the port is not built
   logic         w_axi_awready;
@@ -1299,6 +1314,7 @@ module m_vlsit_dsig_top #(
         .i_run_len_msg     (w_run_len_msg),
         .i_run_len_ctx     (w_run_len_ctx),
         .i_run_det         (w_run_det),
+        .i_run_form        (w_run_form),
         .i_run_off_msg     (w_run_off_msg),
         .i_run_off_sig     (w_run_off_sig),
         .i_run_off_pk      (w_run_off_pk),

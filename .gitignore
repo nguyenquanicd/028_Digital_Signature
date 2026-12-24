@@ -36,6 +36,7 @@ build*/
 obj*/
 obj_dir/
 coverage*/
+!verification/coverage/
 logs*/
 mutation/
 sanity_v2/

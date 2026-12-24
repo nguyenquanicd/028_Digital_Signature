@@ -24,6 +24,16 @@ module tb_key_rng;
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
     .o_done(g_done), .o_tmo(), .o_key_req(g_req), .o_key_idx(g_idx), .i_key_valid(k_valid), .i_key_data(k_data),
     .i_key_reg(k_reg), .o_key(g_key), .o_cleared());
+  // builds with one source only (PARA_EN_KEYREG 0, PARA_EN_KEYIF 0): PARA_KEY_SRC asks for the source that is not built and is ignored
+  wire po_done, po_req, ro_done, ro_req, po_tmo; wire [4:0] po_idx; wire [543:0] po_key, ro_key; wire po_clr, ro_clr;
+  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(0), .PARA_KEY_SRC(1)) ukey_po (
+    .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
+    .o_done(po_done), .o_tmo(po_tmo), .o_key_req(po_req), .o_key_idx(po_idx), .i_key_valid(k_valid), .i_key_data(k_data),
+    .i_key_reg(k_reg), .o_key(po_key), .o_cleared(po_clr));
+  m_vlsit_dsig_key #(.PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(0)) ukey_ro (
+    .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
+    .o_done(ro_done), .o_tmo(), .o_key_req(ro_req), .o_key_idx(), .i_key_valid(k_valid), .i_key_data(k_data),
+    .i_key_reg(k_reg), .o_key(ro_key), .o_cleared(ro_clr));
   // random block
   reg r_start = 0; reg [15:0] r_tmo = 1; wire r_done, r_tmo_o, r_req; reg r_valid = 0; reg [31:0] r_data = 0; reg reseed = 0;
   wire reseed_clr, r_ready, r_due; wire [767:0] r_pool; wire r_cleared;
@@ -169,10 +179,114 @@ module tb_key_rng;
       check(g_key[32*w +: 32] == (w < 8 ? word(55, w) : 32'd0), "KEY_SRC 1: key from the register words");
     pulse_clr; k_reg = 544'd0;
     check(p_key == 544'd0 && g_key == 544'd0, "KEY_SRC 0 and 1: store empty after i_clr");
+    illegal_states;
+    reset_in_load;
+    random_loads;
+    if ($test$plusargs("TMOMAX")) tmo_max;
     $display("tb_key_rng: %0d checks, %0d failed", ncheck, nfail);
     if (nfail == 0) $display("RESULT: PASS"); else $display("RESULT: FAIL");
     $finish;
   end
+
+  // 8. random loads (FEAT-015, REQ-SEC-001, REQ-SEC-005, REQ-SEC-007): random algorithm, register and port words, answer delays,
+  // time-out values, and an i_clr or a reset at a random cycle. Oracle: the word count table of section 6.6 and the source rule of
+  // section 8 written out here. Target defect: a word of another length kept, a source mixed with the other, a store not cleared.
+  task automatic random_loads;
+    integer it, n, stop, waited, cyc; reg [543:0] ereg, eport; reg [31:0] pw [0:16]; reg sel_reg;
+    begin
+      for (it = 0; it < 400; it = it + 1) begin
+        k_alg = $urandom % 9; n = (k_alg == 3 || k_alg == 4) ? 15 : (k_alg == 6) ? 12 : (k_alg == 7) ? 17 : 8;
+        for (w = 0; w < 17; w = w + 1) begin k_reg[32*w +: 32] = $urandom; pw[w] = $urandom; end
+        if (it % 3 == 0) k_reg = 544'd0; if (it % 7 == 1) k_reg = 544'd1 << ($urandom % 544);
+        sel_reg = (k_reg != 0); ereg = 0; eport = 0;
+        for (w = 0; w < n; w = w + 1) begin ereg[32*w +: 32] = k_reg[32*w +: 32]; eport[32*w +: 32] = pw[w]; end
+        k_tmo = 1 + $urandom % 65535; stop = (it % 5 == 4) ? 1 + $urandom % 30 : 1000;
+        @(posedge clk); #1 k_start = 1; @(posedge clk); #1 k_start = 0; waited = 0;
+        for (cyc = 1; cyc < stop && waited < 4; cyc = cyc + 1) begin
+          if (!po_req) waited = waited + 1; else waited = 0;
+          k_valid = po_req && ($urandom % 3 != 0); k_data = k_valid ? pw[po_idx] : $urandom;
+          @(posedge clk); #1 k_valid = 0;
+        end
+        if (stop < 1000) begin
+          if (it % 2) begin rst_n = 0; #2 check(k_key == 0 && po_key == 0 && ro_key == 0, "random: stores empty at once in reset"); @(posedge clk); #1 rst_n = 1; @(posedge clk); #1; end
+          else pulse_clr;
+          check(!k_req && !po_req && !k_done && !po_done && !ro_done, "random: stopped load leaves no request and no done");
+          check(k_cleared && po_clr && ro_clr && k_key == 0 && po_key == 0 && ro_key == 0 && p_key == 0 && g_key == 0, "random: stopped load leaves no key bit");
+        end else begin
+          check(po_key == eport && p_key == eport, "random: port build and source 0 take the port words");
+          check(ro_key == ereg && g_key == ereg, "random: register build and source 1 take the register words");
+          check(k_key == (sel_reg ? ereg : eport), "random: source 2 takes the registers when one of them is not zero");
+          check(!ro_req && !g_req, "random: no port request from the register sources");
+          pulse_clr; check(k_cleared && po_clr && ro_clr, "random: stores empty after i_clr");
+        end
+      end
+      // i_clr in each of the first cycles after the start (cycle 1 is the one-cycle load from the registers), REQ-SEC-005: the outputs
+      // are watched in every cycle, so a load that ignores the clear and ends with done is seen
+      k_alg = 7;
+      for (it = 0; it < 6; it = it + 1) begin
+        for (w = 0; w < 17; w = w + 1) k_reg[32*w +: 32] = $urandom | 1;
+        @(posedge clk); #1 k_start = 1; @(posedge clk); #1 k_start = 0; repeat (it) @(posedge clk); #1 clr = 1; @(posedge clk); #1 clr = 0;
+        for (cyc = 0; cyc < 5; cyc = cyc + 1) begin
+          check(!k_done && !g_done && !ro_done && !p_done && !po_done && !k_req && !p_req && !po_req, "clear right after the start: no done, no request");
+          check(k_key == 0 && g_key == 0 && ro_key == 0 && p_key == 0 && po_key == 0, "clear right after the start: stores empty");
+          @(posedge clk); #1;
+        end
+      end
+      // time-out after limit x 1024 cycles for a value of 0 (counts as 1), 3 and 70
+      k_reg = 0; k_alg = 0;
+      for (it = 0; it < 3; it = it + 1) begin
+        k_tmo = (it == 0) ? 0 : (it == 1) ? 3 : 70; n = 1024 * ((it == 0) ? 1 : k_tmo);
+        @(posedge clk); #1 k_start = 1; @(posedge clk); #1 k_start = 0; cyc = 0;
+        while (!po_tmo && cyc < 80000) begin @(posedge clk); #1 cyc = cyc + 1; end
+        check(cyc >= n && cyc <= n + 2, "key time-out after limit x 1024 cycles"); repeat (3) @(posedge clk); #1;
+        check(k_cleared && !po_req, "key time-out: store empty, no request");
+      end
+    end
+  endtask
+
+  // Unused state encodings (injected fault): the default branch gives the safe value, the idle state, in the next cycle (RTL design rule
+  // COM-03), without a request or a result.
+  integer il;
+  /* verilator lint_off ENUMVALUE */
+  // The simulator counts no FSM transition of an instance whose state register the bench writes: a second build with TB_NO_ILL leaves this part out.
+  task automatic illegal_states;
+    begin
+    `ifndef TB_NO_ILL
+      for (il = 5; il <= 15; il = il + 1) if (il != 10) begin
+        @(posedge clk); #1 if (il < 8) begin ukey.reg_fsm_key_current_state = il; ukey_po.reg_fsm_key_current_state = il; end if (il > 10) urng.reg_fsm_rng_current_state = il;
+        #1 check(!k_req && !po_req && !r_req, "illegal state: no request"); @(posedge clk); #1;
+        check(ukey.reg_fsm_key_current_state == 0 && ukey_po.reg_fsm_key_current_state == 0 && urng.reg_fsm_rng_current_state == 0, "illegal state goes to idle in one cycle");
+        repeat (3) begin check(!k_req && !po_req && !r_req && !r_tmo_o && !po_tmo, "nothing after an illegal state"); @(posedge clk); #1; end
+      end
+    `endif
+    end
+  endtask
+  /* verilator lint_on ENUMVALUE */
+
+  // Reset in every cycle of a key load from the registers and from the port (REQ-RESET-001): no request and no end pulse after it
+  task automatic reset_in_load;
+    begin
+      for (il = 0; il < 8; il = il + 1) begin
+        k_reg = (il % 2) ? 544'd0 : {17{32'hA5A5_0001}}; k_valid = 0; k_alg = 0; @(posedge clk); #1 k_start = 1; @(posedge clk); #1 k_start = 0; repeat (il / 2) @(posedge clk);
+        #2 rst_n = 0; #1 check(!k_req && !k_done && !po_req && !ro_done && !p_req && !g_done, "reset in a key load: no request, no end pulse"); @(posedge clk); #1 rst_n = 1;
+        repeat (4) begin @(posedge clk); #1 check(!k_req && !k_done && !po_req && !ro_done && !p_req && !g_done, "idle after a reset in a key load"); end
+        pulse_clr; check(k_cleared && po_clr && ro_clr, "stores empty after a reset and a clear"); k_reg = 544'd0;
+      end
+    end
+  endtask
+
+  // +TMOMAX (REQ-SEC-007, section 6.6): the largest time-out value, 65535 x 1024 clocks, on both blocks at the same time. Oracle: the unit
+  // of 1024 clocks of the specification. The pulse must not come early (a counter bit that is lost gives an early time-out).
+  integer tk, tr, n, cyc;
+  task automatic tmo_max;
+    begin
+      k_tmo = 16'hFFFF; r_tmo = 16'hFFFF; k_valid = 0; r_valid = 0; k_alg = 0; tk = -1; tr = -1; n = 65535 * 1024;
+      @(posedge clk); #1 k_start = 1; r_start = 1; @(posedge clk); #1 k_start = 0; r_start = 0;
+      for (cyc = 0; cyc < n + 8; cyc = cyc + 1) begin if (po_tmo && tk < 0) tk = cyc; if (r_tmo_o && tr < 0) tr = cyc; @(posedge clk); #1; end
+      check(tk >= n && tk <= n + 2, "largest key time-out after 65535 x 1024 cycles"); check(tr >= n && tr <= n + 2, "largest entropy time-out after 65535 x 1024 cycles");
+      check(k_cleared && r_cleared && !po_req && !r_req, "stores empty and no request after the largest time-out");
+    end
+  endtask
 
   task automatic pulse_clr;
     begin @(posedge clk); #1 clr = 1; @(posedge clk); #1 clr = 0; @(posedge clk); #1; end

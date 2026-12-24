@@ -8,7 +8,7 @@ module tb_ec;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
   reg clr, start, vas_start;
-  reg [3:0] alg; reg [2:0] op_op; reg [2:0] hsh; reg [31:0] len_msg; reg [7:0] len_ctx; reg det;
+  reg [3:0] alg; reg [2:0] op_op; reg [2:0] hsh; reg [31:0] len_msg; reg [7:0] len_ctx; reg det; reg [1:0] form = 0;
   reg [543:0] key; reg [767:0] pool;
   wire busy, done, err, sigok, vas_done, vas_ok, cleared; wire [11:0] err_flags;
   wire rd_en, wr_en; wire [6:0] rd_addr, wr_addr; reg [63:0] rd_data; reg rd_valid; wire [63:0] wr_data; wire [7:0] wr_strb;
@@ -27,7 +27,7 @@ module tb_ec;
 `endif
   m_vlsit_dsig_ec #(.PARA_WA(7), .PARA_EN_DPA(`TB_DPA), .PARA_KEX_MASK(`TB_KEX), .PARA_PIPE_ROM(`TB_PIPE)) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(start), .i_vas_start(vas_start),
-    .i_run_alg(alg), .i_run_op(op_op), .i_run_hash(hsh), .i_run_len_msg(len_msg), .i_run_len_ctx(len_ctx), .i_run_det(det),
+    .i_run_alg(alg), .i_run_op(op_op), .i_run_hash(hsh), .i_run_len_msg(len_msg), .i_run_len_ctx(len_ctx), .i_run_det(det), .i_run_form(form),
     .i_run_off_msg(17'd0), .i_run_off_sig(17'd256), .i_run_off_pk(17'd512), .i_run_off_res(17'd768),
     .o_busy(busy), .o_done(done), .o_err(err), .o_err_flags(err_flags), .o_sigok(sigok), .o_vas_done(vas_done), .o_vas_ok(vas_ok), .o_cleared(cleared),
     .i_key(key), .i_pool(pool),
@@ -84,7 +84,35 @@ module tb_ec;
     end
   endtask
 
+
+  // +ABORT=<n> (REQ-SEC-005, REQ-RESET-001): before each of the first n vectors the operation is started and stopped by i_clr, every
+  // fourth time by the reset, in every state of the engine at a random visit of that state. The state is read only to choose the
+  // moment. Checks: idle and no buffer, hash or result activity afterwards, the secret stores empty, no late pulse; the complete
+  // vector that follows must give its normal result, so nothing of the stopped operation may be left.
+  integer n_abort = 0, ab_s, ab_r, ab_skip, ab_t, ab_n = 0, ab_bad = 0, ab_seen = 0; reg ab_in;
+  task automatic abort_sweep;
+    begin
+      for (ab_s = 1; ab_s < 16; ab_s = ab_s + 1) for (ab_r = 0; ab_r < 3; ab_r = ab_r + 1) begin
+        ab_skip = $urandom % (1 << (4 * ab_r)); ab_in = 0;
+        @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+        for (ab_t = 0; ab_t < ((ab_s == 3) ? 3000000 : 60000) && !(done || err) && !(dut.reg_fsm_ec_current_state == ab_s && ab_skip == 0); ab_t = ab_t + 1) begin
+          if (dut.reg_fsm_ec_current_state == ab_s && !ab_in) ab_skip = ab_skip - 1;
+          ab_in = (dut.reg_fsm_ec_current_state == ab_s);
+          @(posedge clk); #1;
+        end
+        if (dut.reg_fsm_ec_current_state == ab_s) ab_seen = ab_seen | (1 << ab_s);
+        if (ab_n % 4 == 3) begin rst_n = 0; repeat (2) @(posedge clk); #1 rst_n = 1; end
+        clr = 1; @(posedge clk); #1 clr = 0; @(posedge clk); #1;
+        if (busy || rd_en || wr_en || hs_req || !cleared) begin ab_bad = ab_bad + 1; $display("ABORT in state %0d: busy %0b read %0b hash %0b cleared %0b", ab_s, busy, rd_en, hs_req, cleared); end
+        repeat (8) begin @(posedge clk); #1 if (done || err || vas_done || rd_en || wr_en || hs_req) begin ab_bad = ab_bad + 1; $display("ABORT in state %0d: late activity", ab_s); end end
+        ab_n = ab_n + 1;
+      end
+      for (j = 768; j < 1024; j = j + 1) bmem[j] = snap[j];
+    end
+  endtask
+
   initial begin : main
+    if (!$value$plusargs("ABORT=%d", n_abort)) n_abort = 0;
     if (!$value$plusargs("VEC=%s", vecpath)) vecpath = "ec_vec.hex";
     if (!$value$plusargs("NVEC=%d", nvec)) nvec = 1;
     if (!$value$plusargs("MAXCYC=%d", maxcyc)) maxcyc = 40000000;
@@ -111,11 +139,12 @@ module tb_ec;
       alg = vecmem[i*BLK + 0]; vop = vecmem[i*BLK + 1]; hsh = vecmem[i*BLK + 2];
       len_msg = {vecmem[i*BLK + 7], vecmem[i*BLK + 6], vecmem[i*BLK + 5], vecmem[i*BLK + 4]};
       len_ctx = vecmem[i*BLK + 3];
-      det = vecmem[i*BLK + 12][0];
+      det = vecmem[i*BLK + 12][0]; form = vecmem[i*BLK + 13][1:0];
       ex_err = vecmem[i*BLK + 8] + (vecmem[i*BLK + 9] << 8);
       ex_ok = vecmem[i*BLK + 10]; rl = vecmem[i*BLK + 11];
       // vector op 5 is the key agreement (engine op 4), vector op 6 the scrub of the result area (engine op 5)
       op_op = (vop == 0) ? 3'd0 : ((vop == 2) ? 3'd2 : ((vop == 5) ? 3'd4 : ((vop == 6) ? 3'd5 : 3'd1)));
+      if (i < n_abort) abort_sweep;
       if (vop == 6) for (j = 0; j < rl + 16; j = j + 1) bmem[768 + j] = 8'hA5;     // the area to wipe, and the bytes after it
       @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
       wait_result;
@@ -169,6 +198,15 @@ module tb_ec;
       $display("VEC %0d %s cycles=%0d", i, ok ? "PASS" : "FAIL", tot_cycles);
       tot_cycles = 0;
     end
+    // an algorithm of another engine: error end with the unsupported-operation flag (section 12), no bus or hash activity, no done
+    if (n_abort != 0) for (i = 0; i < 16; i = i + 1) if (i > 8) begin
+      alg = i; @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0; cyc = 0; ab_t = 0;
+      while (!err && cyc < 20) begin if (done || rd_en || hs_req) ab_t = 1; @(posedge clk); #1 cyc = cyc + 1; end
+      if (!err || done || ab_t != 0 || err_flags != 12'h002) begin ab_bad = ab_bad + 1; $display("ALG %0d: err %0b flags %0h activity %0d", i, err, err_flags, ab_t); end
+      clr = 1; ab_t = 0; while (ab_t < 4 || (!cleared && ab_t < 100000)) begin @(posedge clk); #1 ab_t = ab_t + 1; end clr = 0; repeat (3) @(posedge clk); #1;
+      if (busy) begin ab_bad = ab_bad + 1; $display("ALG %0d: busy after the clear", i); end
+    end
+    if (n_abort != 0) begin $display("abort sweep: %0d aborts, states reached %h, %0d failed", ab_n, ab_seen, ab_bad); if (ab_bad != 0) nfail = nfail + 1; end
     if (proto_fail != 0) nfail = nfail + 1;
     if (ct_mode) $display("constant-time check: %0d vectors compared by algorithm and operation", ct_n);
     $display("tb_ec: %0d vectors, %0d failed, %0d protocol failures", nvec, nfail, proto_fail);

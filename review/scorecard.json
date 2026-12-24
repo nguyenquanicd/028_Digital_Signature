@@ -1,0 +1,351 @@
+{
+ "ip": "m_vlsit_dsig_top",
+ "reviewed_spec": "spec/VLSIT_DIGITAL_SIGNATURE_HDS.md",
+ "date": "2026-12-23",
+ "areas": [
+  {
+   "id": "application_fit",
+   "weight": 1,
+   "score": 4,
+   "justification": "Uses, exclusions and neighbours are explicit; the small-controller case lacks an area limit."
+  },
+  {
+   "id": "features",
+   "weight": 1,
+   "score": 4,
+   "justification": "Broad and parameterized; the window cannot be removed."
+  },
+  {
+   "id": "functions",
+   "weight": 1.5,
+   "score": 2,
+   "justification": "ECDSA prehash is wrong; clear and abort corner cases fail."
+  },
+  {
+   "id": "interfaces",
+   "weight": 1.5,
+   "score": 3,
+   "justification": "Ports match by script; AXI range, DMA timing and error interrupt have defects."
+  },
+  {
+   "id": "clock_reset_cdc",
+   "weight": 1.5,
+   "score": 3,
+   "justification": "One simple crossing; reset synchronizers missing, no tool run."
+  },
+  {
+   "id": "parameters",
+   "weight": 1,
+   "score": 3,
+   "justification": "50 parameters match; some illegal values pass."
+  },
+  {
+   "id": "data_representation",
+   "weight": 0.5,
+   "score": 3,
+   "justification": "Byte orders are defined; region ends are not checked."
+  },
+  {
+   "id": "asic_feasibility",
+   "weight": 1.5,
+   "score": 2,
+   "justification": "No library, target or full synthesis."
+  },
+  {
+   "id": "sdc_timing",
+   "weight": 1.5,
+   "score": 3,
+   "justification": "Constraints are reasoned but were never run in STA."
+  },
+  {
+   "id": "area_power",
+   "weight": 1,
+   "score": 2,
+   "justification": "Generic cell counts only; the multiplier is large."
+  },
+  {
+   "id": "performance",
+   "weight": 1.5,
+   "score": 4,
+   "justification": "Cycle counts meet both limits at an unproven 100 MHz."
+  },
+  {
+   "id": "software_ease",
+   "weight": 1,
+   "score": 3,
+   "justification": "Good sequences, but two of them fail on the RTL."
+  },
+  {
+   "id": "dft",
+   "weight": 1,
+   "score": 3,
+   "justification": "Rules are stated; no scan evidence exists."
+  },
+  {
+   "id": "security_ras",
+   "weight": 1,
+   "score": 2,
+   "justification": "Two ways to leave secret-related data readable; no AxPROT."
+  },
+  {
+   "id": "verification_quality",
+   "weight": 1.5,
+   "score": 3,
+   "justification": "Independent vectors and mutants, but the main defects are missed."
+  },
+  {
+   "id": "documentation",
+   "weight": 0.5,
+   "score": 4,
+   "justification": "Decisions and open items are tracked; some text is stale."
+  },
+  {
+   "id": "integration_effort",
+   "weight": 1,
+   "score": 3,
+   "justification": "Steps are clear; reset and port protection fall on the integrator without a statement."
+  },
+  {
+   "id": "market_position",
+   "weight": 1,
+   "score": 3,
+   "justification": "Wide algorithm mix; thin market data and no measured leakage."
+  }
+ ],
+ "findings": [
+  {
+   "id": "F-01",
+   "area": "clock_reset_cdc",
+   "severity": "Major",
+   "label": "FACT",
+   "locator": "spec section 7.3 and DEC-027; rtl/m_vlsit_dsig_top.sv:995, rtl/m_vlsit_dsig_top.sv:639",
+   "title": "Reset synchronizers required by DEC-027 are missing",
+   "detail": "Section 7.3 requires asynchronous assertion with synchronized release, and DEC-027 says m_vlsit_rst_sync is reused in the top for each domain. The raw i_rst_n_core and i_rst_n_apb go to all flops, and neither the RTL nor the filelist has a synchronizer. Unless the SoC synchronizes the release, flops can leave reset in different cycles.",
+   "action": "Instantiate m_vlsit_rst_sync per domain in the top and use its outputs; or record that the SoC must supply synchronized resets and correct DEC-027.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-02",
+   "area": "features",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "spec section 4, REQ-IF-005; rtl/m_vlsit_dsig_top.sv:746",
+   "title": "PARA_EN_WIN = 0 does not remove the data window",
+   "detail": "The parameter only drives the capability bit and one elaboration check. m_vlsit_dsig_buf has no such parameter, so APB can still read and write the buffer in a build that reports no window.",
+   "action": "Pass PARA_EN_WIN to the buffer and force the window write, read and data-out paths to 0 when it is 0.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-03",
+   "area": "parameters",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "spec section 8, REQ-PARAM-001; rtl/m_vlsit_dsig_top.sv:334",
+   "title": "Several illegal parameter values pass elaboration",
+   "detail": "No check exists for the PARA_AXI_AW range (12 to 32), PARA_BUF_BYTES range (64 to 65536) and word multiple, PARA_KEY_SRC above 2, or PARA_EN_VAS without the verification path that section 8 requires.",
+   "action": "Add one generate check for each case in the existing g_chk style.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-04",
+   "area": "asic_feasibility",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "lint/, rdc/ and syn/ folders (each holds only .gitkeep); verification/docs/SYNTH.md line 3",
+   "title": "No lint, RDC, library synthesis or STA evidence",
+   "detail": "Three evidence folders are empty. The CDC check is a project script, and the project states that no commercial CDC tool and no STA tool was run. REQ-PPA-001, timing closure and lint cleanliness are therefore unproven.",
+   "action": "Run lint on CFG-BOOT, CFG-SIGNER and CFG-FULL, a CDC/RDC tool on the asynchronous build, and synthesis plus STA with a chosen library; store the logs. No RTL change is needed for the finding itself.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-05",
+   "area": "verification_quality",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "tb_rng_drbg.sv line 32, tb_top_ec.sv line 169, TEST_REVIEW.md line 59, tb_tests.svh line 682",
+   "title": "The tests pass over the main defects of this review",
+   "detail": "The DRBG test ties the sequencer clear to 0. ECDSA is never run in prehash form with a real engine. The mismatch test checks only resvld, not the buffer. The top test polls busy and never reads on the interrupt. The 95.7 percent line coverage does not show these holes.",
+   "action": "Add the confirming tests of PB-01 to PB-07 to the regression. No RTL change is needed for the finding itself.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-06",
+   "area": "area_power",
+   "severity": "Minor",
+   "label": "INFERENCE",
+   "locator": "verification/docs/SYNTH.md table, row mmul64; REQ-PPA-001",
+   "title": "The 64-bit multiplier is very large and purely generic so far",
+   "detail": "Yosys reports 503398 generic cells for the default multiplier and 256339 for the 32-bit one. The script used a light optimization, so this is not an area, but it is a warning for the area of small configurations and for the 100 MHz target.",
+   "action": "none",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-07",
+   "area": "area_power",
+   "severity": "Observation",
+   "label": "FACT",
+   "locator": "rtl/m_vlsit_dsig_top.sv:1572 (line 1572 to 1574)",
+   "title": "All three hash cores are always built",
+   "detail": "PARA_EN_S256, PARA_EN_S512 and PARA_EN_KECCAK are tied to 1. A build with only Ed25519 still carries SHA-256 and Keccak.",
+   "action": "Derive the three enables from the built algorithms, PARA_RNG_SRC and the hash selections of ECDSA.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-08",
+   "area": "security_ras",
+   "severity": "Observation",
+   "label": "FACT",
+   "locator": "rtl/m_vlsit_dsig_ctl.sv:843 (line 843); spec section 11.2.9 step HY01",
+   "title": "Hybrid result bits survive a start without a clear",
+   "detail": "A new start clears resvld and sigok but not edok and mlok. The specification makes the clear in HY01 mandatory, so the RTL conforms; a driver that forgets it can combine legs of two different messages.",
+   "action": "none",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-09",
+   "area": "documentation",
+   "severity": "Observation",
+   "label": "FACT",
+   "locator": "rtl/m_vlsit_dsig_ec.sv header; rtl/csr/CSR_GENERATED.md line 7",
+   "title": "Stale comments in the RTL",
+   "detail": "The EC header says Ed25519ctx, Ed25519ph and Ed448ph are not implemented although they are. CSR_GENERATED.md records absolute local paths of the author machine.",
+   "action": "Update the EC header, and let the CSR generation script write repository-relative paths.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-51",
+   "area": "functions",
+   "severity": "Major",
+   "label": "FACT",
+   "locator": "REQ-SEC-005 (line 215) against section 14.2.2 (line 3019)",
+   "title": "The 100-cycle clearing requirement contradicts the lattice engine",
+   "detail": "The requirement applies to all configurations; the note says that the lattice engine needs 32769 cycles. A hard requirement cannot be overruled by a note, and the coverage matrix still reports PASS.",
+   "action": "Change REQ-SEC-005 and OP-006 to a limit per engine, or clear the lattice RAM faster. The RTL change is optional.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-52",
+   "area": "parameters",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018)",
+   "title": "PARA_AXI_DW allows 32 and 128, but only 64 can be built",
+   "detail": "CFG-FULL uses 128 bits, which the RTL rejects at elaboration. The full configuration as specified cannot be built or verified.",
+   "action": "Restrict the parameter to 64 and correct CFG-FULL, or plan the width adapter as an RTL feature.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-53",
+   "area": "security_ras",
+   "severity": "Major",
+   "label": "FACT",
+   "locator": "section 6.2 port table (line 801) and section 18 (line 3222)",
+   "title": "Buffer secrets are outside the access protection",
+   "detail": "i_protect_en covers only the CSR. The AXI port has no AxPROT input, yet the buffer holds the shared secret of a key agreement. A non-secure manager that reaches the port can read it.",
+   "action": "Add i_axi_awprot and i_axi_arprot with the same rule as the CSR, or state as an integration requirement that the interconnect must restrict the port.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-54",
+   "area": "documentation",
+   "severity": "Observation",
+   "label": "FACT",
+   "locator": "section 10.2.2 (line 1218), TBD-009 (line 3332)",
+   "title": "LMS and LM-OTS codes are now assigned, so TBD-009 can close",
+   "detail": "RFC 9858 (October 2025) assigns the codes the text calls unassigned. All 15 LMS and 12 LM-OTS codes equal the RTL tables (5 + type and 1 + type), read on 2026-12-23. The text also promises build parameters for the codes that do not exist.",
+   "action": "Cite RFC 9858, delete the parameter sentence and close TBD-009. Add the RFC 9858 Appendix A vectors as an independent test. No RTL change.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-55",
+   "area": "clock_reset_cdc",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641",
+   "title": "The reset of the CSR status is described differently from the RTL",
+   "detail": "Section 7.3 says that RST-APB resets the CSR status. The register bank uses i_rst_n_core.",
+   "action": "Correct section 7.3 to say RST-CORE resets the register bank and RST-APB only the bus side.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-56",
+   "area": "security_ras",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "REQ-SEC-002 (line 212)",
+   "title": "Constant-time requirement does not exclude the rejection loops",
+   "detail": "ML-DSA signing repeats until a candidate passes, and the deterministic ECDSA nonce can retry, so the cycle count cannot be independent of the key as written. PERF.md shows signing times that vary.",
+   "action": "Limit the requirement to steps that handle secret values and name the permitted public rejection count. No RTL change.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-57",
+   "area": "functions",
+   "severity": "Observation",
+   "label": "FACT",
+   "locator": "REQ-FUNC-002 against DEC-044 (line 3359)",
+   "title": "Requirement for a context above 255 bytes cannot be tested",
+   "detail": "The length field has 8 bits, so the error can never occur.",
+   "action": "Reword the requirement: a context above 255 bytes cannot be programmed. No RTL change.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-58",
+   "area": "documentation",
+   "severity": "Observation",
+   "label": "FACT",
+   "locator": "section 8 (line 960), section 14.2.2 (line 3018), section 13 (line 2918), DEC-018 (line 3309), section 10.4 (line 2646)",
+   "title": "Port existence and stale statements",
+   "detail": "Section 8 says a port exists only when built; section 14.2.2 says it is always present. Section 13 still says the IP has no RTL. DEC-018 counts 41 registers against 42 generated. Section 10.4 gives the arbiter order random, lattice, hash-based, elliptic; the RTL and section 14.2.2 start with the elliptic engine.",
+   "action": "Correct the five statements. No RTL change: only one requester is active per operation phase, so the order has no functional effect.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  },
+  {
+   "id": "F-59",
+   "area": "asic_feasibility",
+   "severity": "Minor",
+   "label": "FACT",
+   "locator": "section 13 table PPA-001 to PPA-003, TBD-012",
+   "title": "No area, power or frequency target is fixed",
+   "detail": "All values are goals or to be measured, and no technology is named. Whether the IP suits the small microcontroller named as an application cannot be judged.",
+   "action": "Name a reference library and corner, and set an area limit per configuration. No RTL change.",
+   "engineer_confirmation": "Pending",
+   "engineer": "",
+   "date": ""
+  }
+ ]
+}

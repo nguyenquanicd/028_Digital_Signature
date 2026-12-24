@@ -123,7 +123,7 @@ class Fail(Exception):
 
 
 class Machine:
-    def __init__(self, curve, consts, strings, buf, key=b'', pool=b'', off=None, len_msg=0, op_hash=0, curve_kind=None, len_ctx=0, f_ph=0, dpa=0):
+    def __init__(self, curve, consts, strings, buf, key=b'', pool=b'', off=None, len_msg=0, op_hash=0, curve_kind=None, len_ctx=0, f_ph=0, dpa=0, prehash=0):
         self.c = curve
         self.consts = consts          # name -> int
         self.strings = strings        # id -> bytes
@@ -143,6 +143,7 @@ class Machine:
         self.len_ctx = len_ctx
         self.f_ph = f_ph
         self.dpa = dpa
+        self.prehash = prehash        # prehash form of ECDSA: the message area holds the digest
         self.digest = b''
         self.dlen = 0
         self.stack = []
@@ -324,6 +325,10 @@ class Machine:
                     data = self.head + self.mid
                 else:
                     data = self.head
+                if self.prehash and rb == 1:
+                    self.digest = bytes(self.buf[s:s + self.len_msg])
+                    self.dlen = len(self.digest)
+                    continue
                 name = {1: 'sha256', 2: 'sha384', 3: 'sha512', 9: 'sha3_256', 10: 'sha3_384', 11: 'sha3_512'}.get(mode)
                 if name:
                     self.digest = getattr(hashlib, name)(data).digest()

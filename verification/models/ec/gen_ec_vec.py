@@ -4,11 +4,12 @@ Every vector is a block of 1024 bytes, one byte per line in a $readmemh file:
   0 alg, 1 op (0 key generation, 1 sign, 2 verify, 3 sign then verify-after-sign, 4 sign, corrupt, then
   verify-after-sign, 5 key agreement, 6 scrub of the result area), 2 hash of dsig_op.hash, 4..7 len_msg, 8..9 expected dsig_err flags, 10 expected
   result of the check (sigok or vas ok), 11 number of result bytes to compare, 12 deterministic ECDSA nonce (1: RFC 6979, no pool),
+  13 form (1: prehash form of ECDSA, the message is the digest),
   16..83 key (68 bytes), 84..179 random pool (96 bytes), 192..391 message, 400..539 signature area,
   544..683 public key area, 688..827 expected result area.
 The expected values are independent of the RTL: the RFC 8032 and RFC 6979 vectors, the verdict that a
 corrupted input must be rejected, and the textbook group law of ec_curves.py (secp256k1).
-Usage: python gen_ec_vec.py <set> <out.hex> <manifest.txt>   (sets: ed25519 ed448 edvar det ct p256 p384 p521 k256 sha3 ecdh xdh ctkex quick)"""
+Usage: python gen_ec_vec.py <set> <out.hex> <manifest.txt>   (sets: ed25519 ed448 edvar det ct p256 p384 p521 k256 sha3 prehash ecdh xdh ctkex quick)"""
 import hashlib
 import os
 import random
@@ -35,12 +36,13 @@ HASHF = [hashlib.sha256, hashlib.sha384, hashlib.sha512]
 
 
 class Vec:
-    def __init__(self, name, curve, op, hash_=0, msg=b'', sig=b'', pk=b'', key=b'', pool=b'', exp_ok=0, exp_err=0, exp_res=b'', ctx=b'', det=0):
+    def __init__(self, name, curve, op, hash_=0, msg=b'', sig=b'', pk=b'', key=b'', pool=b'', exp_ok=0, exp_err=0, exp_res=b'', ctx=b'', det=0, form=0):
         self.name, self.curve, self.op, self.hash = name, curve, op, hash_
         self.msg, self.sig, self.pk, self.key, self.pool = msg, sig, pk, key, pool
         self.exp_ok, self.exp_err, self.exp_res = exp_ok, exp_err, exp_res
         self.ctx = ctx
         self.det = det
+        self.form = form
 
     def block(self):
         b = bytearray(BLK)
@@ -50,6 +52,7 @@ class Vec:
         b[8:10] = self.exp_err.to_bytes(2, 'little')
         b[10], b[11] = self.exp_ok, len(self.exp_res)
         b[12] = self.det
+        b[13] = self.form
         assert len(self.key) <= 68 and len(self.pool) <= 96 and len(self.msg) + len(self.ctx) <= 200 and len(self.sig) <= 140
         assert len(self.pk) <= 140 and len(self.exp_res) <= 140
         b[16:16 + len(self.key)] = self.key
@@ -327,6 +330,51 @@ def sha3_set():
     return out
 
 
+def prehash_set():
+    """DEC-062: prehash form of ECDSA. The message area holds the digest H(M) and the engine must use it as it is. Every curve with
+    every allowed hash: the signature comes from the textbook group law with e = leftmost bits of H(M) (FIPS 186-5 section 6.4.1).
+    Per pair: verify ok, a changed digest, the same input as a pure message (rejected), sign; the SHA-2 pairs also sign with
+    the RFC 6979 nonce (reference of test_rfc6979_retry.py), and one verify-after-sign, good and corrupted, per curve."""
+    import test_rfc6979_retry as R6
+    out = []
+    rnd = random.Random(6200)
+    names = ['sha256', 'sha384', 'sha512', 'sha3_256', 'sha3_384', 'sha3_512']
+    minb = {'P-384': 48, 'P-521': 64}
+    for cname in ('P-256', 'P-384', 'P-521', 'secp256k1'):
+        c = CURVES[cname]
+        nb = c.nbytes
+        first = True
+        for hop, hname in enumerate(names):
+            dig = getattr(hashlib, hname)(b'prehash %s %s' % (cname.encode(), hname.encode())).digest()
+            if len(dig) < minb.get(cname, 32):
+                continue
+            e = int.from_bytes(dig, 'big') >> max(0, 8 * len(dig) - c.n.bit_length())
+            d = rnd.randrange(1, c.n)
+            Q = mul(c, d, (c.gx, c.gy))
+            pk = Q[0].to_bytes(nb, 'big') + Q[1].to_bytes(nb, 'big')
+            key = d.to_bytes(nb, 'big')
+
+            def sign(k):
+                r = mul(c, k, (c.gx, c.gy))[0] % c.n
+                return r.to_bytes(nb, 'big') + (pow(k, -1, c.n) * (e + r * d) % c.n).to_bytes(nb, 'big')
+
+            k = rnd.randrange(2, c.n - 1)
+            sig, pool = sign(k), (k - 1).to_bytes(nb, 'big') + bytes(8)
+            tag = '%s prehash %s' % (cname, hname)
+            out.append(Vec(tag + ' verify ok', cname, 2, hash_=hop, msg=dig, sig=sig, pk=pk, exp_ok=1, form=1))
+            out.append(Vec(tag + ' verify bad digest', cname, 2, hash_=hop, msg=flip(dig, 0), sig=sig, pk=pk, exp_ok=0, form=1))
+            out.append(Vec(tag + ' digest as a pure message', cname, 2, hash_=hop, msg=dig, sig=sig, pk=pk, exp_ok=0))
+            out.append(Vec(tag + ' sign', cname, 1, hash_=hop, msg=dig, key=key, pool=pool, exp_ok=1, exp_res=sig, form=1))
+            if hop < 3:
+                kd, _ = R6.ref_k(d, dig, c.n, c.n.bit_length(), hname, c.n)
+                out.append(Vec(tag + ' det sign', cname, 1, hash_=hop, msg=dig, key=key, exp_ok=1, exp_res=sign(kd), det=1, form=1))
+            if first:
+                first = False
+                out.append(Vec(tag + ' sign+vas', cname, 3, hash_=hop, msg=dig, key=key, pool=pool, exp_ok=1, exp_res=sig, form=1))
+                out.append(Vec(tag + ' sign+corrupt+vas', cname, 4, hash_=hop, msg=dig, key=key, pool=pool, exp_ok=0, form=1))
+    return out
+
+
 XSIZE = {'X25519': 32, 'X448': 56}
 BADPT, BADKEY = 16, 8                       # dsig_err flags of the engine errors (bit 4, bit 3)
 
@@ -429,6 +477,14 @@ def ctkex_set():
 
 
 def build(setname):
+    if setname == 'prehash':
+        return prehash_set()
+    if setname == 'k256':
+        return k256_set()
+    if setname == 'sha3':
+        return sha3_set()
+    if setname == 'ct':
+        return ct_set()
     if setname == 'ecdh':
         return ecdh_set()
     if setname == 'xdh':
@@ -441,8 +497,6 @@ def build(setname):
         return ed_set('Ed25519', ed25519, 32, False)
     if setname == 'ed448':
         return ed_set('Ed448', ed448, 57, True)
-    if setname == 'ct':
-        return ct_set()
     if setname == 'det':
         return det_set()
     if setname == 'edvar':
@@ -457,10 +511,6 @@ def build(setname):
         return ecdsa_set('P-384')
     if setname == 'p521full':
         return ecdsa_set('P-521')
-    if setname == 'k256':
-        return k256_set()
-    if setname == 'sha3':
-        return sha3_set()
     if setname == 'quick':
         return (ed_set('Ed25519', ed25519[:1], 32, False)[:6] + ecdsa_set('P-256', per_curve=[(0, b'sample')])[:4])
     raise SystemExit('unknown set ' + setname)

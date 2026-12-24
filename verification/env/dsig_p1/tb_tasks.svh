@@ -246,7 +246,7 @@
   reg bus_rej_seen;
 
   task bus_write;
-    input [6:0]  wa;
+    input [12:0] wa;
     input [63:0] d;
     input [7:0]  s;
     begin
@@ -266,7 +266,7 @@
   endtask
 
   task bus_read;
-    input  [6:0]  ra;
+    input  [12:0] ra;
     output [63:0] d;
     output        rej;
     integer k;
@@ -302,6 +302,7 @@
   task do_reset;
     input integer n;
     begin
+      #1;       // not in the time step of a clock edge: the checkers sample there, before or after the reset, depending on the simulator
       rst_n_core = 1'b0;
       rst_n_apb  = 1'b0;
       apb_psel = 1'b0; apb_penable = 1'b0; apb_pwrite = 1'b0; apb_paddr = 16'h0;

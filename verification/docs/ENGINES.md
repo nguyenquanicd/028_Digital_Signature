@@ -24,6 +24,11 @@ entropy are behavioral. Every test has an expected value that does not come from
 | Masking (DPA) | `tb_ec` with `TB_DPA`, `tb_top_ec` with `TB_DPA_EC`, `tb_lat` with `TB_DPA`, `tb_top_pq` with `TB_DPA_PQ` | same vectors as without masking (the result must not change); monitors count the blinded scalar multiplications and the masked products; `test_ec_dpa.py`, `test_lat_dpa.py` check the models | functional only: the result is unchanged and the masking path is taken; no leakage assessment |
 | AXI4 block | `tests/axi/tb_axi.sv` | shadow memory updated only from the AXI4 rules of IHI 0022; a buffer that becomes busy in the middle of a burst (DEC-050: earlier beats kept, later beats refused, SLVERR) | self-written, directed; mutants M10 and M11 (refusal in the middle of a burst ignored) are caught |
 | Top | `tests/top/tb_top_ec.sv`, `tb_top_pq.sv`, `tb_top_err.sv` | the vectors above through APB4, AXI4, key registers, entropy port, verify-after-sign and clearing; `tb_top_err`: time-outs, abort, lock, capability words, Ed25519ph form and length, `PARA_CSR_ASYNC` 1 with unrelated clocks | as above; error checks from section 12 |
+| Corrections of the review of 2026-12-23 | `tests/top/tb_top_rev.sv` (tests 1 to 6), sets `prehash` of `tb_ec` and `tb_top_ec` | RFC 6979, RFC 8032 and RFC 7748 values, textbook group law | PB-01 to PB-06, PB-10; see `FINDINGS.md` section 3b |
+| Instruction level | `tests/isa/tb_isa.sv`, `models/isa/gen_isa_vec.py` | the instruction models `ltp_isa.py`, `htp_isa.py`, `ec_isa.py` | random programs of all instructions; the models are self-written, their product programs are proven by the standard vectors |
+| Registers | `tests/csr/tb_csr.sv`, made by `models/csr/gen_tb_csr.py` | the register workbook | every field, random, both clock builds |
+| Interfaces and small build | `tests/top/tb_top_if.sv`, `tb_top_cfg.sv` | shadow memory, section 12, standard vectors | TEST-045, TEST-046 |
+| Parity of the hash cores | `tests/hash/tb_par.sv` | the core without parity | TEST-049 |
 
 The programs of the three engines were first run in bit-exact Python models of the processors (`models/*/*_isa.py`) and
 compared with the references before the RTL existed; the RTL is the same instruction set (see the module headers).
@@ -34,7 +39,8 @@ compared with the references before the RTL existed; the RTL is the same instruc
 python verification/env/misc/regress_all.py          # every test on the current RTL, logs at fixed places, then the matrix
 python verification/env/misc/coverage_matrix.py      # docs/COVERAGE_MATRIX.md from the logs (PASS only with the exact counts)
 python verification/env/misc/perf.py                 # docs/PERF.md: measured cycles against REQ-PERF-001/002
-python verification/env/misc/run_mutants.py          # 13 defects put back into RTL copies (M12, M13 were run in a second call)
+python verification/env/misc/run_mutants.py          # 50 defects put back into copies of the RTL and the programs
+python verification/env/misc/run_codecov.py          # code coverage; then gen_cov_report.py <date> writes coverage/coverage_report.md
 python verification/env/misc/run_params.py           # REQ-PARAM-001/002: 22 illegal, 8 legal parameter combinations
 python verification/env/misc/run_unit.py top_sys +DIR=<dir of models/top/gen_sys_vec.py>   # combined system test
 python verification/env/misc/run_unit.py rng_drbg +VEC=<models/rng/gen_drbg_vec.py> [+KATFAIL]

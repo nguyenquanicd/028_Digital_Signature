@@ -113,6 +113,7 @@ module m_vlsit_dsig_ec #(
   input  wire  [31:0]        i_run_len_msg,
   input  wire  [7:0]         i_run_len_ctx,
   input  wire                i_run_det,
+  input  wire  [1:0]         i_run_form,
   input  wire  [16:0]        i_run_off_msg,
   input  wire  [16:0]        i_run_off_sig,
   input  wire  [16:0]        i_run_off_pk,
@@ -206,6 +207,7 @@ module m_vlsit_dsig_ec #(
   logic [7:0]    reg_len_ctx;
   logic          reg_f_ph;
   logic          reg_det;
+  logic          reg_prehash;
   logic [16:0]   reg_off_msg;
   logic [16:0]   reg_off_sig;
   logic [16:0]   reg_off_pk;
@@ -266,6 +268,7 @@ module m_vlsit_dsig_ec #(
   logic [15:0]   reg_hout;
   logic [1:0]    reg_htail;
   logic [7:0]    reg_dlen;
+  logic          reg_dig_buf;
 
   // Instruction decode (live and latched)
   logic [63:0]   w_ins;
@@ -337,6 +340,9 @@ module m_vlsit_dsig_ec #(
   logic [1023:0] w_digest;
   logic [3:0]    w_hf_mode_map;
   logic [7:0]    w_dlen_new;
+  logic          w_dig_buf_new;
+  logic [19:0]   w_brd_addr;
+  logic [7:0]    w_brd_len;
   logic          w_rd_en_b;
   logic [PARA_WA-1:0] w_rd_addr_b;
   logic          w_tr_en;
@@ -519,7 +525,13 @@ module m_vlsit_dsig_ec #(
   assign w_key_vec   = 576'(({32'd0, i_key} >> {w_imm[19:12], 3'b000}));
   assign w_pool_vec  = 576'(i_pool >> {w_imm[19:12], 3'b000});
   assign w_dig_vec   = 576'(w_digest >> {w_imm[19:12], 3'b000});
-  assign w_dig_all   = w_digest[575:0];
+  assign w_dig_all   = reg_dig_buf ? w_brd_data : w_digest[575:0];
+
+  // Prehash form of ECDSA: the message area holds the digest H(M), so the hash of the message
+  // (HGO with the message as the only tail) becomes a read of the digest bytes from the buffer.
+  assign w_dig_buf_new = reg_prehash & (w_rb[1:0] == 2'd1);
+  assign w_brd_addr    = reg_dig_buf ? 20'(reg_off_msg) : w_io_addr;
+  assign w_brd_len     = reg_dig_buf ? reg_dlen : w_ri_imm[7:0];
 
   // Hash selected by dsig_op.hash
   always_comb begin : p_com_hmap
@@ -555,8 +567,8 @@ module m_vlsit_dsig_ec #(
     .i_rst_n_core (i_rst_n_core),
     .i_clr        (i_clr),
     .i_go         (reg_go & (reg_io_kind == LPARA_IO_RDB) & (reg_fsm_ec_current_state == ENUM_ST_IOW)),
-    .i_addr       (w_io_addr),
-    .i_len        (w_ri_imm[7:0]),
+    .i_addr       (w_brd_addr),
+    .i_len        (w_brd_len),
     .o_data       (w_brd_data),
     .o_done       (w_brd_done),
     .o_rd_en      (w_rd_en_b),
@@ -786,6 +798,7 @@ module m_vlsit_dsig_ec #(
       reg_len_ctx   <= 8'd0;
       reg_f_ph      <= 1'b0;
       reg_det       <= 1'b0;
+      reg_prehash   <= 1'b0;
       reg_off_msg   <= 17'd0;
       reg_off_sig   <= 17'd0;
       reg_off_pk    <= 17'd0;
@@ -830,6 +843,7 @@ module m_vlsit_dsig_ec #(
       reg_hout      <= 16'd0;
       reg_htail     <= 2'd0;
       reg_dlen      <= 8'd0;
+      reg_dig_buf   <= 1'b0;
     end
     else if (i_clr) begin
       for (int i = 0; i < 32; i++)
@@ -858,6 +872,7 @@ module m_vlsit_dsig_ec #(
       reg_mid_len   <= 9'd0;
       reg_hsel      <= 1'b0;
       reg_dlen      <= 8'd0;
+      reg_dig_buf   <= 1'b0;
     end
     else begin
       case (reg_fsm_ec_current_state)
@@ -872,6 +887,8 @@ module m_vlsit_dsig_ec #(
             reg_len_ctx   <= i_run_len_ctx;
             reg_f_ph      <= (i_run_alg == 4'd2) | (i_run_alg == 4'd4);
             reg_det       <= i_run_det;
+            reg_prehash   <= (i_run_form == 2'd1) & (i_run_alg >= 4'd5) & (i_run_alg <= 4'd8);
+            reg_dig_buf   <= 1'b0;
             reg_off_msg   <= i_run_off_msg;
             reg_off_sig   <= i_run_off_sig;
             reg_off_pk    <= i_run_off_pk;
@@ -991,6 +1008,7 @@ module m_vlsit_dsig_ec #(
             end
             LPARA_OP_RDB: begin
               reg_io_kind <= LPARA_IO_RDB;
+              reg_dig_buf <= 1'b0;
               reg_go      <= 1'b1;
             end
             LPARA_OP_WRB: begin
@@ -1035,7 +1053,8 @@ module m_vlsit_dsig_ec #(
             end
             LPARA_OP_XORB: reg_rf[w_rd] <= w_ra_v ^ w_xorb_pat;
             LPARA_OP_HGO: begin
-              reg_io_kind <= LPARA_IO_HGO;
+              reg_io_kind <= w_dig_buf_new ? LPARA_IO_RDB[1:0] : LPARA_IO_HGO[1:0];
+              reg_dig_buf <= w_dig_buf_new;
               reg_go      <= 1'b1;
               reg_hmode   <= w_hash_mode;
               reg_hout    <= w_imm[15:0];
@@ -1163,7 +1182,8 @@ module m_vlsit_dsig_ec #(
           reg_go <= 1'b0;
           case (reg_io_kind)
             LPARA_IO_RDB: begin
-              if (w_brd_done)
+              // only RDB writes a register; HGO of the prehash form keeps the digest in the reader
+              if (w_brd_done & ~reg_dig_buf)
                 reg_rf[w_ri_rd] <= f_conv(w_brd_data, w_ri_imm[7:0], w_ri_rb[0]);
             end
             default: begin

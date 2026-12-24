@@ -46,6 +46,91 @@
     end
   endfunction
 
+  // Signature bytes from the formulas of the standards: RFC 8032, FIPS 186-5 (r and s), FIPS 204 table 2, FIPS 205
+  // table 2 ((1 + k(1 + a) + h + d len) n), RFC 8554 sections 4.5, 5.4 and 6.2, RFC 8391 sections 4.1.8 and 4.2.3
+  function automatic integer f_sig_len(input [3:0] a, input [3:0] slh, input [4:0] lmst, input [3:0] lmots,
+                                       input [3:0] lvl, input [5:0] xm);
+    integer n, h, d, p, ln, one, g;
+    begin
+      f_sig_len = 64;
+      case (a)
+        ALG_ED448, ALG_ED448PH: f_sig_len = 114;
+        ALG_P384:    f_sig_len = 96;
+        ALG_P521:    f_sig_len = 132;
+        ALG_MLDSA44: f_sig_len = 2420;
+        ALG_MLDSA65: f_sig_len = 3309;
+        ALG_MLDSA87: f_sig_len = 4627;
+        ALG_SLHDSA:
+          case (slh % 6)
+            0: f_sig_len = (1 + 14 * (1 + 12) + 63 + 7 * 35) * 16;
+            1: f_sig_len = (1 + 33 * (1 + 6) + 66 + 22 * 35) * 16;
+            2: f_sig_len = (1 + 17 * (1 + 14) + 63 + 7 * 51) * 24;
+            3: f_sig_len = (1 + 33 * (1 + 8) + 66 + 22 * 51) * 24;
+            4: f_sig_len = (1 + 22 * (1 + 14) + 64 + 8 * 67) * 32;
+            default: f_sig_len = (1 + 35 * (1 + 9) + 68 + 17 * 67) * 32;
+          endcase
+        ALG_LMS: begin
+          n = ((lmst / 5) % 2 == 1) ? 24 : 32;
+          h = 5 * ((lmst % 5) + 1);
+          if ((lmots / 4) % 2 == 1) p = (lmots % 4 == 0) ? 200 : (lmots % 4 == 1) ? 101 : (lmots % 4 == 2) ? 51 : 26;
+          else                      p = (lmots % 4 == 0) ? 265 : (lmots % 4 == 1) ? 133 : (lmots % 4 == 2) ? 67 : 34;
+          one = 4 + (4 + (((lmots / 4) % 2 == 1) ? 24 : 32) * (p + 1)) + 4 + h * n;
+          f_sig_len = 4 + lvl * one + (lvl - 1) * (24 + n);
+        end
+        ALG_XMSS: begin
+          n = xm[0] ? 24 : 32;
+          ln = xm[0] ? 51 : 67;
+          if (xm < 12) f_sig_len = 4 + n + (ln + ((xm / 2) % 3 == 0 ? 10 : (xm / 2) % 3 == 1 ? 16 : 20)) * n;
+          else begin
+            g = ((xm - 12) % 16) / 2;
+            h = (g < 2) ? 20 : (g < 5) ? 40 : 60;
+            case (g)
+              0, 2: d = 2;
+              1, 3: d = 4;
+              4: d = 8;
+              5: d = 3;
+              6: d = 6;
+              default: d = 12;
+            endcase
+            f_sig_len = (h + 7) / 8 + n + d * (ln + h / d) * n;
+          end
+        end
+        default: f_sig_len = 64;
+      endcase
+    end
+  endfunction
+
+  // Public-key bytes (same standards; ECDSA and ECDH: x then y)
+  function automatic integer f_pk_len(input [3:0] a, input [3:0] slh, input [4:0] lmst, input [5:0] xm);
+    begin
+      case (a)
+        ALG_ED448, ALG_ED448PH: f_pk_len = 57;
+        ALG_P256, ALG_K256: f_pk_len = 64;
+        ALG_P384:    f_pk_len = 96;
+        ALG_P521:    f_pk_len = 132;
+        ALG_MLDSA44: f_pk_len = 1312;
+        ALG_MLDSA65: f_pk_len = 1952;
+        ALG_MLDSA87: f_pk_len = 2592;
+        ALG_SLHDSA:  f_pk_len = 32 + 16 * ((slh % 6) / 2);
+        ALG_LMS:     f_pk_len = 28 + (((lmst / 5) % 2 == 1) ? 24 : 32);
+        ALG_XMSS:    f_pk_len = 4 + 2 * (xm[0] ? 24 : 32);
+        default:     f_pk_len = 32;
+      endcase
+    end
+  endfunction
+
+  // Shared-secret bytes (SP 800-56A section 5.7.1.2, RFC 7748)
+  function automatic integer f_sec_len(input [3:0] a);
+    begin
+      case (a)
+        ALG_ED448: f_sec_len = 56;
+        ALG_P384:  f_sec_len = 48;
+        ALG_P521:  f_sec_len = 66;
+        default:   f_sec_len = 32;
+      endcase
+    end
+  endfunction
+
   // Result of ENUM_ST_CHECK: -1 when every check passes, otherwise the number of the error flag
   // of the first failing check (section 10.1 order, DEC-038 priority).
   function automatic integer f_ref_err(
@@ -64,7 +149,10 @@
     input [5:0]  xm,
     input [31:0] len_msg,
     input [16:0] off_msg,
-    input [7:0]  len_ctx
+    input [7:0]  len_ctx,
+    input [16:0] off_sig,
+    input [16:0] off_pk,
+    input [16:0] off_res
   );
     integer r;
     reg     bad;
@@ -127,6 +215,12 @@
         end_pos = {32'h0, len_msg} + {47'h0, off_msg} +
                   (((alg >= 4'd1 && alg <= 4'd4) || f_is_mldsa(alg) || alg == ALG_SLHDSA) ? {56'h0, len_ctx} : 64'h0);
         if (end_pos > {32'h0, P_BUF_BYTES}) r = E_BUFOVF;
+        // DEC-060: the other regions that the operation uses
+        if (op == OP_VRFY && off_sig + f_sig_len(alg, slh, lmst, lmots, hsslvl, xm) > P_BUF_BYTES) r = E_BUFOVF;
+        if ((op == OP_VRFY || op == OP_KEX) && off_pk + f_pk_len(alg, slh, lmst, xm) > P_BUF_BYTES) r = E_BUFOVF;
+        if (op == OP_SIGN && off_res + f_sig_len(alg, slh, lmst, lmots, hsslvl, xm) > P_BUF_BYTES) r = E_BUFOVF;
+        if (op == OP_KGEN && off_res + f_pk_len(alg, slh, lmst, xm) > P_BUF_BYTES) r = E_BUFOVF;
+        if (op == OP_KEX && off_res + f_sec_len(alg) > P_BUF_BYTES) r = E_BUFOVF;
       end
       f_ref_err = r;
     end

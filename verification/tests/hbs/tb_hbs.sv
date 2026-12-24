@@ -51,7 +51,34 @@ module tb_hbs;
   integer v_i, v_alg, v_slh, v_lt, v_lo, v_hl, v_x, v_lm, v_lc, v_om, v_os, v_op, v_ok, v_nb;
   reg [8*200-1:0] dir, path;
 
+
+  // +ABORT=<n> (REQ-SEC-005, REQ-RESET-001): before each of the first n vectors the operation is started and stopped by i_clr, every
+  // fourth time by the reset, in every state of the engine at a random visit of that state. The state is read only to choose the
+  // moment. Checks: idle and no buffer, hash or result activity afterwards, the secret stores empty, no late pulse; the complete
+  // vector that follows must give its normal result, so nothing of the stopped operation may be left.
+  integer n_abort = 0, ab_s, ab_r, ab_skip, ab_t, ab_n = 0, ab_bad = 0, ab_seen = 0; reg ab_in;
+  task automatic abort_sweep;
+    begin
+      for (ab_s = 1; ab_s < 16; ab_s = ab_s + 1) for (ab_r = 0; ab_r < 3; ab_r = ab_r + 1) begin
+        ab_skip = $urandom % (1 << (4 * ab_r)); ab_in = 0;
+        @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+        for (ab_t = 0; ab_t < 60000 && !(done || err) && !(dut.reg_fsm_hbs_current_state == ab_s && ab_skip == 0); ab_t = ab_t + 1) begin
+          if (dut.reg_fsm_hbs_current_state == ab_s && !ab_in) ab_skip = ab_skip - 1;
+          ab_in = (dut.reg_fsm_hbs_current_state == ab_s);
+          @(posedge clk); #1;
+        end
+        if (dut.reg_fsm_hbs_current_state == ab_s) ab_seen = ab_seen | (1 << ab_s);
+        if (ab_n % 4 == 3) begin rst_n = 0; repeat (2) @(posedge clk); #1 rst_n = 1; end
+        clr = 1; @(posedge clk); #1 clr = 0; @(posedge clk); #1;
+        if (busy || rd_en || hs_req || !cleared) begin ab_bad = ab_bad + 1; $display("ABORT in state %0d: busy %0b read %0b hash %0b cleared %0b", ab_s, busy, rd_en, hs_req, cleared); end
+        repeat (8) begin @(posedge clk); #1 if (done || err || rd_en || hs_req) begin ab_bad = ab_bad + 1; $display("ABORT in state %0d: late activity", ab_s); end end
+        ab_n = ab_n + 1;
+      end
+    end
+  endtask
+
   initial begin : main
+    if (!$value$plusargs("ABORT=%d", n_abort)) n_abort = 0;
     if (!$value$plusargs("DIR=%s", dir)) dir = "vec";
     if (!$value$plusargs("NVEC=%d", nvec)) nvec = 1;
     if (!$value$plusargs("FIRST=%d", first)) first = 0;
@@ -69,6 +96,7 @@ module tb_hbs;
         $readmemh(path, bmem);
         alg = v_alg; slh = v_slh[3:0]; lmstype = v_lt; lmots = v_lo; hsslvl = v_hl; xmss = v_x; len_msg = v_lm; len_ctx = v_lc;
         off_msg = v_om; off_sig = v_os; off_pk = v_op; form = v_slh[5:4]; hsh = v_slh[8:6];
+        if (i - first < n_abort) abort_sweep;
         @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
         cyc = 0;
         while (!(done || err) && cyc < maxcyc) begin @(posedge clk); #1 cyc = cyc + 1; end
@@ -87,6 +115,15 @@ module tb_hbs;
         $display("VEC %0d %s cycles=%0d", v_i, ok ? "PASS" : "FAIL", cyc);
       end
     end
+    // an algorithm of another engine: error end with the unsupported-operation flag (section 12), no bus or hash activity, no done
+    if (n_abort != 0) for (i = 0; i < 16; i = i + 1) if (i < 12 || i > 14) begin
+      alg = i; @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0; cyc = 0; ab_t = 0;
+      while (!err && cyc < 20) begin if (done || rd_en || hs_req) ab_t = 1; @(posedge clk); #1 cyc = cyc + 1; end
+      if (!err || done || ab_t != 0 || err_flags != 12'h002) begin ab_bad = ab_bad + 1; $display("ALG %0d: err %0b flags %0h activity %0d", i, err, err_flags, ab_t); end
+      clr = 1; ab_t = 0; while (ab_t < 4 || (!cleared && ab_t < 100000)) begin @(posedge clk); #1 ab_t = ab_t + 1; end clr = 0; repeat (3) @(posedge clk); #1;
+      if (busy) begin ab_bad = ab_bad + 1; $display("ALG %0d: busy after the clear", i); end
+    end
+    if (n_abort != 0) begin $display("abort sweep: %0d aborts, states reached %h, %0d failed", ab_n, ab_seen, ab_bad); if (ab_bad != 0) nfail = nfail + 1; end
     if (proto_fail != 0) nfail = nfail + 1;
     $display("tb_hbs: %0d vectors, %0d failed, %0d protocol failures", nvec, nfail, proto_fail);
     if (nfail == 0) $display("RESULT: PASS"); else $display("RESULT: FAIL");

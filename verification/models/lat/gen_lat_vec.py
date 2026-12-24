@@ -5,7 +5,7 @@ alg 9 / 10 / 11 = ML-DSA-44 / 65 / 87; mode = hedged | form << 1 | hash << 3 (fo
 digest PH(M) and hash is dsig_op.hash); op 0 key generation, 1 sign, 2 verify; vas 1 = run the verify-after-sign afterwards.
 Expected values: OpenSSL 3.5 or later (public key from the seed, deterministic signatures, valid signatures); the reference model
 also OpenSSL (hextest-entropy) for the hedged signature.
-Usage: python gen_lat_vec.py <dir> <set>   (sets: quick, all, prehash)"""
+Usage: python gen_lat_vec.py <dir> <set>   (sets: quick, all, prehash, hedged, place)"""
 import os
 import sys
 
@@ -18,16 +18,18 @@ ALG = {44: 9, 65: 10, 87: 11}
 
 
 class V:
-    def __init__(self, name, level, op, msg=b'', ctx=b'', sig=b'', pk=b'', key=b'', pool=b'', hedged=0, ok=1, exp=b'', vas=0, form=0, hcode=0):
+    def __init__(self, name, level, op, msg=b'', ctx=b'', sig=b'', pk=b'', key=b'', pool=b'', hedged=0, ok=1, exp=b'', vas=0, form=0, hcode=0, off=(OFF_MSG, OFF_SIG, OFF_PK, OFF_RES)):
         self.name, self.level, self.op, self.msg, self.ctx, self.sig, self.pk = name, level, op, msg, ctx, sig, pk
         self.key, self.pool, self.hedged, self.ok, self.exp, self.vas = key, pool, hedged, ok, exp, vas
-        self.form, self.hcode = form, hcode
+        self.form, self.hcode, self.off = form, hcode, off
 
     def image(self):
-        img = bytearray(OFF_SIG + len(self.sig))
-        img[OFF_MSG:OFF_MSG + len(self.msg) + len(self.ctx)] = self.msg + self.ctx
-        img[OFF_PK:OFF_PK + len(self.pk)] = self.pk
-        img[OFF_SIG:OFF_SIG + len(self.sig)] = self.sig
+        o_msg, o_sig, o_pk, _ = self.off
+        img = bytearray(max(o_sig + len(self.sig), o_msg + len(self.msg) + len(self.ctx), o_pk + len(self.pk)))
+        assert len(img) <= 65536
+        img[o_msg:o_msg + len(self.msg) + len(self.ctx)] = self.msg + self.ctx
+        img[o_pk:o_pk + len(self.pk)] = self.pk
+        img[o_sig:o_sig + len(self.sig)] = self.sig
         return bytes(img)
 
 
@@ -123,7 +125,24 @@ def hedged_vecs():
     return out
 
 
+def place_vecs():
+    """Other places of the 64 Kbyte buffer, long messages, random seeds with random bits in the unused upper key words and random pool."""
+    import random
+    r = random.Random(28)
+    rb = lambda n: bytes(r.randrange(256) for _ in range(n))
+    out = []
+    for level, n, off in ((44, 40000, (5, 43691, 65536 - 1312, 60000)), (87, 21000, (43000, 21845, 9, 29000)), (44, 30000, (12345, 1, 50000, 65536 - 2424))):
+        seed, msg = rb(32), rb(n)
+        pk, sig = T.ossl_make(level, seed, msg)
+        out.append(V('placed ML-DSA-%d verify' % level, level, 2, msg=msg, sig=sig, pk=pk, ok=1, off=off))
+        out.append(V('placed ML-DSA-%d last message byte' % level, level, 2, msg=flip(msg, n - 1, 128), sig=sig, pk=pk, ok=0, off=off))
+        out.append(V('placed ML-DSA-%d sign' % level, level, 1, msg=msg, key=seed + rb(36), pool=rb(96), exp=sig, vas=1, off=off))
+    return out
+
+
 def build(name):
+    if name == 'place':
+        return place_vecs()
     if name == 'hedged':
         return hedged_vecs()
     if name == 'prehash':
@@ -148,7 +167,7 @@ def main(d, name):
             with open(os.path.join(d, 'lat_e%d.hex' % i), 'w') as fx:
                 fx.write('\n'.join('%02x' % b for b in (v.exp or b'\x00')) + '\n')
             fh.write('%d %d %d %d %d %d %d %d %d %d %d %d %d %d %s %s\n' % (
-                i, ALG[v.level], v.op, v.hedged | (v.form << 1) | (v.hcode << 3), len(v.msg), len(v.ctx), OFF_MSG, OFF_SIG, OFF_PK, OFF_RES, v.ok, len(v.exp), v.vas, len(img),
+                i, ALG[v.level], v.op, v.hedged | (v.form << 1) | (v.hcode << 3), len(v.msg), len(v.ctx), *v.off, v.ok, len(v.exp), v.vas, len(img),
                 (v.key or bytes(1)).hex(), (v.pool or bytes(1)).hex()))
             fn.write('%d\t%s\n' % (i, v.name))
     print('%s: %d vectors' % (name, len(vecs)))

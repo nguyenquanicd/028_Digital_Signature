@@ -1,16 +1,21 @@
 // tb_hfeed.sv - checks m_vlsit_dsig_hfeed with the arbiter and the stream sequencer against hashlib.
 `timescale 1ns/1ps
+`ifndef TB_DIG
+  `define TB_HEAD 128
+  `define TB_DIG 64
+  `define TB_MID 128
+`endif
 module tb_hfeed;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
-  reg go; reg [3:0] mode; reg [15:0] outlen; reg [8*128-1:0] head; reg [8:0] hlen; reg [23:0] taddr, tlen, taddr2, tlen2; reg [8:0] midlen; reg [8*128-1:0] mid;
-  wire [8*64-1:0] digest; wire done, busy;
+  reg go; reg [3:0] mode; reg [15:0] outlen; reg [8*`TB_HEAD-1:0] head; reg [8:0] hlen; reg [23:0] taddr, tlen, taddr2, tlen2; reg [8:0] midlen; reg [8*`TB_MID-1:0] mid;
+  wire [8*`TB_DIG-1:0] digest; wire done, busy;
   wire tr_en; wire [20:0] tr_addr; reg [63:0] tr_data; reg tr_valid;
   wire hs_req, hs_start, hs_in_valid, hs_in_last, hs_out_ready; wire [3:0] hs_mode, hs_in_nb; wire [15:0] hs_outlen; wire [63:0] hs_in_data;
   wire grant;
   wire s_job_start, s_in_valid, s_in_last, s_out_ready, s_in_ready, s_out_valid, s_out_last; wire [3:0] s_mode, s_in_nb, s_out_nb; wire [15:0] s_outlen; wire [63:0] s_in_data, s_out_data;
   wire [0:0] g, ir, ov, ol; wire [63:0] od; wire [3:0] onb;
-  m_vlsit_dsig_hfeed #(.PARA_MID_BYTES(128)) dut (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(1'b0), .i_go(go), .i_mode(mode), .i_outlen(outlen), .i_head(head), .i_head_len(hlen),
+  m_vlsit_dsig_hfeed #(.PARA_HEAD_BYTES(`TB_HEAD), .PARA_DIG_BYTES(`TB_DIG), .PARA_MID_BYTES(`TB_MID)) dut (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(1'b0), .i_go(go), .i_mode(mode), .i_outlen(outlen), .i_head(head), .i_head_len(hlen),
     .i_tail_addr(taddr), .i_tail_len(tlen), .i_tail2_addr(taddr2), .i_tail2_len(tlen2), .i_mid(mid), .i_mid_len(midlen), .o_digest(digest), .o_done(done), .o_busy(busy), .o_tr_en(tr_en), .o_tr_addr(tr_addr), .i_tr_data(tr_data), .i_tr_valid(tr_valid),
     .o_hs_req(hs_req), .i_hs_grant(g[0]), .o_hs_start(hs_start), .o_hs_mode(hs_mode), .o_hs_outlen(hs_outlen), .o_hs_in_valid(hs_in_valid), .o_hs_in_data(hs_in_data),
     .o_hs_in_nb(hs_in_nb), .o_hs_in_last(hs_in_last), .i_hs_in_ready(ir[0]), .i_hs_out_valid(ov[0]), .i_hs_out_data(od), .i_hs_out_nb(onb), .i_hs_out_last(ol[0]), .o_hs_out_ready(hs_out_ready));
@@ -47,9 +52,9 @@ module tb_hfeed;
         @(posedge clk); #1; mode = vmode; outlen = vol; hlen = vhl; taddr = vta; tlen = vtl; taddr2 = vta2; tlen2 = vtl2; midlen = vml; mid = 0; for (j = 0; j < vml; j = j + 1) mid[8*j +: 8] = (j * 3 + n + 1) % 256; go = 1;
         @(posedge clk); #1 go = 0;
         tmo = 0;
-        while (!done && tmo < 20000) begin @(posedge clk); tmo = tmo + 1; end
-        ok = (tmo < 20000);
-        for (j = 0; j < vol && j < 64; j = j + 1) begin
+        while (!done && tmo < 2000000) begin @(posedge clk); tmo = tmo + 1; end
+        ok = (tmo < 2000000);
+        for (j = 0; j < vol && j < `TB_DIG; j = j + 1) begin
           c = vhex[8*(2*vol - 1 - 2*j) +: 8]; hv = (c >= "a") ? (c - "a" + 10) : (c - "0"); eb = hv * 16;
           c = vhex[8*(2*vol - 2 - 2*j) +: 8]; hv = (c >= "a") ? (c - "a" + 10) : (c - "0"); eb = eb + hv;
           gb = digest[8*j +: 8];

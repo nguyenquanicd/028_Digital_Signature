@@ -4,7 +4,14 @@
 // with every read and with the final content of the buffer. Prints RESULT: PASS or RESULT: FAIL.
 `timescale 1ns/1ps
 module tb_axi;
-  localparam int BUFB = 1024;
+`ifndef TB_NRND
+`define TB_NRND 40
+`endif
+`ifndef TB_BUFB
+`define TB_BUFB 1024
+`endif
+  localparam int BUFB = `TB_BUFB;
+  localparam int WA = $clog2(BUFB / 8);
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
   reg busy = 0, ctrl_en = 0, resvld = 0, dma_in_ack = 0, dma_out_ack = 0;
@@ -15,8 +22,8 @@ module tb_axi;
   reg arvalid = 0; wire arready; reg [3:0] arid = 0; reg [15:0] araddr = 0; reg [7:0] arlen = 0; reg [2:0] arsize = 0; reg [1:0] arburst = 1;
   wire rvalid; reg rready = 0; wire [3:0] rid; wire [63:0] rdata; wire [1:0] rresp; wire rlast;
   // buffer port
-  wire b_wr_en; wire [6:0] b_wr_addr; wire [63:0] b_wr_data; wire [7:0] b_wr_strb; wire b_wr_rej;
-  wire b_rd_en; wire [6:0] b_rd_addr; wire [63:0] b_rd_data; wire b_rd_valid, b_rd_rej;
+  wire b_wr_en; wire [WA-1:0] b_wr_addr; wire [63:0] b_wr_data; wire [7:0] b_wr_strb; wire b_wr_rej;
+  wire b_rd_en; wire [WA-1:0] b_rd_addr; wire [63:0] b_rd_data; wire b_rd_valid, b_rd_rej;
   wire dma_in_req, dma_out_req, err_buserr;
   wire win_addr_we; wire [16:0] win_addr_wdata; wire [31:0] win_rd_data; wire err_ovf, err_busy;
 
@@ -28,7 +35,7 @@ module tb_axi;
     .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(arid), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(arsize), .i_axi_arburst(arburst),
     .o_axi_rvalid(rvalid), .i_axi_rready(rready), .o_axi_rid(rid), .o_axi_rdata(rdata), .o_axi_rresp(rresp), .o_axi_rlast(rlast),
     .o_buf_wr_en(b_wr_en), .o_buf_wr_addr(b_wr_addr), .o_buf_wr_data(b_wr_data), .o_buf_wr_strb(b_wr_strb), .i_buf_wr_rej(b_wr_rej),
-    .o_buf_rd_en(b_rd_en), .o_buf_rd_addr(b_rd_addr), .i_buf_rd_data(b_rd_data), .i_buf_rd_valid(b_rd_valid), .i_buf_rd_rej(b_rd_rej),
+    .o_buf_rd_en(b_rd_en), .o_buf_rd_addr(b_rd_addr), .i_buf_rd_data(d_rd[63:0]), .i_buf_rd_valid(d_rd[65]), .i_buf_rd_rej(d_rd[64]),
     .i_busy(busy), .i_ctrl_en(ctrl_en), .i_resvld(resvld),
     .o_dma_in_req(dma_in_req), .i_dma_in_ack(dma_in_ack), .o_dma_out_req(dma_out_req), .i_dma_out_ack(dma_out_ack), .o_err_buserr(err_buserr));
 
@@ -38,11 +45,17 @@ module tb_axi;
     .i_axi_rd_en(b_rd_en), .i_axi_rd_addr(b_rd_addr), .o_axi_rd_data(b_rd_data), .o_axi_rd_valid(b_rd_valid), .o_axi_rd_rej(b_rd_rej),
     .i_reg_wr_en(1'b0), .i_reg_wr_addr(16'd0), .i_reg_rd_en(1'b0), .i_reg_rd_addr(16'd0), .i_win_wr_data(32'd0), .i_win_addr(17'd0),
     .o_win_addr_we(win_addr_we), .o_win_addr_wdata(win_addr_wdata), .o_win_rd_data(win_rd_data),
-    .i_eng_rd_en(1'b0), .i_eng_rd_addr(7'd0), .o_eng_rd_data(), .o_eng_rd_valid(),
-    .i_eng_wr_en(1'b0), .i_eng_wr_addr(7'd0), .i_eng_wr_data(64'd0), .i_eng_wr_strb(8'd0),
+    .i_eng_rd_en(1'b0), .i_eng_rd_addr('0), .o_eng_rd_data(), .o_eng_rd_valid(),
+    .i_eng_wr_en(1'b0), .i_eng_wr_addr('0), .i_eng_wr_data(64'd0), .i_eng_wr_strb(8'd0),
     .i_busy(busy), .o_err_ovf(err_ovf), .o_err_busy(err_busy));
 
+  // Answer of the buffer after 1 cycle (the buffer of this IP) or 1 to 4 cycles: the block must wait for i_buf_rd_valid
+  reg [65:0] dl [0:3]; reg [1:0] dn = 0; always @(posedge clk) begin dl[1] <= {b_rd_valid, b_rd_rej, b_rd_data}; dl[2] <= dl[1]; dl[3] <= dl[2]; if (b_rd_en) begin dn <= $urandom; dl[1] <= 0; dl[2] <= 0; dl[3] <= 0; end end
+  initial for (int di = 0; di < 4; di++) dl[di] = 0;
+  wire [65:0] d_rd = (dn == 0) ? {b_rd_valid, b_rd_rej, b_rd_data} : dl[dn];
+
   reg [7:0] shadow [0:BUFB-1];
+  reg [63:0] rdata_cap;
   integer nfail = 0, ncheck = 0, nbad = 0, buserr_cnt = 0, seed = 1;
   integer i, k, t;
   task automatic check(input integer cond, input [8*72-1:0] what);
@@ -194,7 +207,6 @@ module tb_axi;
       check(mism == 0, "buffer content equals the shadow after the whole test");
     end
   endtask
-  reg [63:0] rdata_cap;
   task automatic force_read(input integer widx);
     begin
       axi_single_read(widx * 8);
@@ -214,6 +226,15 @@ module tb_axi;
   initial begin : main
     for (i = 0; i < BUFB; i = i + 1) shadow[i] = 8'd0;
     repeat (4) @(posedge clk); #1 rst_n = 1; repeat (2) @(posedge clk); #1;
+    // Unused state encodings (injected fault): the default branch gives the safe value, the idle state, in the next cycle (RTL design rule
+    // COM-03), without a request or a result.
+    /* verilator lint_off ENUMVALUE */
+    for (i = 4; i < 8; i = i + 1) begin
+      @(posedge clk); #1 dut.reg_fsm_axiw_current_state = i; dut.reg_fsm_axir_current_state = i; #1 check(!bvalid && !rvalid, "illegal state: no response");
+      @(posedge clk); #1 check(dut.reg_fsm_axiw_current_state == 0 && dut.reg_fsm_axir_current_state == 0, "illegal state goes to idle in one cycle");
+      repeat (2) begin @(posedge clk); #1; end check(!bvalid && !rvalid, "no response after an illegal state");
+    end
+    /* verilator lint_on ENUMVALUE */
     // Full-width bursts, narrow transfers, unaligned starts, thinned strobes, W before AW, slow bready
     axi_write(0, 0, 3, 1, 1, 0);
     axi_write(8, 3, 3, 1, 2, 0);
@@ -261,6 +282,26 @@ module tb_axi;
       end
     join
     axi_read(400, 7, 3, 1, 4, 0);
+    // Random bursts over the whole window: lengths up to 256 beats, every size, strobes, orders and delays; one in eight is illegal
+    for (i = 0; i < `TB_NRND; i = i + 1) begin : random_part
+      integer ra, rl, rs, rb;
+      rs = rnd(4); rb = (rnd(16) == 0) ? rnd(3) : 1; rl = (rnd(4) == 0) ? rnd(256) : rnd(16);
+      ra = rnd(BUFB);
+      if (rnd(16) != 0 && ra + ((rl + 1) << rs) > BUFB) ra = (BUFB - ((rl + 1) << rs)) & ~((1 << rs) - 1);
+      if (ra < 0) begin ra = 0; rl = 0; end
+      axi_write(ra, rl, rs, rb, rnd(16), rnd(8));
+      axi_read(ra, rl, rs, rb, rnd(16), rnd(3));
+    end
+    // Reset in the middle of a write burst and of a read burst: the channels are idle at once and the next burst works
+    for (i = 0; i < 2; i = i + 1) begin
+      @(posedge clk); #1;
+      if (i == 0) begin awvalid = 1; awaddr = 16; awlen = 3; awsize = 3; awburst = 1; end
+      else begin arvalid = 1; araddr = 16; arlen = 3; arsize = 3; arburst = 1; end
+      repeat (3) @(posedge clk); #1 awvalid = 0; arvalid = 0; rst_n = 0;
+      #1 check(!bvalid && !rvalid, "reset in a burst: no response");
+      repeat (2) @(posedge clk); #1 rst_n = 1; repeat (2) @(posedge clk); #1;
+      axi_write(16, 3, 3, 1, 5, 0); axi_read(16, 3, 3, 1, 6, 0);
+    end
     compare_all;
     // Error pulse: one per refused burst
     check(buserr_cnt == nbad, "o_err_buserr: one pulse per burst answered with SLVERR");

@@ -6,7 +6,9 @@ Waves (at most about 12 simulator processes at a time):
   2  elliptic-curve engine: all sets (with +CT for the constant-time set), then the blinded build
   3  lattice engine (ML-DSA, HashML-DSA), hash-based engine (SLH-DSA, LMS, XMSS, HashSLH-DSA)
   4  top tests
-Usage: python regress_all.py [wave ...]   (default: 1 2 3 4)"""
+  5  code coverage: every bench of run_codecov.py with the coverage counters, including the tests that exist only there (abort and
+     reset sweeps, placed vectors, configuration variants, tb_top_cfg); it uses the vector files that waves 1 to 4 make
+Usage: python regress_all.py [wave ...]   (default: 1 2 3 4 5)"""
 import os
 import subprocess
 import sys
@@ -69,7 +71,7 @@ def wave1():
 
 
 def wave2():
-    rc = wait([job('ec', [PY, 'env/ec/run_ec.py', 'ed25519', 'ed448', 'edvar', 'det', 'ct', 'p256', 'p384', 'p521', 'k256', 'sha3', 'p384full',
+    rc = wait([job('ec', [PY, 'env/ec/run_ec.py', 'ed25519', 'ed448', 'edvar', 'det', 'ct', 'p256', 'p384', 'p521', 'k256', 'sha3', 'prehash', 'p384full',
                     'p521full', 'ecdh', 'xdh', 'ctkex'], {'EC_TAG': 'ec_final'})])
     rc |= wait([job('ec_dpa', [PY, 'env/ec/run_ec.py', 'ct', 'det', 'ed25519', 'ed448', 'p256', 'k256', 'ecdh', 'xdh', 'ctkex'],
                     {'EC_TAG': 'ec_final_dpa', 'EC_DPA': '1'})])
@@ -105,6 +107,14 @@ def wave4():
             ('top_pq_hbspre', [PY, t, 'top_pq', '+DIR=' + S + '/hbs_prehash', '+KIND=hbs', '+NVEC=12'], {'UNIT_TAG': '_fhp'}),
             ('top_pq_lat_dpa', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'],
              {'UNIT_TAG': '_fld', 'UNIT_DEFS': '-DTB_DPA_PQ=1'}),
+            ('top_ec_prehash', [PY, t, 'top_ec', '+VEC=' + S + '/prehash.hex', '+NVEC=89'], {'UNIT_TAG': '_fph'}),
+            ('top_rev_1', [PY, t, 'top_rev', '+T=1'], {'UNIT_TAG': '_fr1'}),
+            ('top_rev_2', [PY, t, 'top_rev', '+T=2'], {'UNIT_TAG': '_fr2', 'UNIT_DEFS': '-DCFG_RNG'}),
+            ('top_rev_3', [PY, t, 'top_rev', '+T=3'], {'UNIT_TAG': '_fr3'}),
+            ('top_rev_4', [PY, t, 'top_rev', '+T=4'], {'UNIT_TAG': '_fr4'}),
+            ('top_rev_5', [PY, t, 'top_rev', '+T=5'], {'UNIT_TAG': '_fr5'}),
+            ('top_rev_6', [PY, t, 'top_rev'], {'UNIT_TAG': '_fr6', 'UNIT_DEFS': '-DCFG_LAT'}),
+            ('top_rev_7', [PY, t, 'top_rev', '+T=7'], {'UNIT_TAG': '_fr7'}),
             ('top_err', [PY, t, 'top_err'], {'UNIT_TAG': '_fr'}),
             ('top_sys', [PY, t, 'top_sys', '+DIR=' + S + '/sys'], {'UNIT_TAG': '_fs'})]
     rc = 0
@@ -113,22 +123,38 @@ def wave4():
     return rc
 
 
+def wave5():
+    gen = [[PY, 'models/hash/gen_hash_ext_vec.py', S + '/hash_ext.txt'], [PY, 'models/hash/gen_hfeed_vec.py', S + '/hfeed_wide.txt', 'wide'],
+           [PY, 'models/csr/gen_tb_csr.py', V + '/tests/csr/tb_csr.sv']]
+    gen += [[PY, 'models/hbs/gen_hbs_vec.py', S + '/hbs_' + k, k] for k in ('place', 'slh', 'lms', 'xmss', 'prehash')]
+    gen += [[PY, 'models/lat/gen_lat_vec.py', S + '/lat_' + k, k] for k in ('place', 'all', 'prehash')]
+    gen += [[PY, 'models/ec/gen_ec_vec.py', k, S + '/%s.hex' % k, S + '/%s.txt' % k] for k in ('p256', 'p384', 'p521', 'sha3', 'edvar')]
+    gen += [[PY, 'models/isa/gen_isa_vec.py', u, n, sd, S + '/isa_%s.txt' % f] + x for u, n, sd, f, x in (('lat', '40', '11', 'lat', []), ('hbs', '60', '12', 'hbs', []),
+            ('ec', '36', '13', 'ec', []), ('ec', '18', '14', 'ec2', []), ('ec', '9', '1', 'ec_pb18', ['pb18']))]
+    for g in gen:
+        subprocess.run(g, cwd=V, check=True)
+    for k in ('ed25519', 'ed448'):
+        gen_or_keep([PY, V + '/models/ec/gen_ec_vec.py', k, S + '/%s.hex' % k, S + '/%s.txt' % k], S + '/%s.hex' % k)
+    return wait([job('codecov', [PY, 'env/misc/run_codecov.py', '--jobs', '3'])])
+
+
 def main(waves):
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'quick', S + '/quick.hex', S + '/quick.txt'], check=True)
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'edvar', S + '/top_edvar.hex', S + '/top_edvar.txt'], check=True)
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'det', S + '/det.hex', S + '/det.txt'], check=True)
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'ecdh', S + '/ecdh.hex', S + '/ecdh.txt'], check=True)
     subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'xdh', S + '/xdh.hex', S + '/xdh.txt'], check=True)
+    subprocess.run([PY, V + '/models/ec/gen_ec_vec.py', 'prehash', S + '/prehash.hex', S + '/prehash.txt'], check=True)
     gen_or_keep([PY, V + '/models/top/gen_sys_vec.py', S + '/sys'], S + '/sys/sys_ed.hex')
     gen_or_keep([PY, V + '/models/hbs/gen_hbs_vec.py', S + '/hbs_quick', 'quick'], S + '/hbs_quick')
     rc = 0
     for w in waves:
         print('wave', w, flush=True)
-        rc |= {'1': wave1, '2': wave2, '3': wave3, '4': wave4}[w]()
+        rc |= {'1': wave1, '2': wave2, '3': wave3, '4': wave4, '5': wave5}[w]()
     subprocess.run([PY, V + '/env/misc/coverage_matrix.py'])
     print('RESULT: %s' % ('all jobs exited 0' if rc == 0 else 'some jobs failed; see the matrix and the logs'))
     return rc
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:] or ['1', '2', '3', '4']))
+    sys.exit(main(sys.argv[1:] or ['1', '2', '3', '4', '5']))

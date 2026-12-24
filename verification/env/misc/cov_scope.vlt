@@ -1,0 +1,10 @@
+// cov_scope.vlt - scope of the code coverage (run_codecov.py): the RTL of the IP only. The test benches and the technology
+// cells are not design code, and the program ROMs are generated tables whose content is checked by the engine models.
+`verilator_config
+coverage_off -file "*/tests/*"
+coverage_off -file "*/env/*"
+coverage_off -file "*/models/*"
+coverage_off -file "*/cc_p1*/src*"
+coverage_off -file "*/000_Common/*"
+coverage_off -file "*/002_SyncFIFO/*"
+coverage_off -file "*_rom.sv"

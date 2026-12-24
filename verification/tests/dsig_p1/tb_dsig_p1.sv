@@ -17,6 +17,49 @@
 `ifndef TB_CAP_KEX
 `define TB_CAP_KEX 0
 `endif
+// Configuration variants (REQ-PARAM-001): the reference model reads the same parameters. The defaults are the full build.
+`ifndef TB_PURE
+`define TB_PURE 1
+`endif
+`ifndef TB_PREHASH
+`define TB_PREHASH 1
+`endif
+`ifndef TB_LOCK
+`define TB_LOCK 1
+`endif
+`ifndef TB_LOG
+`define TB_LOG 1
+`endif
+`ifndef TB_VAS
+`define TB_VAS 1
+`endif
+`ifndef TB_HYBRID
+`define TB_HYBRID 1
+`endif
+`ifndef TB_DPA_EC
+`define TB_DPA_EC 0
+`endif
+`ifndef TB_DPA_PQ
+`define TB_DPA_PQ 0
+`endif
+`ifndef TB_NONCE
+`define TB_NONCE 2
+`endif
+`ifndef TB_SLH
+`define TB_SLH 32'h001
+`endif
+`ifndef TB_LMS
+`define TB_LMS 32'h00001
+`endif
+`ifndef TB_LMOTS
+`define TB_LMOTS 32'h0001
+`endif
+`ifndef TB_XMLO
+`define TB_XMLO 32'h00000001
+`endif
+`ifndef TB_XMHI
+`define TB_XMHI 32'h000
+`endif
 
 module tb_dsig_p1;
 
@@ -29,21 +72,21 @@ module tb_dsig_p1;
   localparam logic [31:0] P_CAP_SIGN    = 32'h0FFF;
   localparam logic [31:0] P_CAP_VRFY    = 32'h7FFF;
   localparam logic [31:0] P_CAP_KEX     = `TB_CAP_KEX;   // algorithms with key agreement (0: not built)
-  localparam logic [31:0] P_EN_PURE     = 1;
-  localparam logic [31:0] P_EN_PREHASH  = 1;
-  localparam logic [31:0] P_EN_LOCK     = 1;
-  localparam logic [31:0] P_EN_LOG      = 1;
-  localparam logic [31:0] P_EN_VAS      = 1;
-  localparam logic [31:0] P_EN_HYBRID   = 1;
-  localparam logic [31:0] P_EN_DPA_EC   = 0;
-  localparam logic [31:0] P_EN_DPA_PQ   = 0;
-  localparam logic [31:0] P_ECDSA_NONCE = 2;
-  localparam logic [31:0] P_BUF_BYTES   = 1024;
-  localparam logic [31:0] P_SLH_SETS    = 32'h001;
-  localparam logic [31:0] P_LMS_SETS    = 32'h00001;
-  localparam logic [31:0] P_LMOTS_SETS  = 32'h0001;
-  localparam logic [31:0] P_XMSS_LO     = 32'h00000001;
-  localparam logic [31:0] P_XMSS_HI     = 32'h000;
+  localparam logic [31:0] P_EN_PURE     = `TB_PURE;
+  localparam logic [31:0] P_EN_PREHASH  = `TB_PREHASH;
+  localparam logic [31:0] P_EN_LOCK     = `TB_LOCK;
+  localparam logic [31:0] P_EN_LOG      = `TB_LOG;
+  localparam logic [31:0] P_EN_VAS      = `TB_VAS;
+  localparam logic [31:0] P_EN_HYBRID   = `TB_HYBRID;
+  localparam logic [31:0] P_EN_DPA_EC   = `TB_DPA_EC;
+  localparam logic [31:0] P_EN_DPA_PQ   = `TB_DPA_PQ;
+  localparam logic [31:0] P_ECDSA_NONCE = `TB_NONCE;
+  localparam logic [31:0] P_BUF_BYTES   = 65536;   // holds the largest signature (SLH-DSA-SHAKE-256f, 49856 bytes)
+  localparam logic [31:0] P_SLH_SETS    = `TB_SLH;
+  localparam logic [31:0] P_LMS_SETS    = `TB_LMS;
+  localparam logic [31:0] P_LMOTS_SETS  = `TB_LMOTS;
+  localparam logic [31:0] P_XMSS_LO     = `TB_XMLO;
+  localparam logic [31:0] P_XMSS_HI     = `TB_XMHI;
 
   // Register offsets (workbook VLSIT_DIGITAL_SIGNATURE_CSR.xlsx, section 11.1)
   localparam [15:0] A_VERSION = 16'h000, A_CAP_ALG = 16'h004, A_CAP_KGEN = 16'h008,
@@ -110,14 +153,14 @@ module tb_dsig_p1;
   reg         protect_en, slverr_en;
 
   reg         bus_wr_en, bus_rd_en;
-  reg  [6:0]  bus_wr_addr, bus_rd_addr;
+  reg  [12:0] bus_wr_addr, bus_rd_addr;
   reg  [63:0] bus_wr_data;
   reg  [7:0]  bus_wr_strb;
   wire        bus_wr_rej, bus_rd_valid, bus_rd_rej;
   wire [63:0] bus_rd_data;
 
   reg         eng_rd_en, eng_wr_en;
-  reg  [6:0]  eng_rd_addr, eng_wr_addr;
+  reg  [12:0] eng_rd_addr, eng_wr_addr;
   reg  [63:0] eng_wr_data;
   reg  [7:0]  eng_wr_strb;
   wire [63:0] eng_rd_data;

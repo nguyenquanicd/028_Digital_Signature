@@ -53,23 +53,23 @@ module dsig_p1_wrap #(
 
   // Buffer port of the bus side (stand-in for the AXI4 block)
   input  wire        i_axi_wr_en,
-  input  wire [6:0]  i_axi_wr_addr,
+  input  wire [$clog2(PARA_BUF_BYTES/8)-1:0] i_axi_wr_addr,
   input  wire [63:0] i_axi_wr_data,
   input  wire [7:0]  i_axi_wr_strb,
   output wire        o_axi_wr_rej,
   input  wire        i_axi_rd_en,
-  input  wire [6:0]  i_axi_rd_addr,
+  input  wire [$clog2(PARA_BUF_BYTES/8)-1:0] i_axi_rd_addr,
   output wire [63:0] o_axi_rd_data,
   output wire        o_axi_rd_valid,
   output wire        o_axi_rd_rej,
 
   // Buffer port of the engines
   input  wire        i_eng_rd_en,
-  input  wire [6:0]  i_eng_rd_addr,
+  input  wire [$clog2(PARA_BUF_BYTES/8)-1:0] i_eng_rd_addr,
   output wire [63:0] o_eng_rd_data,
   output wire        o_eng_rd_valid,
   input  wire        i_eng_wr_en,
-  input  wire [6:0]  i_eng_wr_addr,
+  input  wire [$clog2(PARA_BUF_BYTES/8)-1:0] i_eng_wr_addr,
   input  wire [63:0] i_eng_wr_data,
   input  wire [7:0]  i_eng_wr_strb,
 
@@ -153,6 +153,9 @@ module dsig_p1_wrap #(
   wire [31:0] w_cnt_ops;
   wire [31:0] w_cnt_fail;
   wire        w_busy;
+  wire         w_wipe_en;
+  wire [$clog2(PARA_BUF_BYTES/8)-1:0] w_wipe_addr;
+  wire [7:0]   w_wipe_strb;
   wire        w_buf_err_ovf;
   wire        w_buf_err_busy;
   wire        w_reg_rd_en;
@@ -184,7 +187,7 @@ module dsig_p1_wrap #(
     .i_apb_pwrite      (i_apb_pwrite),
     .i_apb_paddr       (i_apb_paddr),
     .i_apb_pwdata      (i_apb_pwdata),
-    .i_apb_pstrb       (i_apb_pstrb),
+    .i_apb_pstrb       (i_apb_pstrb | {4{~i_slverr_en}}),   // as in m_vlsit_dsig_top (section 11.4)
     .i_apb_pprot       (i_apb_pprot),
     .o_apb_pready      (o_apb_pready),
     .o_apb_pslverr     (o_apb_pslverr),
@@ -589,11 +592,14 @@ module dsig_p1_wrap #(
     .o_zero           (o_zero),
     .i_zero_done      (i_zero_done),
     .o_busy           (w_busy),
+    .o_wipe_en        (w_wipe_en),
+    .o_wipe_addr      (w_wipe_addr),
+    .o_wipe_strb      (w_wipe_strb),
     .i_buf_err_ovf    (w_buf_err_ovf),
     .i_buf_err_busy   (w_buf_err_busy)
   );
 
-  // Buffer
+  // Buffer; the wipe of the control block has priority on the engine write port, as in the top module
   m_vlsit_dsig_buf #(
     .PARA_BUF_BYTES (PARA_BUF_BYTES),
     .PARA_AXI_DW    (PARA_AXI_DW)
@@ -623,10 +629,10 @@ module dsig_p1_wrap #(
     .i_eng_rd_addr    (i_eng_rd_addr),
     .o_eng_rd_data    (o_eng_rd_data),
     .o_eng_rd_valid   (o_eng_rd_valid),
-    .i_eng_wr_en      (i_eng_wr_en),
-    .i_eng_wr_addr    (i_eng_wr_addr),
-    .i_eng_wr_data    (i_eng_wr_data),
-    .i_eng_wr_strb    (i_eng_wr_strb),
+    .i_eng_wr_en      (w_wipe_en | i_eng_wr_en),
+    .i_eng_wr_addr    (w_wipe_en ? w_wipe_addr : i_eng_wr_addr),
+    .i_eng_wr_data    (w_wipe_en ? 64'd0 : i_eng_wr_data),
+    .i_eng_wr_strb    (w_wipe_en ? w_wipe_strb : i_eng_wr_strb),
     .i_busy           (w_busy),
     .o_err_ovf        (w_buf_err_ovf),
     .o_err_busy       (w_buf_err_busy)

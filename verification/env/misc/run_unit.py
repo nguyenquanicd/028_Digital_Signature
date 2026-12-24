@@ -27,11 +27,22 @@ UNITS = {
     'lat': ('tb_lat', T + 'lat/tb_lat.sv', LATF),
     'hbs': ('tb_hbs', T + 'hbs/tb_hbs.sv', HBSF),
     'hfeed': ('tb_hfeed', T + 'hash/tb_hfeed.sv', HSH),
+    'helpers': ('tb_helpers', T + 'hash/tb_helpers.sv', HASHCORES + [R + f for f in ('m_vlsit_dsig_harb.sv', 'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv')]),
+    'csr': ('tb_csr', T + 'csr/tb_csr.sv', LIB + CSR),
+    'hash_ext': ('tb_hash_ext', T + 'hash/tb_hash_ext.sv', HSH),
+    'hash_par': ('tb_par', T + 'hash/tb_par.sv', HASHCORES),
     'hseq': ('tb_hseq', T + 'hash/tb_hseq.sv', HSH),
     'top_pq': ('tb_top_pq', T + 'top/tb_top_pq.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
     'top_err': ('tb_top_err', T + 'top/tb_top_err.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
     'top_sys': ('tb_top_sys', T + 'top/tb_top_sys.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
     'top_ec': ('tb_top_ec', T + 'top/tb_top_ec.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
+    'top_cfg': ('tb_top_cfg', T + 'top/tb_top_cfg.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
+    'top_if': ('tb_top_if', T + 'top/tb_top_if.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
+    'top_rev': ('tb_top_rev', T + 'top/tb_top_rev.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
+    # instruction-level test: run_codecov.py puts the renamed real ROM (name_real) in front
+    'isa_lat': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_lat.sv']),
+    'isa_hbs': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
+    'isa_ec': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [R + 'm_vlsit_dsig_brd.sv', R + 'm_vlsit_dsig_bwr.sv', R + 'm_vlsit_dsig_mmul.sv', T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_ec.sv']),
     'axi': ('tb_axi', T + 'axi/tb_axi.sv', LIB + [R + 'm_vlsit_dsig_buf.sv', R + 'm_vlsit_dsig_axi.sv']),
     'rng_drbg': ('tb_rng_drbg', T + 'key_rng/tb_rng_drbg.sv', HSH + [R + 'm_vlsit_dsig_drbg.sv', R + 'm_vlsit_dsig_rng.sv']),
     'mmul': ('tb_mmul', T + 'ec/tb_mmul.sv', [R + 'm_vlsit_dsig_mmul.sv']),
@@ -61,7 +72,7 @@ def main(argv):
     os.makedirs(bdir, exist_ok=True)
     exe = bdir + '/obj/V' + top + '.exe'
     cmd = [VBIN, '--binary', '--timing', '-O2', '-Wno-fatal', '-Wno-lint', '-Wno-style', '--top-module', top, '--x-assign', '0', '--x-initial', '0',
-           '-Mdir', bdir + '/obj', '-j', '4', '-CFLAGS', '-O2 -std=gnu++17', '-LDFLAGS', '-static-libstdc++ -static-libgcc', '-o', 'V' + top] + os.environ.get('UNIT_DEFS', '').split() + files + [tb]
+           '-I' + T + 'top', '-Mdir', bdir + '/obj', '-j', '4', '-CFLAGS', '-O2 -std=gnu++17', '-LDFLAGS', '-static-libstdc++ -static-libgcc', '-o', 'V' + top] + os.environ.get('UNIT_DEFS', '').split() + files + [tb]
     r = subprocess.run(cmd, capture_output=True, text=True, env=env_for(bdir))
     open(bdir + '/build.log', 'w').write(r.stdout + r.stderr)
     if not os.path.exists(exe):

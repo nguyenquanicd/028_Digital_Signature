@@ -166,7 +166,7 @@ module tb_top_ec;
         // key agreement under the masking: the projective factor of the ladder comes from the entropy words (nonzero)
         if (`TB_DPA_EC && vop == 5) for (j = 0; j < 96; j = j + 1) pool_vec[8*j +: 8] = $urandom;
         axi_load(128);
-        apb_w(16'h050, (hsh << 24) | (vecmem[i*BLK + 12][0] << 20) | (((alg == 2 || alg == 4) ? 1 : 0) << 12) | ((vop == 3 ? 1 : (vop == 5 ? 3 : vop)) << 8) | alg);     // dsig_op: alg, op, form, nonce, hash
+        apb_w(16'h050, (hsh << 24) | (vecmem[i*BLK + 12][0] << 20) | (((alg == 2 || alg == 4 || vecmem[i*BLK + 13] == 1) ? 1 : 0) << 12) | ((vop == 3 ? 1 : (vop == 5 ? 3 : vop)) << 8) | alg);     // dsig_op: alg, op, form, nonce, hash
         apb_w(16'h05C, vecmem[i*BLK + 3]);     // dsig_len_ctx
         apb_w(16'h058, lenm); apb_w(16'h060, 0); apb_w(16'h064, 256); apb_w(16'h068, 512); apb_w(16'h06C, 768);
         if ((vop == 0 || vop == 1 || vop == 3 || vop == 5) && (i % 2 == 0))

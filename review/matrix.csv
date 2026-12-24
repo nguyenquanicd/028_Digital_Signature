@@ -1,0 +1,42 @@
+requirement,rql_module,rtl_location,test_or_property,status,comment
+REQ-FUNC-001,m_vlsit_dsig_ec,rtl/m_vlsit_dsig_top.sv:1284,TEST-001,match,
+REQ-FUNC-002,m_vlsit_dsig_ec;m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:492,TEST-002,mismatch,"PB-12, F-57: form 1 on Ed25519ctx runs as pure"
+REQ-FUNC-003,m_vlsit_dsig_ec;m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:492,TEST-003,mismatch,PB-12: form 1 on Ed448 runs as pure
+REQ-FUNC-004,m_vlsit_dsig_ec,rtl/m_vlsit_dsig_top.sv:1284,TEST-004,mismatch,PB-03: prehash form
+REQ-FUNC-005,m_vlsit_dsig_ec,rtl/m_vlsit_dsig_top.sv:1284,TEST-005,mismatch,PB-03: prehash form
+REQ-FUNC-006,m_vlsit_dsig_lat,rtl/m_vlsit_dsig_top.sv:1370,TEST-006,match,
+REQ-FUNC-007,m_vlsit_dsig_hbs,rtl/m_vlsit_dsig_top.sv:1454,TEST-007,match,
+REQ-FUNC-008,m_vlsit_dsig_hbs,rtl/m_vlsit_dsig_top.sv:1454,TEST-008,match,"vectors partly not independent, see F-54"
+REQ-FUNC-009,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:462,TEST-009,match,
+REQ-FUNC-010,m_vlsit_dsig_ctl;m_vlsit_dsig_ec,rtl/m_vlsit_dsig_ctl.sv:506,TEST-010,mismatch,"PB-03, PB-12"
+REQ-FUNC-011,m_vlsit_sha_eng;m_vlsit_dsig_harb,rtl/m_vlsit_dsig_top.sv:1572,TEST-011,match,
+REQ-FUNC-012,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:843,TEST-012,match,F-08 is hardening
+REQ-FUNC-013,m_vlsit_dsig_ec,rtl/m_vlsit_dsig_top.sv:1284,TEST-040,match,
+REQ-REG-001,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:462,TEST-013,match,
+REQ-REG-002,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:870,TEST-014,match,
+REQ-REG-003,m_vlsit_csr_dsig,rtl/m_vlsit_dsig_top.sv:637,TEST-015,match,
+REQ-IF-001,m_vlsit_csr_dsig,rtl/m_vlsit_dsig_top.sv:637,TEST-016,match,
+REQ-IF-002,m_vlsit_dsig_axi,rtl/m_vlsit_dsig_axi.sv:166,TEST-017;TEST-033,mismatch,"PB-11, PB-14, PB-15"
+REQ-IF-003,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:882,TEST-018,mismatch,PB-08
+REQ-IF-004,m_vlsit_dsig_axi,rtl/m_vlsit_dsig_axi.sv:201,TEST-019,mismatch,PB-06: request before the buffer is readable
+REQ-IF-005,m_vlsit_dsig_buf,rtl/m_vlsit_dsig_buf.sv:187,TEST-020;TEST-033,mismatch,"PB-13, F-02"
+REQ-CLK-001,m_vlsit_csr_sync,rtl/m_vlsit_dsig_top.sv:639,TEST-021,not verified,F-04: no CDC tool run
+REQ-RESET-001,all,rtl/m_vlsit_dsig_top.sv:995,TEST-021,mismatch,F-01
+REQ-RESET-002,all,rtl/m_vlsit_dsig_top.sv:995,TEST-021,match,
+REQ-PARAM-001,m_vlsit_dsig_top,rtl/m_vlsit_dsig_top.sv:334,TEST-022,mismatch,F-03
+REQ-PARAM-002,m_vlsit_dsig_top,rtl/m_vlsit_dsig_top.sv:391,TEST-022,match,
+REQ-ERR-001,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:518,TEST-023,mismatch,PB-04
+REQ-ERR-002,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:790,TEST-023,match,
+REQ-SEC-001,m_vlsit_dsig_key,rtl/m_vlsit_dsig_top.sv:906,TEST-024,match,
+REQ-SEC-002,m_vlsit_dsig_ec;m_vlsit_dsig_lat,rtl/m_vlsit_dsig_top.sv:1284,TEST-025,mismatch,F-56: rejection loop
+REQ-SEC-003,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:631,TEST-026,mismatch,PB-01
+REQ-SEC-004,m_vlsit_dsig_ec;m_vlsit_dsig_lat,rtl/m_vlsit_dsig_top.sv:1286,TEST-027,not verified,F-04: no leakage assessment found
+REQ-SEC-005,m_vlsit_dsig_lat,rtl/m_vlsit_dsig_lat.sv:597,TEST-028,mismatch,F-51: 32769 cycles
+REQ-SEC-006,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:891,TEST-029,match,
+REQ-SEC-007,m_vlsit_dsig_rng;m_vlsit_dsig_drbg,rtl/m_vlsit_dsig_drbg.sv:174,TEST-030,mismatch,"PB-02, PB-09, PB-10"
+REQ-SEC-008,m_vlsit_dsig_ctl,rtl/m_vlsit_dsig_ctl.sv:732,TEST-041,mismatch,"PB-05, PB-07"
+REQ-PERF-001,engines,rtl/m_vlsit_dsig_top.sv:1284,TEST-031,match,"cycle counts only; 100 MHz unproven, F-04"
+REQ-PERF-002,engines,rtl/m_vlsit_dsig_top.sv:1284,TEST-031,match,"cycle counts only; 100 MHz unproven, F-04"
+REQ-PPA-001,m_vlsit_dsig_top,rtl/m_vlsit_dsig_top.sv:1572,TEST-032,not verified,"F-04, F-59"
+REQ-RTL-001,all,rtl/m_vlsit_dsig_top.sv:334,TEST-032,not verified,F-04: no lint log
+REQ-VER-001,all,rtl/m_vlsit_dsig_top.sv:334,TEST-032,not verified,F-05: regression not rerun in this review

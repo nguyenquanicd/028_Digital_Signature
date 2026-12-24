@@ -3,11 +3,15 @@
 // NIST SP 800-90A Rev. 1. Checks per request: the entropy port is read exactly when the plan says (instantiate, reseed by the
 // counter, reseed by the CSR command), the 96 pool bytes equal the reference, dsig_rng.ready and dsig_rng.due follow the
 // generator state, and the clear input empties the pool. Plusarg: +VEC=<file>.
+// +ABORT: the clear or the reset at points over the whole first request (health test, entropy, seed, generate; REQ-SEC-005,
+// REQ-FUNC-009, DEC-063). After each one: idle, no hash request, pool and status cleared, no done pulse, and the next request
+// gives the reference pool. Then the entropy time-out for several limits (REQ-SEC-007): o_tmo after exactly limit x 1024 cycles.
 `timescale 1ns/1ps
 module tb_rng_drbg;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
   reg clr = 0, start = 0, reseed = 0;
+  reg ent_off = 0; reg [15:0] tmo_ent = 16'd4;
   wire done, tmo, ent_req, reseed_clr, ready, due, cleared;
   reg ent_valid = 0; reg [31:0] ent_data = 0;
   wire [767:0] pool;
@@ -17,7 +21,7 @@ module tb_rng_drbg;
   wire [15:0] s_outlen; wire [63:0] s_in_data, s_out_data;
 
   m_vlsit_dsig_rng #(.PARA_RNG_SRC(1), .PARA_RESEED_INT(3)) dut (
-    .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(start), .i_tmo_ent(16'd4), .o_done(done), .o_tmo(tmo),
+    .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(start), .i_tmo_ent(tmo_ent), .o_done(done), .o_tmo(tmo),
     .o_ent_req(ent_req), .i_ent_valid(ent_valid), .i_ent_data(ent_data), .i_reseed(reseed), .o_reseed_clr(reseed_clr),
     .o_ready(ready), .o_due(due), .o_pool(pool), .o_cleared(cleared),
     .o_hs_req(hs_req), .i_hs_grant(g[0]), .o_hs_start(hs_start), .o_hs_mode(hs_mode), .o_hs_outlen(hs_outlen),
@@ -29,7 +33,7 @@ module tb_rng_drbg;
     .o_job_start(s_job_start), .o_job_mode(s_mode), .o_job_outlen(s_outlen), .o_in_valid(s_in_valid), .o_in_data(s_in_data), .o_in_nb(s_in_nb),
     .o_in_last(s_in_last), .i_in_ready(s_in_ready), .i_out_valid(s_out_valid), .i_out_data(s_out_data), .i_out_nb(s_out_nb), .i_out_last(s_out_last),
     .o_out_ready(s_out_ready));
-  m_vlsit_dsig_hseq sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(1'b0), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
+  m_vlsit_dsig_hseq sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
     .i_in_valid(s_in_valid), .i_in_data(s_in_data), .i_in_nb(s_in_nb), .i_in_last(s_in_last), .o_in_ready(s_in_ready),
     .o_out_valid(s_out_valid), .o_out_data(s_out_data), .o_out_nb(s_out_nb), .o_out_last(s_out_last), .i_out_ready(s_out_ready), .o_busy());
 
@@ -38,7 +42,7 @@ module tb_rng_drbg;
   always @(posedge clk) begin
     // the word on the port is taken at this edge when valid: move to the next word first
     if (ent_req & ent_valid) begin ent_i = ent_i + 1; ent_words = ent_words + 1; end
-    if (ent_req) begin
+    if (ent_req & ~ent_off) begin
       ent_valid <= 1'b1; ent_data <= ent_set[32*ent_i +: 32];
     end else ent_valid <= 1'b0;
   end
@@ -88,6 +92,68 @@ module tb_rng_drbg;
       @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
       cyc = 0; while (!done && !tmo && cyc < 200000) begin @(posedge clk); cyc = cyc + 1; end
       check(tmo && !done && ent_words == 0, "error state kept: the next request fails at once");
+      $display("tb_rng_drbg: %0d checks, %0d failed", ncheck, nfail);
+      if (nfail == 0) $display("RESULT: PASS"); else $display("RESULT: FAIL");
+      $finish;
+    end
+    if ($test$plusargs("ABORT")) begin : abort_mode
+      integer k, tot, step, s2; reg [43:0] st_seen; reg [767:0] pool2; reg fin; st_seen = 0;
+      rc = $fscanf(fd, "%d %s %s\n", seedx, ehex, phex);
+      for (j = 0; j < 96; j = j + 1) begin ent_set[8*j +: 8] = hexb(ehex, j, 192); exp_pool[8*j +: 8] = hexb(phex, j, 192); end
+      req = 0; tot = 100000; step = 1;
+      for (k = 0; k < tot; k = k + step) begin
+        rst_n = 0; repeat (2) @(posedge clk); #1 rst_n = 1; tmo_ent = {$random} | 16'd4;
+        check(!ready && pool == 768'd0 && !hs_req, "reset: not ready, pool 0, no hash request");
+        if (k != 0) begin
+          ent_i = 0; @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+          repeat (k) @(posedge clk); #1 clr = 1; @(posedge clk); #1 clr = 0;
+          check(!hs_req && !ent_req && !done && !tmo, "abort: no hash request, no entropy request, no event");
+          @(posedge clk); #1 check(cleared && pool == 768'd0, "abort: pool cleared");
+          repeat (5) begin @(posedge clk); #1 if (done | tmo | hs_req) nfail = nfail + 1; end
+        end
+        ent_i = 0; ent_words = 0;
+        // instantiated and not aborted inside a step: a new seed is requested by the reset above, so the pool is the first one
+        @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+        cyc = 0; while (!done && !tmo && cyc < 200000) begin @(posedge clk); #1 cyc = cyc + 1; end
+        check(done && !tmo, "request after the abort ends with done");
+        check(pool == exp_pool, "request after the abort: pool equal to the reference");
+        check(ready && ent_words == 24, "request after the abort: 24 fresh entropy words, ready");
+        if (k == 0) tot = cyc;
+        step = (k < 12) ? 1 : 1 + ($unsigned($random) % 60);
+      end
+      $display("abort sweep over %0d cycles", tot);
+      // the second line of the vector file is the next generate of the same instance (independent model)
+      rc = $fscanf(fd, "%d %s %s\n", s2, ehex, phex); for (j = 0; j < 96; j = j + 1) pool2[8*j +: 8] = hexb(phex, j, 192);
+      check(rc == 3 && s2 == 0, "vector file: the second request needs no seed");
+      // reset (even k) or clear (odd k) in every state of the two state machines, then a complete request (REQ-RESET-001, REQ-SEC-005)
+      for (k = 2; k < 44; k = k + 1) begin
+        rst_n = 0; repeat (2) @(posedge clk); #1 rst_n = 1; tmo_ent = 16'd4; ent_i = 0;
+        @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0; cyc = 0;
+        while ((k < 22 ? dut.reg_fsm_rng_current_state : dut.g_drbg.u_drbg.reg_fsm_drbg_current_state) != ((k / 2 - 1) % 10 + 1) && cyc < tot + 4) begin @(posedge clk); #1 cyc = cyc + 1; end
+        if (cyc < tot + 4) st_seen[k] = 1'b1;
+        // a clear after the end of the request keeps the generator instantiated (SP 800-90A): the next request is the second output
+        fin = (k % 2 == 1) && (cyc >= tot || dut.reg_fsm_rng_current_state == 2);
+        if (k % 2) begin clr = 1; @(posedge clk); #1 clr = 0; @(posedge clk); end else begin #2 rst_n = 0; #2; end
+        check(!hs_req && !ent_req && !done && !tmo && pool == 768'd0 && dut.g_drbg.u_drbg.reg_fsm_drbg_current_state == 0, "stop in a state: idle, no request, pool 0");
+        if (k % 2 == 0) begin repeat (2) @(posedge clk); #1 rst_n = 1; end
+        ent_i = 0; ent_words = 0; @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+        cyc = 0; while (!done && !tmo && cyc < 200000) begin @(posedge clk); #1 cyc = cyc + 1; end
+        check(done && pool == (fin ? pool2 : exp_pool), "stop in a state: the next request gives the reference pool");
+        check(ent_words == (fin ? 0 : 24), "stop in a state: fresh entropy exactly when a new seed is needed");
+      end
+      $display("states reached (rng, drbg; reset and clear): %b", st_seen);
+      for (k = 0; k < 4; k = k + 1) begin
+        rst_n = 0; @(posedge clk); #1 rst_n = 1;
+        req = k; tmo_ent = k; ent_off = 1; ent_i = 0;
+        @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+        while (!ent_req) @(posedge clk);
+        cyc = 0; while (!done && !tmo && cyc < 5000) begin @(posedge clk); #1 cyc = cyc + 1; end
+        check(tmo && !done, "entropy time-out ends the request with o_tmo");
+        check(cyc >= 1024 * (k == 0 ? 1 : k) && cyc <= 1024 * (k == 0 ? 1 : k) + 2, "entropy time-out after limit x 1024 cycles (0 counts as 1)");
+        ent_off = 0; ent_i = 0; @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+        cyc = 0; while (!done && !tmo && cyc < 200000) begin @(posedge clk); #1 cyc = cyc + 1; end
+        check(done && pool == exp_pool, "request after the time-out gives the reference pool");
+      end
       $display("tb_rng_drbg: %0d checks, %0d failed", ncheck, nfail);
       if (nfail == 0) $display("RESULT: PASS"); else $display("RESULT: FAIL");
       $finish;

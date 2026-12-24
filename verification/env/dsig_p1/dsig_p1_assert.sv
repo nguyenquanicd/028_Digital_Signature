@@ -7,7 +7,9 @@
 `timescale 1ns/1ps
 
 module dsig_p1_assert #(
-  parameter integer PARA_BUF_BYTES = 1024
+  parameter integer PARA_BUF_BYTES = 1024,
+  parameter logic   PARA_MASK_EC   = 1'b0,   // the elliptic-curve engine is masked (PARA_EN_DPA_EC)
+  parameter logic   PARA_MASK_PQ   = 1'b0    // the lattice engine is masked (PARA_EN_DPA_PQ)
 ) (
   input  wire        i_clk,
   input  wire        i_rstn,
@@ -20,6 +22,7 @@ module dsig_p1_assert #(
   input  wire        i_vas_start,
   input  wire        i_zero_req,
   input  wire        i_zero_done,
+  input  wire        i_wipe_en,      // wipe of an unverified signature runs in ENUM_ST_CLEAR (DEC-058)
   input  wire [11:0] i_err_set,
   input  wire [2:0]  i_alarm_set,
   input  wire [14:0] i_alg_act,
@@ -92,9 +95,9 @@ module dsig_p1_assert #(
     as_reg(9,  "ERR-001 to ERR-006 a failing check sets one flag, not several (section 12)");
     as_reg(10, "ENUM_ST_KEY only for signing or key generation (10.1)");
     as_reg(11, "ENUM_ST_VAS only after signing (10.1)");
-    as_reg(12, "DEC-031 random request only for signing or key generation");
+    as_reg(12, "DEC-031 random request only for signing, key generation or a masked engine");
     as_reg(13, "ENUM_ST_CLEAR requests the zeroization (10.1, OP-006)");
-    as_reg(14, "REQ-SEC-005 PERF-003 ENUM_ST_CLEAR lasts at most 100 clocks");
+    as_reg(14, "REQ-SEC-005 PERF-003 ENUM_ST_CLEAR lasts at most 100 clocks (without the wipe words of DEC-058)");
     as_reg(15, "DEC-034 dsig_alg_act holds while locked");
     as_reg(16, "REQ-REG-002 the lock stays until reset");
     as_reg(17, "DEC-033 counters never decrease");
@@ -119,6 +122,8 @@ module dsig_p1_assert #(
     as_reg(36, "10.1 engine start is a one-cycle pulse");
     as_reg(37, "DEC-030 edok and mlok change only at a result or clear");
     as_reg(38, "REQ-FUNC-009 a failing check enters ENUM_ST_ERR with its flag set (10.1, 12)");
+    as_reg(39, "DEC-059 the result flag rises only together with the fall of busy");
+    as_reg(40, "DEC-058 the wipe runs only in ENUM_ST_CLEAR");
   end
 
   always @(posedge i_clk) begin
@@ -150,7 +155,8 @@ module dsig_p1_assert #(
                  (((i_err_set[5:0] | r_err_set[5:0]) & ((i_err_set[5:0] | r_err_set[5:0]) - 6'd1)) == 6'd0));
       as_chk(10, i_key_start & ~i_mask[10],                        (i_run_op == 3'd0) | (i_run_op == 3'd1) | (i_run_op == 3'd4));
       as_chk(11, i_vas_start & ~i_mask[11],                        i_run_op == 3'd1);
-      as_chk(12, i_rng_start & ~i_mask[12],                        (i_run_op == 3'd0) | (i_run_op == 3'd1) | (i_run_op == 3'd4));
+      as_chk(12, i_rng_start & ~i_mask[12],                        (i_run_op == 3'd0) | (i_run_op == 3'd1) |
+                          (PARA_MASK_EC & (i_run_alg <= 4'd8)) | (PARA_MASK_PQ & (i_run_alg >= 4'd9) & (i_run_alg <= 4'd11)));
       as_chk(13, (i_state == S_CLEAR) & ~i_mask[13],               i_zero_req);
       as_chk(14, (i_state == S_CLEAR) & ~i_mask[14],               clr_cnt <= 100);
       as_chk(15, r_locked & i_locked & ~i_mask[15],                i_alg_act == r_alg_act);
@@ -175,13 +181,15 @@ module dsig_p1_assert #(
       as_chk(33, (eng_rd_pend > 0) & ~i_mask[33],                  eng_rd_pend <= 4);
       as_chk(34, (bus_rd_pend > 0) & ~i_mask[34],                  bus_rd_pend <= 4);
       as_chk(36, (|r_eng_start) & ~i_mask[36],                     (i_eng_start & r_eng_start) == 3'b000);
-      as_chk(37, ((i_sts[4:3] != r_sts[4:3])) & ~i_mask[37],       (r_state == S_RESULT) | r_cmd_clr_clr);
+      as_chk(37, ((i_sts[4:3] != r_sts[4:3])) & ~i_mask[37],       (r_state == S_CLEAR) | r_cmd_clr_clr);
       as_chk(38, (r_state == S_CHECK) & (i_state == S_ERR) & ~i_mask[38], (|i_err_set) | (|r_err_set));
+      as_chk(39, i_sts[1] & ~r_sts[1] & ~i_mask[39],               (r_state == S_CLEAR) & (i_state == S_IDLE) & ~i_busy);
+      as_chk(40, i_wipe_en & ~i_mask[40],                          (i_state == S_CLEAR) & (i_run_op == 3'd1));
       // Bookkeeping
       if (|i_eng_start) inflight <= 1'b1;
       else if ((i_state == S_IDLE) | (i_state == S_CLEAR) | (i_state == S_RESULT) | (i_state == S_ERR) | (i_state == S_VAS))
         inflight <= 1'b0;
-      if (i_state == S_CLEAR) clr_cnt <= clr_cnt + 1; else clr_cnt <= 0;
+      if (i_state != S_CLEAR) clr_cnt <= 0; else if (!i_wipe_en) clr_cnt <= clr_cnt + 1;
       if (i_eng_rd_en) eng_rd_pend <= 1;
       else if (eng_rd_pend > 0) begin
         if (i_eng_rd_valid) eng_rd_pend <= 0; else eng_rd_pend <= eng_rd_pend + 1;

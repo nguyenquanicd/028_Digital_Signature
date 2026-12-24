@@ -60,11 +60,11 @@ module tb_lat;
   integer n_mask_wr = 0, n_mask_vec = 0, mask_wr_q = 0, mask_wr_op = 0;
   always @(posedge clk) if (dut.w_ram_we && dut.w_ram_waddr >= 31744 && dut.w_ram_waddr < 32000) n_mask_wr = n_mask_wr + 1;
   integer v_i, v_alg, v_op, v_hd, v_lm, v_lc, v_om, v_os, v_op2, v_or, v_ok, v_el, v_vas, v_nb;
-  reg [8*80-1:0] keyhex, poolhex;
+  reg [8*200-1:0] keyhex, poolhex;
   reg [8*200-1:0] dir, path;
   reg [7:0] hb;
 
-  function [7:0] hexbyte(input [8*80-1:0] s, input integer pos, input integer len);
+  function [7:0] hexbyte(input [8*200-1:0] s, input integer pos, input integer len);
     // character pos (0-based from the left) of a string of len characters held right-aligned
     reg [7:0] c1, c2; integer v1, v2;
     begin
@@ -82,8 +82,36 @@ module tb_lat;
     end
   endtask
 
+
+  // +ABORT=<n> (REQ-SEC-005, REQ-RESET-001): before each of the first n vectors the operation is started and stopped by i_clr, every
+  // fourth time by the reset, in every state of the engine at a random visit of that state. The state is read only to choose the
+  // moment. Checks: idle and no buffer, hash or result activity afterwards, the secret stores empty, no late pulse; the complete
+  // vector that follows must give its normal result, so nothing of the stopped operation may be left.
+  integer n_abort = 0, ab_s, ab_r, ab_skip, ab_t, ab_n = 0, ab_bad = 0, ab_seen = 0; reg ab_in;
+  task automatic abort_sweep;
+    begin
+      for (ab_s = 1; ab_s < 16; ab_s = ab_s + 1) for (ab_r = 0; ab_r < 3; ab_r = ab_r + 1) begin
+        ab_skip = $urandom % (1 << (4 * ab_r)); ab_in = 0;
+        @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
+        for (ab_t = 0; ab_t < 60000 && !(done || err) && !(dut.reg_fsm_lat_current_state == ab_s && ab_skip == 0); ab_t = ab_t + 1) begin
+          if (dut.reg_fsm_lat_current_state == ab_s && !ab_in) ab_skip = ab_skip - 1;
+          ab_in = (dut.reg_fsm_lat_current_state == ab_s);
+          @(posedge clk); #1;
+        end
+        if (dut.reg_fsm_lat_current_state == ab_s) ab_seen = ab_seen | (1 << ab_s);
+        if (ab_n % 4 == 3) begin rst_n = 0; repeat (2) @(posedge clk); #1 rst_n = 1; end
+        clr = 1; ab_t = 0; while (!cleared && ab_t < 100000) begin @(posedge clk); #1 ab_t = ab_t + 1; end
+        clr = 0; repeat (3) @(posedge clk); #1;
+        if (busy || rd_en || wr_en || hs_req || !cleared) begin ab_bad = ab_bad + 1; $display("ABORT in state %0d: busy %0b read %0b hash %0b cleared %0b", ab_s, busy, rd_en, hs_req, cleared); end
+        repeat (8) begin @(posedge clk); #1 if (done || err || vas_done || rd_en || wr_en || hs_req) begin ab_bad = ab_bad + 1; $display("ABORT in state %0d: late activity", ab_s); end end
+        ab_n = ab_n + 1;
+      end
+    end
+  endtask
+
   integer klen, plen;
   initial begin : main
+    if (!$value$plusargs("ABORT=%d", n_abort)) n_abort = 0;
     if (!$value$plusargs("DIR=%s", dir)) dir = "vec";
     if (!$value$plusargs("NVEC=%d", nvec)) nvec = 1;
     if (!$value$plusargs("FIRST=%d", first)) first = 0;
@@ -105,10 +133,10 @@ module tb_lat;
         $readmemh(path, bmem);
         $sformat(path, "%0s/lat_e%0d.hex", dir, v_i);
         $readmemh(path, expb);
-        for (j = 16384; j < 16384 + 5000; j = j + 1) bmem[j] = 8'd0;
+        if (v_op != 2) for (j = v_or; j < v_or + v_el; j = j + 1) bmem[j] = 8'd0;     // the result area of this vector
         // key and pool bytes from the hex strings
-        klen = 0; while (klen < 80 && keyhex[8*klen +: 8] != 0) klen = klen + 1;
-        plen = 0; while (plen < 80 && poolhex[8*plen +: 8] != 0) plen = plen + 1;
+        klen = 0; while (klen < 200 && keyhex[8*klen +: 8] != 0) klen = klen + 1;
+        plen = 0; while (plen < 200 && poolhex[8*plen +: 8] != 0) plen = plen + 1;
         key = 0; pool = 0;
         for (j = 0; j < klen / 2; j = j + 1) key[8*j +: 8] = hexbyte(keyhex, j, klen);
         for (j = 0; j < plen / 2; j = j + 1) pool[8*j +: 8] = hexbyte(poolhex, j, plen);
@@ -116,6 +144,7 @@ module tb_lat;
         if (`TB_DPA) for (j = 32; j < 64; j = j + 1) pool[8*j +: 8] = $urandom;
         alg = v_alg; op_op = v_op[1:0]; hedged = v_hd[0]; len_msg = v_lm; len_ctx = v_lc;
         off_msg = v_om; off_sig = v_os; off_pk = v_op2; off_res = v_or; form = v_hd[2:1]; hsh = v_hd[5:3];
+        if (i - first < n_abort) abort_sweep;
         mask_wr_q = n_mask_wr;
         @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0;
         wait_result;
@@ -165,6 +194,15 @@ module tb_lat;
         $display("VEC %0d %s cycles=%0d vas=%0d clear=%0d", v_i, ok ? "PASS" : "FAIL", op_cyc, vas_cyc, wait_clr);
       end
     end
+    // an algorithm of another engine: error end with the unsupported-operation flag (section 12), no bus or hash activity, no done
+    if (n_abort != 0) for (i = 0; i < 16; i = i + 1) if (i < 9 || i > 11) begin
+      alg = i; @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0; cyc = 0; ab_t = 0;
+      while (!err && cyc < 20) begin if (done || rd_en || hs_req) ab_t = 1; @(posedge clk); #1 cyc = cyc + 1; end
+      if (!err || done || ab_t != 0 || err_flags != 12'h002) begin ab_bad = ab_bad + 1; $display("ALG %0d: err %0b flags %0h activity %0d", i, err, err_flags, ab_t); end
+      clr = 1; ab_t = 0; while (ab_t < 4 || (!cleared && ab_t < 100000)) begin @(posedge clk); #1 ab_t = ab_t + 1; end clr = 0; repeat (3) @(posedge clk); #1;
+      if (busy) begin ab_bad = ab_bad + 1; $display("ALG %0d: busy after the clear", i); end
+    end
+    if (n_abort != 0) begin $display("abort sweep: %0d aborts, states reached %h, %0d failed", ab_n, ab_seen, ab_bad); if (ab_bad != 0) nfail = nfail + 1; end
     if (proto_fail != 0) nfail = nfail + 1;
     $display("masking monitor: %0d signing vectors wrote the mask polynomial", n_mask_vec);
     $display("tb_lat: %0d vectors, %0d failed, %0d protocol failures", nvec, nfail, proto_fail);

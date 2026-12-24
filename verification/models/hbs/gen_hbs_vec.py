@@ -4,7 +4,7 @@ holds the fields: i alg slhmode lmstype lmots hsslvl xmss len_msg len_ctx off_ms
 Expected results: SLH-DSA signatures are made by OpenSSL 3.5 or later (independent); LMS/HSS and XMSS/XMSS^MT signatures are
 made by the signers of lms_ref.py and xmss_ref.py (self-made, see the notes there); corrupted inputs must be rejected.
 slhmode = slh | form << 4 | hash << 6 (form 1: HashSLH-DSA, the message is the digest PH(M), hash = dsig_op.hash).
-Usage: python gen_hbs_vec.py <dir> <set>   (sets: quick, slh, lms, xmss, prehash, rfc8554)"""
+Usage: python gen_hbs_vec.py <dir> <set>   (sets: quick, slh, lms, xmss, prehash, place, rfc8554)"""
 import os
 import subprocess
 import sys
@@ -43,18 +43,18 @@ def flip(b, i, m=4):
 
 
 class V:
-    def __init__(self, name, alg, msg, sig, pk, ok, ctx=b'', slh=0, lmstype=0, lmots=0, hsslvl=0, xmss=0, form=0, hcode=0):
+    def __init__(self, name, alg, msg, sig, pk, ok, ctx=b'', slh=0, lmstype=0, lmots=0, hsslvl=0, xmss=0, form=0, hcode=0, off=(OFF_MSG, OFF_SIG, OFF_PK)):
         self.name, self.alg, self.msg, self.sig, self.pk, self.ok, self.ctx = name, alg, msg, sig, pk, ok, ctx
         self.slh, self.lmstype, self.lmots, self.hsslvl, self.xmss = slh, lmstype, lmots, hsslvl, xmss
-        self.form, self.hcode = form, hcode
+        self.form, self.hcode, self.off = form, hcode, off
 
     def image(self):
-        assert len(self.msg) + len(self.ctx) <= OFF_PK and len(self.pk) <= OFF_SIG - OFF_PK
-        img = bytearray(OFF_SIG + len(self.sig))
-        img[OFF_MSG:OFF_MSG + len(self.msg)] = self.msg
-        img[OFF_MSG + len(self.msg):OFF_MSG + len(self.msg) + len(self.ctx)] = self.ctx
-        img[OFF_PK:OFF_PK + len(self.pk)] = self.pk
-        img[OFF_SIG:] = self.sig
+        parts = sorted([(self.off[0], self.msg + self.ctx), (self.off[1], self.sig), (self.off[2], self.pk)])
+        assert all(a + len(x) <= b for (a, x), (b, _) in zip(parts, parts[1:]))
+        img = bytearray(max(a + len(x) for a, x in parts))
+        assert len(img) <= 65536
+        for a, x in parts:
+            img[a:a + len(x)] = x
         return bytes(img)
 
 
@@ -122,6 +122,27 @@ def prehash_vecs():
     return out
 
 
+def place_vecs():
+    """Message, signature and public key at other places of the 64 Kbyte buffer, also not word aligned, and long messages."""
+    import random
+    r = random.Random(28)
+    out = []
+    for idx, n, off in ((1, 45000, (3, 48000, 65536 - 32)), (6, 21001, (43690, 21845, 5))):
+        msg = bytes(r.randrange(256) for _ in range(n))
+        pk, sig = slh_make(idx, msg, b'')
+        out.append(V('placed %s valid' % S.SETS[idx]['name'], 12, msg, sig, pk, 1, slh=idx, off=off))
+        out.append(V('placed %s last message byte' % S.SETS[idx]['name'], 12, flip(msg, n - 1, 1), sig, pk, 0, slh=idx, off=off))
+    msg = bytes(r.randrange(256) for _ in range(50000))
+    pub, sig = L.make_hss(0, 3, 1, msg, q=3)
+    out.append(V('placed LMS valid', 13, msg, sig, pub, 1, lmstype=0, lmots=3, hsslvl=1, off=(15001, 6789, 65536 - len(pub))))
+    out.append(V('placed LMS first message byte', 13, flip(msg, 0, 1), sig, pub, 0, lmstype=0, lmots=3, hsslvl=1, off=(15001, 6789, 65536 - len(pub))))
+    msg = msg[:33333]
+    pk, sig = X.Xmss(0).make(msg, idx=3)
+    out.append(V('placed XMSS valid', 14, msg, sig, pk, 1, xmss=0, off=(777, 65536 - len(sig), 40001)))
+    out.append(V('placed XMSS wrong message', 14, flip(msg, 20000, 128), sig, pk, 0, xmss=0, off=(777, 65536 - len(sig), 40001)))
+    return out
+
+
 def rfc8554_vecs():
     """RFC 8554 Appendix F Test Case 1 (HSS, 2 levels, LMS_SHA256_M32_H5 and LMOTS_SHA256_N32_W8 on both levels): independent
     expected values. Test Case 2 uses different types on its two levels, which the IP does not support (ASM-021)."""
@@ -136,6 +157,8 @@ def rfc8554_vecs():
 def build(name):
     if name == 'rfc8554':
         return rfc8554_vecs()
+    if name == 'place':
+        return place_vecs()
     if name == 'prehash':
         return prehash_vecs()
     if name == 'slh':
@@ -158,7 +181,7 @@ def main(d, name):
             with open(os.path.join(d, 'hbs_v%d.hex' % i), 'w') as fx:
                 fx.write('\n'.join('%02x' % b for b in img) + '\n')
             fh.write('%d %d %d %d %d %d %d %d %d %d %d %d %d %d\n' % (i, v.alg, v.slh | (v.form << 4) | (v.hcode << 6), v.lmstype, v.lmots, v.hsslvl, v.xmss, len(v.msg), len(v.ctx),
-                                                                   OFF_MSG, OFF_SIG, OFF_PK, v.ok, len(img)))
+                                                                   *v.off, v.ok, len(img)))
             fn.write('%d\t%s\n' % (i, v.name))
     print('%s: %d vectors' % (name, len(vecs)))
 

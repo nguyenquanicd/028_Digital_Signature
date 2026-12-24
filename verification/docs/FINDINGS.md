@@ -35,6 +35,36 @@ After these changes all runs pass (see `README.md`).
 | TBD-015 | Prehash form and digest length of Ed25519, Ed25519ctx, Ed448, Ed25519ph, Ed448ph, SLH-DSA, LMS, XMSS (the RTL accepts the form without a length check for the first group and needs 64 bytes for the `ph` algorithms) |
 | TBD-016 | Do Ed25519ctx and Ed25519ph verifications latch `edok`? (the RTL latches Ed25519 only) |
 
+## 3b. Bugs found by the review of 2026-12-23 and fixed (`review/vlsit_impl_2026-12-23.md`)
+
+Each defect was first shown on the unchanged RTL with `tests/top/tb_top_rev.sv`; the same test passes on the corrected RTL.
+
+| No. | Specification says | RTL did | Fix | Tests |
+|---|---|---|---|---|
+| PB-01 | REQ-SEC-003, ERR-010: a signature that fails verify-after-sign is suppressed | The faulty signature stayed readable in the result area, also after the clear command | `m_vlsit_dsig_ctl` writes zeros over the bytes of the result area in ENUM_ST_CLEAR after a mismatch or an abort of the signing; `m_vlsit_dsig_top` gives this write priority. DEC-058 | `tb_top_rev` 1, TEST-026, assertion 40, mutants M50, M51 |
+| PB-02 | REQ-FUNC-009, S19: an abort stops the operation and the IP can start the next one | An abort during a Hash_DRBG step left its hash request active, and the hash engine stayed blocked until a reset | `m_vlsit_dsig_rng` uninstantiates the generator on an abort of a step; `m_vlsit_dsig_drbg` returns to idle, clears its feeder and the seed material. DEC-063. The same change removes the cause of PB-10 (a repeated health test that starts from an instantiated state) | `tb_top_rev` 2 (12 abort points; each is followed by a signature that needs the hash engine and one that needs a random nonce) |
+| PB-03 | REQ-FUNC-010, section 9: the prehash form takes the digest | The elliptic-curve engine hashed the supplied digest again | `m_vlsit_dsig_ec` gets the form and reads the digest bytes from the message area in place of the hash run; the ROM is unchanged. DEC-062 | `tb_top_rev` 3, set `prehash` (89 vectors) of `tb_ec` and `tb_top_ec` |
+| PB-04 | ERR-006: a region that does not fit the buffer gives `bufovf` | Only the message region was checked; other addresses wrapped | `m_vlsit_dsig_ctl` checks every region that the operation uses, with the lengths of the algorithm and parameter set. DEC-060 | `tb_top_rev` 4, TEST-010 (exact limit and one byte more for every algorithm), random test, mutants M52 to M54 |
+| PB-05 | REQ-SEC-008: the clear command wipes the shared secret | A second key agreement replaced the saved context, so the first secret was never wiped | A key agreement is refused with `busycmd` while a wipe is pending. DEC-061 | `tb_top_rev` 5, TEST-040, mutant M49 |
+| PB-06 | S15 to S17, DMA04: the result can be read when done is set | Done, `resvld` and `o_dma_out_req` came at the start of ENUM_ST_CLEAR, while the buffer still refused reads (about 32,768 cycles with the lattice engine) | The flags and the event are set at the end of ENUM_ST_CLEAR. DEC-059; WF-003 and WF-011 redrawn | `tb_top_rev` 6, assertion 39, mutants M16, M55 |
+
+Changes of the phase 1 testbench for these items: the buffer is 65,536 bytes (a buffer of 1,024 bytes holds no post-quantum signature, so the
+region check would reject every such operation), the reference model computes the region lengths from the formulas of the standards, and
+assertion 14 does not count the cycles of the erase.
+
+## 3c. Bugs found by the coverage work of 2026-12-23 and fixed on 2026-12-24
+
+The user decided on 2026-12-24 to correct all three. Each test fails on the RTL before the correction (`run_mutants.py` M51 to M53) and passes after it.
+
+| No. | Specification says | RTL did | Fix | Tests |
+|---|---|---|---|---|
+| PB-16 | REQ-SEC-008, section 10.1, DEC-055: the wipe run of `dsig_cmd.clr` ends in ENUM_ST_CLEAR without a result | After a key agreement and then a signature (build with verify-after-sign) the wipe run went to ENUM_ST_VAS, because the saved operation was still a signature: the clear stayed busy for more than 100,000 cycles, the signature in its own area was destroyed and the next signature failed with `dsig_err` 0xA40 | `m_vlsit_dsig_ctl`, end of ENUM_ST_RUN: `w_vas_en & ~reg_scrub` | `tb_top_rev` 7; phase 1 random test, Verilator build p1a seed 1; M51 |
+| PB-17 | Section 11.4, DEC-024: with `i_slverr_en` 0 a write with a PSTRB bit low is written as a whole word | Only the bytes with PSTRB 1 were written | `m_vlsit_dsig_top` sets all strobes of the CSR block to 1 when `i_slverr_en` is 0. The generated CSR file is unchanged: the block alone applies the strobes (`tb_csr` `+SPARSE0` now checks that) | `tb_top_if` part 7 (rw, key and window registers, all strobe values); phase 1 directed test (strobe 0x2, data in byte 0; it used strobe 0x3, which could not show the fault); M52 |
+| PB-18 | `models/ec/ec_isa.py`: HGO changes no register; DEC-062 reads the digest from the buffer instead of hashing | In the prehash form HGO with the message as its only tail also wrote register 0 of the curve engine. The code came with the fix of PB-03. No effect on the present programs | `m_vlsit_dsig_ec`, state ENUM_ST_IOW: only RDB stores the data (`w_brd_done & ~reg_dig_buf`) | `tb_isa`, build isa_ec, run pb18; M53 |
+
+Testbench fault found by the same runs: `do_reset` of the phase 1 bench asserted the reset in the time step of a clock edge, so assertion 35
+sampled the outputs before or after the reset depending on the simulator. The reset now starts 1 ns after the edge; the check is unchanged.
+
 ## 4. Not verified in this phase
 
 - Saturation of the counters at 0xFFFFFFFF (about 4 billion operations; needs a force or a formal check).

@@ -97,9 +97,9 @@
       clear_counters;
       m_rd_got = 1'b0;
       rd_pat = {32'hD15EA5E0, 15'h0, o_offm};
-      if (o_offm < 17'd1024) bus_write(o_offm[9:3], rd_pat, 8'hFF);
+      if ({15'd0, o_offm} < P_BUF_BYTES) bus_write(o_offm[15:3], rd_pat, 8'hFF);
       exp_ee = f_ref_err(t_ctrl_en, t_eff_en, o_alg, o_op, o_form, o_nonce, o_hash, o_hybpol,
-                         o_slh, o_lmst, o_lmots, o_hsslvl, o_xm, o_len, o_offm, o_ctx);
+                         o_slh, o_lmst, o_lmots, o_hsslvl, o_xm, o_len, o_offm, o_ctx, o_offs, o_offp, o_offr);
       n_fail_before = n_fail;
       cmd_start;
       wait_op_done;
@@ -150,14 +150,14 @@
           end
           sg = f_ref_sigok(o_alg, o_hybpol, res, ed_new, ml_new);
           ck32("sts.sigok of a verification (OP-004, DEC-030)", r_sts[9], {31'h0, sg});
-          if (o_offm < 17'd1024) begin
+          if ({15'd0, o_offm} < P_BUF_BYTES) begin
             ck(m_rd_got === 1'b1, "the engine read the message word through the buffer engine port");
             ck(m_rd_cap === rd_pat, "the data that the engine read equal the message word written to the buffer (REQ-IF-002)");
           end
         end else begin
           for (i = 0; i < k_eng_words; i = i + 1) begin
             pat = {16'hA55A, 12'h0, o_alg, 14'h0, o_op, 16'(i)};
-            bus_read((o_offr[9:3] + i), bd, rj);
+            bus_read((o_offr[15:3] + i), bd, rj);
             ck(bd === pat, "result word in the buffer at dsig_off_res (OP-002, OP-003)");
           end
         end
@@ -347,7 +347,7 @@
       apb_expect("partial strobe write changed nothing", A_ALG_EN, 32'h0);
       // Responses disabled by i_slverr_en: whole-word write
       slverr_en = 1'b0;
-      apb_xfer(1'b1, A_ALG_EN, 32'h0000_0055, 4'h3, 3'b000, 0, d, er);
+      apb_xfer(1'b1, A_ALG_EN, 32'h0000_0055, 4'h2, 3'b000, 0, d, er);   // strobe of byte 0 low, data in byte 0
       ck(er === 1'b0, "no PSLVERR when i_slverr_en is 0 (11.4)");
       apb_expect("whole-word write when i_slverr_en is 0 (11.4)", A_ALG_EN, 32'h0000_0055);
       apb_xfer(1'b0, A_VERSION + 16'd1, 32'h0, 4'h0, 3'b000, 0, d, er);
@@ -434,6 +434,7 @@
   endtask
 
   task t_errors;
+    integer i, j;
     begin
       test_begin("TEST-009 TEST-010 TEST-023 REQ-FUNC-009 REQ-FUNC-010 REQ-ERR-001 errors of the check");
       k_eng_sigok = 1'b1; k_vas_ok = 1'b1;
@@ -471,6 +472,7 @@
       set_default_op; o_alg = ALG_P256; o_op = OP_SIGN; o_nonce = 2'd3; run_op;
       set_default_op; o_alg = ALG_P256; o_op = OP_SIGN; o_nonce = 2'd1; run_op;
       set_default_op; o_alg = ALG_ED25519; o_op = OP_VRFY; o_hybpol = 2'd3; run_op;
+      set_default_op; o_alg = ALG_MLDSA44; o_op = OP_VRFY; o_hybpol = 2'd3; run_op;   // the reserved policy with the other half of the pair
       // ERR-003: curve and hash pairing (DEC-032)
       cs(ALG_P384, OP_VRFY, FORM_PURE, 3'd0, 32'd32, 17'd0);
       cs(ALG_P384, OP_VRFY, FORM_PURE, 3'd3, 32'd32, 17'd0);
@@ -507,15 +509,34 @@
       cs(ALG_ED448PH, OP_VRFY, FORM_PREHASH, 3'd2, 32'd32, 17'd0);
       cs(ALG_ED448PH, OP_SIGN, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
       // ERR-006: region does not fit the buffer
-      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd100, 17'd1000);
+      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd100, 17'd65512);
       cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'hFFFF_FFFF, 17'd0);
-      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd1025, 17'd0);
-      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd1024, 17'd0);
-      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd1, 17'd1023);
-      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd2, 17'd1023);
-      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd0, 17'd1024);
-      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd1, 17'd1024);
+      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd65537, 17'd0);
+      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd65536, 17'd0);
+      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd1, 17'd65535);
+      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd2, 17'd65535);
+      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd0, 17'd65536);
+      cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd1, 17'd65536);
       cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd0, 32'd10, 17'h1FFFF);
+      // ERR-006 (DEC-060): signature, public-key and result regions, exact limit and one byte more
+      for (i = 0; i <= 14; i = i + 1) begin
+        for (j = 0; j <= 1; j = j + 1) begin
+          set_default_op; o_alg = i[3:0]; o_hybpol = 2'd2; o_hash = 3'd2; o_len = 32'd64;
+          if (i == 2 || i == 4) o_form = FORM_PREHASH;
+          o_offs = 65536 - f_sig_len(i[3:0], 4'd0, 5'd0, 4'd0, 4'd1, 6'd0) + j; run_op;
+          o_offs = 17'd64; o_offp = 65536 - f_pk_len(i[3:0], 4'd0, 5'd0, 6'd0) + j; run_op;
+          if (i <= 11) begin
+            // result words are written and read from the word of the offset: the limit is approached by whole words
+            o_op = OP_SIGN; o_offp = 17'h1FFFF; o_offs = 17'h1FFFF; k_eng_words = 1;
+            o_offr = 65536 - f_sig_len(i[3:0], 4'd0, 5'd0, 4'd0, 4'd1, 6'd0) + j; run_op;
+            o_op = OP_KGEN; o_offr = 65536 - f_pk_len(i[3:0], 4'd0, 5'd0, 6'd0) + j; run_op;
+            k_eng_words = 4;
+          end
+        end
+      end
+      set_default_op; o_alg = ALG_ED25519; o_offr = 17'h1FFFF; run_op;     // a verification has no result area
+      set_default_op; o_alg = ALG_LMS; o_hsslvl = 4'd8; o_offs = 65536 - f_sig_len(ALG_LMS, 4'd0, 5'd0, 4'd0, 4'd8, 6'd0); run_op;
+      o_offs = o_offs + 1; run_op;
       // ASM-023: Ed25519ph and Ed448ph only in the prehash form; 64-byte digest whatever the hash code; key generation
       // has no message, so no length check
       cs(ALG_ED25519PH, OP_SIGN, FORM_PURE, 3'd2, 32'd64, 17'd0);
@@ -536,10 +557,10 @@
       cs(ALG_SLHDSA, OP_VRFY, FORM_PREHASH, 3'd0, 32'd33, 17'd0);
       cs(ALG_SLHDSA, OP_VRFY, FORM_PREHASH, 3'd4, 32'd48, 17'd0);
       // ASM-020: the context after the message is part of the region (Ed448, ML-DSA, SLH-DSA), not for ECDSA
-      set_default_op; o_alg = ALG_ED448; o_len = 32'd1000; o_ctx = 8'd30; run_op;
-      set_default_op; o_alg = ALG_ED448; o_len = 32'd1000; o_ctx = 8'd24; run_op;
-      set_default_op; o_alg = ALG_MLDSA44; o_hybpol = 2'd2; o_len = 32'd1000; o_ctx = 8'd25; run_op;
-      set_default_op; o_alg = ALG_P256; o_len = 32'd1000; o_ctx = 8'd200; run_op;
+      set_default_op; o_alg = ALG_ED448; o_len = 32'd1000; o_offm = 17'd64512; o_ctx = 8'd30; run_op;
+      set_default_op; o_alg = ALG_ED448; o_len = 32'd1000; o_offm = 17'd64512; o_ctx = 8'd24; run_op;
+      set_default_op; o_alg = ALG_MLDSA44; o_hybpol = 2'd2; o_len = 32'd1000; o_offm = 17'd64512; o_ctx = 8'd25; run_op;
+      set_default_op; o_alg = ALG_P256; o_len = 32'd1000; o_offm = 17'd64512; o_ctx = 8'd200; run_op;
       // Priority of the checks (DEC-038): disabled > unsupported > length > buffer
       t_eff_en = 15'h7FFD; prog_alg_en(15'h7FFD); cyc(8);
       cs(ALG_ED25519CTX, OP_RSVD, FORM_PURE, 3'd0, 32'hFFFF_FFFF, 17'd0);
@@ -547,7 +568,40 @@
       cs(ALG_SLHDSA, OP_SIGN, FORM_PURE, 3'd0, 32'hFFFF_FFFF, 17'd0);
       set_default_op; o_alg = ALG_P384; o_hash = 3'd0; o_len = 32'hFFFF_FFFF; run_op;
       set_default_op; o_alg = ALG_LMS; o_hsslvl = 4'd0; o_lmst = 5'd20; run_op;
-      set_default_op; o_alg = ALG_LMS; o_hsslvl = 4'd0; o_offm = 17'd1020; o_len = 32'd32; run_op;
+      set_default_op; o_alg = ALG_LMS; o_hsslvl = 4'd0; o_offm = 17'd65532; o_len = 32'd32; run_op;
+      test_end;
+    end
+  endtask
+
+  // ----------------------------------------------------------------------------------------
+  // T05b: region lengths of every hash-based parameter set (TEST-010, ERR-006, DEC-060, REQ-FUNC-004 to 006, REQ-PARAM-001)
+  // Purpose: the length table of ENUM_ST_CHECK for all SLH-DSA, LMS/HSS and XMSS/XMSS^MT codes, built or not. Risk: high, a wrong
+  //   length lets a verification read past the buffer end. Configuration: any; build with all sets (TB_SLH ... TB_XMHI) for full effect.
+  // Flow: enable, then for each code four verifications: signature and public key at the exact limit and one byte more.
+  // Checks (run_op): error flag, no engine start on a failing check, engine group, resvld, sigok, counters, clearing of secrets.
+  // Oracle: f_sig_len and f_pk_len, the formulas of FIPS 205, RFC 8554 and RFC 8391. Target defect: one wrong table entry.
+  // Replay: +ONLY=21 or +VARIANT.
+  // ----------------------------------------------------------------------------------------
+  task set_limit;
+    integer j, ls, lp;
+    begin
+      ls = f_sig_len(o_alg, o_slh, o_lmst, o_lmots, o_hsslvl, o_xm); lp = f_pk_len(o_alg, o_slh, o_lmst, o_xm);
+      for (j = 0; j <= 1; j = j + 1) begin
+        o_offp = 17'd128; o_offs = (ls > 65536) ? 0 : 65536 - ls + j; run_op;
+        o_offs = 17'd0; o_offp = 65536 - lp + j; run_op;
+      end
+    end
+  endtask
+
+  task t_sets;
+    integer i;
+    begin
+      test_begin("TEST-010 ERR-006 DEC-060 region lengths of every hash-based parameter set");
+      enable_ip(15'h7FFF); k_eng_sigok = 1'b1;
+      for (i = 0; i < 16; i = i + 1) begin set_default_op; o_alg = ALG_SLHDSA; o_slh = i; set_limit; end
+      for (i = 0; i < 32; i = i + 1) begin set_default_op; o_alg = ALG_LMS; o_lmst = i; o_lmots = i / 2; set_limit; end
+      for (i = 0; i < 16; i = i + 1) begin set_default_op; o_alg = ALG_LMS; o_lmst = 5'd6; o_lmots = i; o_hsslvl = 1 + i % 8; set_limit; end
+      for (i = 0; i < 64; i = i + 1) begin set_default_op; o_alg = ALG_XMSS; o_xm = i; set_limit; end
       test_end;
     end
   endtask
@@ -670,11 +724,20 @@
   // ----------------------------------------------------------------------------------------
   task t_vas;
     reg [31:0] d;
+    reg [63:0] bd;
+    reg        rj;
+    integer    i;
     begin
       test_begin("TEST-026 REQ-SEC-003 ERR-010 verify-after-sign mismatch");
       enable_ip(15'h7FFF);
       k_vas_ok = 1'b0;
+      // DEC-058: the 64 result bytes (words 32 to 39) are erased, the neighbors in words 31 and 40 stay
+      for (i = 31; i <= 40; i = i + 1) bus_write(i, 64'h5A5A_5A5A_5A5A_5A5A, 8'hFF);
       set_default_op; o_alg = ALG_ED25519; o_op = OP_SIGN; run_raw;
+      for (i = 31; i <= 40; i = i + 1) begin
+        bus_read(i, bd, rj);
+        ck(bd === ((i == 31 || i == 40) ? 64'h5A5A_5A5A_5A5A_5A5A : 64'h0), "result area erased after a mismatch, neighbors unchanged (DEC-058)");
+      end
       ck32("only vasmis is set (ERR-010)", r_err, 32'h1 << E_VASMIS);
       ck32("alarm.fault is set (ERR-010)", r_alarm, 32'h1);
       ck(r_irq_raw[1] === 1'b1, "irq_raw.err set (ERR-010)");
@@ -1099,7 +1162,7 @@
   // ----------------------------------------------------------------------------------------
   // T15: buffer (TEST-033, TEST-017, TEST-020, REQ-IF-002, REQ-IF-005, section 10.5, DEC-027)
   // ----------------------------------------------------------------------------------------
-  reg [7:0] rmem [0:1023];      // reference content of the buffer (written by the checks below)
+  reg [7:0] rmem [0:65535];      // reference content of the buffer (written by the checks below)
   integer   rseed;
 
   function automatic integer rnd(input integer n);
@@ -1109,7 +1172,7 @@
   endfunction
 
   task rm_write64;
-    input [6:0]  wa;
+    input [12:0] wa;
     input [63:0] d;
     input [7:0]  s;
     integer l;
@@ -1120,7 +1183,7 @@
   endtask
 
   task bus_w_ref;                 // bus write that also updates the reference
-    input [6:0]  wa;
+    input [12:0] wa;
     input [63:0] d;
     input [7:0]  s;
     begin
@@ -1131,7 +1194,7 @@
   endtask
 
   task bus_r_ref;                 // bus read that is compared with the reference
-    input [6:0] ra;
+    input [12:0] ra;
     reg [63:0] bd, ex;
     reg        rj;
     integer    l;
@@ -1197,11 +1260,13 @@
       test_begin("TEST-033 TEST-017 TEST-020 REQ-IF-002 REQ-IF-005 buffer, numbered example 1");
       enable_ip(15'h7FFF);
       clear_flags;
-      for (i = 0; i < 1024; i = i + 1) rmem[i] = 8'h00;
+      for (i = 0; i < 65536; i = i + 1) rmem[i] = 8'h00;
       // Fill the buffer with a known pattern
-      for (i = 0; i < 128; i = i + 1) bus_w_ref(i[6:0], {8{i[7:0]}} ^ 64'hA5C3_96F0_1E2D_4B78, 8'hFF);
-      for (i = 0; i < 128; i = i + 1) bus_r_ref(i[6:0]);
-      // Numbered example 1 of section 10.5 (PARA_AXI_DW 64, PARA_BUF_BYTES 1024)
+      for (i = 0; i < 128; i = i + 1) bus_w_ref(i[12:0], {8{i[7:0]}} ^ 64'hA5C3_96F0_1E2D_4B78, 8'hFF);
+      for (i = 8184; i < 8192; i = i + 1) bus_w_ref(i[12:0], {8{i[7:0]}} ^ 64'h3C5A_0F69_E1D2_B487, 8'hFF);   // last words
+      for (i = 0; i < 128; i = i + 1) bus_r_ref(i[12:0]);
+      for (i = 8184; i < 8192; i = i + 1) bus_r_ref(i[12:0]);
+      // Numbered example 1 of section 10.5 (PARA_AXI_DW 64; step 5 at the end of this 65536-byte buffer)
       bus_w_ref(7'd3, 64'hDEAD_BEEF_CAFE_F00D, 8'hFF);          // pre-load word 3
       bus_w_ref(7'd3, 64'h1122_3344_5566_7788, 8'h0F);          // (1) strobe 0x0F
       bus_r_ref(7'd3);
@@ -1221,9 +1286,9 @@
       apb_r(A_WIN_RD, d);                                       // (4) next read
       ck32("example 1 step 4: window read at 0x1C returns 0xAABBCCDD", d, 32'hAABB_CCDD);
       apb_expect("example 1 step 4: window address becomes 0x20", A_WIN_ADDR, 32'h20);
-      apb_w(A_WIN_ADDR, 32'h400);                               // (5) outside the buffer
+      apb_w(A_WIN_ADDR, P_BUF_BYTES);                             // (5) outside the buffer
       apb_r(A_WIN_RD, d);
-      ck32("example 1 step 5: window read at 0x400 returns 0", d, 32'h0);
+      ck32("example 1 step 5: window read at PARA_BUF_BYTES returns 0", d, 32'h0);
       apb_expect("example 1 step 5: bufovf set", A_ERR, 32'h1 << E_BUFOVF);
       apb_w(A_ERR, 32'hFFFF_FFFF);
       // Byte lanes: every strobe value of a bus write
@@ -1239,20 +1304,20 @@
       end
       cyc(10);
       apb_expect("window address after 8 writes", A_WIN_ADDR, 32'd288);
-      for (i = 0; i < 4; i = i + 1) bus_r_ref(7'd32 + i[6:0]);
+      for (i = 0; i < 4; i = i + 1) bus_r_ref(13'd32 + i[12:0]);
       apb_w(A_WIN_ADDR, 32'd256);
       for (i = 0; i < 8; i = i + 1) begin
         apb_r(A_WIN_RD, d);
         ck32("sequential window read equals the written word", d, 32'hC000_0000 + i);
       end
       // Window access at and above the end
-      win_w_ref(17'd1020, 32'h1357_9BDF);
-      win_r_ref(17'd1020);
-      win_w_ref(17'd1024, 32'hFFFF_FFFF);
-      win_r_ref(17'd1024);
+      win_w_ref(17'd65532, 32'h1357_9BDF);
+      win_r_ref(17'd65532);
+      win_w_ref(17'd65536, 32'hFFFF_FFFF);
+      win_r_ref(17'd65536);
       win_w_ref(17'h1FFFC, 32'hFFFF_FFFF);
       win_r_ref(17'h1FFFC);
-      bus_r_ref(7'd127);
+      bus_r_ref(13'd8191);
       // A window read at the same time as a bus read of another word returns the data of the window address
       for (i = 0; i < 24; i = i + 1) begin
         j = 4 * (8 + i);
@@ -1260,7 +1325,7 @@
         apb_w(A_WIN_ADDR, j);
         cyc(6);
         fork
-          bus_r_ref(7'd100 + i[6:0]);
+          bus_r_ref(13'd100 + i[12:0]);
           begin
             cyc(i % 7);
             apb_r(A_WIN_RD, d);
@@ -1463,6 +1528,14 @@
         set_default_op; o_alg = ALG_ED25519; o_op = OP_KEX; run_op;
         clear_counters; cmd_clr;
         ck32("refused key agreement: no engine start in the clear command", n_eng_start0 + n_eng_start1 + n_eng_start2, 0);
+        // 8b. DEC-061: a second agreement before the clear command is refused; the first context stays pending
+        set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256; run_op;
+        set_default_op; o_alg = ALG_K256; o_op = OP_KEX; o_offr = 17'd512; o_clr_before = 1'b0; run_raw;
+        ck32("second key agreement before the clear: busycmd (DEC-061)", r_err, 32'h1 << E_BUSYCMD);
+        ck32("second key agreement before the clear: no engine start", n_eng_start0, 0);
+        ck(r_sts[8] === 1'b1, "the result flag of the first agreement stays until the clear");
+        clear_counters; cmd_clr;
+        scrub_expect(ALG_P256, 17'd256, 1'b0, "");
         // 9. the verification path is unchanged after the whole sequence
         set_default_op; o_alg = ALG_ED25519; o_op = OP_VRFY; run_op;
         test_end;
@@ -1506,7 +1579,10 @@
         else if (o_alg <= ALG_ED448 || o_alg >= ALG_SLHDSA) o_form = (o_form == FORM_PREHASH) ? FORM_PURE : o_form;
         if (o_form == FORM_PREHASH) o_len = (rnd(5) == 0) ? rnd(70) : f_dig_len(o_hash);
         else o_len = (rnd(12) == 0) ? (900 + rnd(200)) : (1 + rnd(200));
-        o_offm = (rnd(10) == 0) ? rnd(1100) : rnd(300);
+        o_offm = (rnd(10) == 0) ? (64500 + rnd(1100)) : rnd(300);
+        if (rnd(10) == 0) o_offs = 65536 - rnd(5200);
+        if (rnd(10) == 0) o_offp = 65536 - rnd(2800);
+        if (rnd(10) == 0) o_offr = 65536 - 8 * (4 + rnd(640));
         o_clr_before = (rnd(3) != 0);
         k_eng_sigok = rnd(2);
         k_eng_lat = rnd(30);
@@ -1656,6 +1732,8 @@
       $finish;
     end
     if (!$value$plusargs("ONLY=%d", sel)) sel = 0;
+    // +VARIANT: the tests whose expected values follow the build parameters (the other focused tests are written for the full build)
+    if ($test$plusargs("VARIANT")) begin sel = -1; t_reset_regs; t_sets; t_random; end
     // Focused group
     if (sel == 0 || sel == 1)  t_reset_regs;
     if (sel == 0 || sel == 2)  t_rw_regs;
@@ -1678,6 +1756,7 @@
     if (sel == 0 || sel == 18) t_hybrid;
     if (sel == 0 || sel == 19) t_random;
     if (sel == 0 || sel == 20) t_kex;
+    if (sel == 21) t_sets;
 
     cyc(20);
     u_apb_chk.as_report("APB4", a_fail, a_never);
@@ -1689,7 +1768,8 @@
              n_chk, n_fail);
     $display("assertion failures: %0d, assertions never exercised: %0d", a_fail + a_f2 + a_f3,
              a_never + a_n2 + a_n3);
-    if (n_fail == 0 && a_fail + a_f2 == 0 && a_never + a_n2 == 0) $display("RESULT: PASS");
+    // an assertion without a hit fails the full run; a variant run has fewer functions, so there it is only reported
+    if (n_fail == 0 && a_fail + a_f2 == 0 && (sel == -1 || a_never + a_n2 == 0)) $display("RESULT: PASS");
     else $display("RESULT: FAIL");
     $finish;
   end
