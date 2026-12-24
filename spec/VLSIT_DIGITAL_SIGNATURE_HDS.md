@@ -2682,7 +2682,7 @@ The CSR specification of this IP is defined only in the VLSIT CSR workbook (REF-
 |---|---|
 | CSR workbook file | `spec/VLSIT_DIGITAL_SIGNATURE_CSR.xlsx`, built from `spec/csr/dsig_regs.json` by `spec/csr/gen_dsig_csr_json.py` |
 | Sheet used for this IP | `ASYNC_CSR` (DEC-025): the generated module has both clock architectures and the top sets `PARA_ASYNCHRONOUS` to `PARA_CSR_ASYNC` |
-| Workbook revision / date | 2026-11-24, first version |
+| Workbook revision / date | 2026-12-24: description of `dsig_err.busycmd` completed (DEC-061), no register changed; `verification/env/misc/check_csr.py` compares the definition, the workbook and the generated files |
 | CSR generator | APB-CSR-Generator version 3.6, commit 7d2949b (generated 2026-11-24); `wo` hardware clear needs 3.2 or newer and register-event sideband needs 3.0 or newer |
 | CSR module name | `m_vlsit_csr_dsig` |
 | Register prefix | `dsig` |

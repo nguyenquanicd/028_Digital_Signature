@@ -1635,7 +1635,7 @@
      "bits": "[11]",
      "type": "w1c",
      "reset": "0x0",
-     "description": "Access while busy error. Sticky flag that the hardware sets when a start command or a window write arrived while an operation was running.\n\nUsage: Read after done or after an interrupt; write 1 to this bit to clear it.\n\nValues:\n0x0 not set (reset value);\n0x1 set.\n\nUnit: none\n\nLimits: A write of 0 keeps the bit; a hardware set in the same cycle as a clear wins."
+     "description": "Access while busy error. Sticky flag that the hardware sets when a start command or a window write arrived while an operation was running, or a key agreement was started while the shared secret of an earlier one still waited for the clear command (dsig_cmd.clr).\n\nUsage: Read after done or after an interrupt; write 1 to this bit to clear it.\n\nValues:\n0x0 not set (reset value);\n0x1 set.\n\nUnit: none\n\nLimits: A write of 0 keeps the bit; a hardware set in the same cycle as a clear wins."
     },
     {
      "name": "reserved",

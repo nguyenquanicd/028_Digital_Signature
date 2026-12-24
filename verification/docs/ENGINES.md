@@ -39,10 +39,11 @@ compared with the references before the RTL existed; the RTL is the same instruc
 python verification/env/misc/regress_all.py          # every test on the current RTL, logs at fixed places, then the matrix
 python verification/env/misc/coverage_matrix.py      # docs/COVERAGE_MATRIX.md from the logs (PASS only with the exact counts)
 python verification/env/misc/perf.py                 # docs/PERF.md: measured cycles against REQ-PERF-001/002
-python verification/env/misc/run_mutants.py          # 50 defects put back into copies of the RTL and the programs
+python verification/env/misc/run_mutants.py          # 53 defects put back into copies of the RTL and the programs
 python verification/env/misc/run_codecov.py          # code coverage; then gen_cov_report.py <date> writes coverage/coverage_report.md
 python verification/env/misc/run_params.py           # REQ-PARAM-001/002: 22 illegal, 8 legal parameter combinations
 python verification/env/misc/run_unit.py top_sys +DIR=<dir of models/top/gen_sys_vec.py>   # combined system test
+python verification/env/misc/check_csr.py      (register definition, workbook and generated CSR agree)
 python verification/env/misc/run_unit.py rng_drbg +VEC=<models/rng/gen_drbg_vec.py> [+KATFAIL]
 python verification/env/misc/run_unit.py mmul +VEC=<models/ec/gen_mmul_vec.py>      # with UNIT_DEFS=-DTB_W=32|64|128
 python verification/env/ec/run_ec.py [quick|ed25519|ed448|edvar|det|p256|p384|p521|k256]     # EC engine, sets run in parallel

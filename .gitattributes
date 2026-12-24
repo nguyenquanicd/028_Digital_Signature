@@ -1,0 +1,4 @@
+# The checksums in rtl/csr/CSR_GENERATED.md are those of the files with LF line ends
+rtl/csr/* text eol=lf
+spec/csr/* text eol=lf
+*.xlsx binary

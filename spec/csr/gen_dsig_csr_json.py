@@ -1,7 +1,5 @@
 import json
 
-OUT = r'C:\HQuan\102_MyGithub\VLSIT_OPEN_IP_CORE\028_Digital_Signature\spec\csr\dsig_regs.json'
-
 ALGS = ['ed25519', 'ed25519ctx', 'ed25519ph', 'ed448', 'ed448ph', 'p256', 'p384', 'p521', 'k256',
         'mldsa44', 'mldsa65', 'mldsa87', 'slhdsa', 'lms', 'xmss']
 ALGN = ['Ed25519', 'Ed25519ctx', 'Ed25519ph', 'Ed448', 'Ed448ph', 'ECDSA P-256', 'ECDSA P-384', 'ECDSA P-521',
@@ -277,7 +275,7 @@ errs = [('algdis', 'Algorithm disabled', 'a start command named an algorithm who
         ('keytmo', 'Key timeout', 'the key input did not deliver a word in time'),
         ('vasmis', 'Verify-after-sign mismatch', 'the check of a new signature failed'),
         ('lockv', 'Lock violation', 'a write was refused because the enable lock is set'),
-        ('busycmd', 'Access while busy', 'a start command or a window write arrived while an operation was running')]
+        ('busycmd', 'Access while busy', 'a start command or a window write arrived while an operation was running, or a key agreement was started while the shared secret of an earlier one still waited for the clear command (dsig_cmd.clr)')]
 ef = []
 for i, (n, t, c) in enumerate(errs):
     ef.append(F(n, '[%d]' % i, 'w1c', '0x0', D(t + ' error', 'Sticky flag that the hardware sets when ' + c + '.',
@@ -359,6 +357,9 @@ regs.append({'name': 'dsig_key', 'offset': '0x100', 'description': 'Digital sign
 doc = {'module': 'm_vlsit_csr_dsig', 'prefix': 'dsig', 'async': 1, 'ip_version': {'major': 1, 'minor': 0},
        'event_sideband': 1, 'registers': regs}
 import os
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump(doc, open(OUT, 'w', encoding='utf-8'), indent=1)
+import sys
+# usage: python gen_dsig_csr_json.py [output file]; default: dsig_regs.json next to this script
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dsig_regs.json')
+with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
+    json.dump(doc, fh, indent=1)
 print('registers', len(regs))

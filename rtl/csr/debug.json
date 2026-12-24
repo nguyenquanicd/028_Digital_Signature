@@ -3,7 +3,7 @@
     "Module": "JSON debug file",
     "Function": "Used to check the configuration after generation",
     "Author": "Nguyen Quan and Claude Sonnet 5.5 (user)",
-    "Generator": "PC",
+    "Generator": "HP",
     "Generator version": "3.7",
     "Page": "VLSI Technology",
     "Table - Configuration": [
@@ -1719,7 +1719,7 @@
                     "Bit Type": "w1c",
                     "Bit Field": "[11]",
                     "Reset Value": "0x0",
-                    "Description": "Access while busy error. Sticky flag that the hardware sets when a start command or a window write arrived while an operation was running.\n\nUsage: Read after done or after an interrupt; write 1 to this bit to clear it.\n\nValues:\n0x0 not set (reset value);\n0x1 set.\n\nUnit: none\n\nLimits: A write of 0 keeps the bit; a hardware set in the same cycle as a clear wins."
+                    "Description": "Access while busy error. Sticky flag that the hardware sets when a start command or a window write arrived while an operation was running, or a key agreement was started while the shared secret of an earlier one still waited for the clear command (dsig_cmd.clr).\n\nUsage: Read after done or after an interrupt; write 1 to this bit to clear it.\n\nValues:\n0x0 not set (reset value);\n0x1 set.\n\nUnit: none\n\nLimits: A write of 0 keeps the bit; a hardware set in the same cycle as a clear wins."
                 },
                 {
                     "Bit Name": "lockv",

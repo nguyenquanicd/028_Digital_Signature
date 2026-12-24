@@ -63,6 +63,7 @@ def wave1():
             job('rng_katfail', [PY, 'env/misc/run_unit.py', 'rng_drbg', '+VEC=' + S + '/drbg_vec.txt', '+KATFAIL'], {'UNIT_TAG': '_katfail'}),
             job('formal', [PY, 'env/misc/run_formal.py']),
             job('sdc', [PY, 'env/misc/check_sdc.py']),
+            job('check_csr', [PY, 'env/misc/check_csr.py']),
             job('params', [PY, 'env/misc/run_params.py'])]
     subprocess.run([PY, V + '/models/ec/gen_mmul_vec.py', S + '/mmul_vec.txt'], check=True)
     jobs += [job('mmul%d' % w, [PY, 'env/misc/run_unit.py', 'mmul', '+VEC=' + S + '/mmul_vec.txt'],
