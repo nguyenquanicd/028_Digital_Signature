@@ -9,6 +9,11 @@
 `else
   `define VASP 1
 `endif
+`ifdef CFG_NOWIN
+  `define WINP 0
+`else
+  `define WINP 1
+`endif
 module tb_top_rev;
   `include "tb_top_rev_vec.svh"
   reg clk = 0; always #5 clk = ~clk;
@@ -46,7 +51,7 @@ module tb_top_rev;
     .PARA_EN_ED25519(1), .PARA_EN_ECDSA_P256(1), .PARA_EN_MLDSA44(0), .PARA_EN_MLDSA65(0), .PARA_ECDSA_NONCE(2), .PARA_EN_VAS(`VASP), .PARA_OP_KEX(32'h021),
 `endif
     .PARA_OP_KGEN(AM), .PARA_OP_SIGN(AM), .PARA_OP_VRFY(AM), .PARA_EN_PURE(1), .PARA_EN_PREHASH(1), .PARA_BUF_BYTES(BUF),
-    .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(1), .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_CSR_ASYNC(`ACSR), .PARA_RNG_SRC(RSRC)
+    .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(`WINP), .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_CSR_ASYNC(`ACSR), .PARA_RNG_SRC(RSRC)
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(`PCK), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF), .i_apb_pprot(3'd0),
@@ -271,6 +276,49 @@ module tb_top_rev;
       repeat (4) @(posedge clk); apb_r(16'h078, err); ctl(err == 64, "buserr is the only error flag"); apb_r(16'h07C, r); req(r == 2, "ERR-007: dsig_irq_raw.err is set, no other event"); req(irq, "o_irq is 1");
       apb_w(16'h078, 64); apb_w(16'h07C, 2); apb_r(16'h078, err); apb_r(16'h07C, r); ctl(err == 0 && r == 0 && !irq, "write 1 clears the flag and the event"); end
     fin(900000); rdx(768, 8, x); ctl(sts[8] && err == 0 && x[511:0] == V_ES, "the running signature is not disturbed"); end endtask
+
+  // F-01 (section 7.3, DEC-027): the resets are asserted at once and released with a rising edge of their own clock, whatever the
+  // phase of the pin; a bus access that starts right after the release of the pin is completed.
+  realtime tc = 0, ta = 0; integer nrel = 0, nbadc = 0, nbada = 0, nhang; reg ok_a, ok_r;
+  always @(posedge clk) tc = $realtime;
+  always @(posedge `PCK) ta = $realtime;
+  always @(posedge dut.u_ctl.i_rst_n_core) begin nrel = nrel+1; if ($realtime != tc) nbadc = nbadc+1; end
+  always @(posedge dut.u_csr.i_rst_n_apb) if ($realtime != ta) nbada = nbada+1;
+  task t12; begin
+    $display("F-01 reset release at every phase of the clock"); nhang = 0; ok_a = 1; ok_r = 1; reset; nrel = 0; nbadc = 0; nbada = 0;
+    for (k = 0; k < 32; k = k+1) begin
+      @(posedge clk); #(1 + k % 4 + 5 * (k % 2)) rst_n = 0; #0.1 if (dut.u_ctl.i_rst_n_core || dut.u_csr.i_rst_n_apb) ok_a = 0;
+      repeat (3 + k % 3) @(posedge `PCK); #(1.3 + k % 4 + 5 * ((k / 4) % 2)) rst_n = 1;
+      fork
+        begin : axi_side
+          awaddr = 64; awlen = 0; awvalid = 1; cyc = 0; @(posedge clk); while (!awready && cyc < 200) begin @(posedge clk); cyc = cyc+1; end #1 awvalid = 0;
+          wvalid = 1; wlast = 1; wdata = 64'h1122_3344_0000_0000 + k; @(posedge clk); while (!wready && cyc < 200) begin @(posedge clk); cyc = cyc+1; end #1 wvalid = 0; wlast = 0;
+          while (!bvalid && cyc < 200) begin @(posedge clk); cyc = cyc+1; end if (cyc >= 200) nhang = nhang+1; else @(posedge clk);
+        end
+        begin : apb_side integer n;
+          psel = 1; penable = 0; pwrite = 1; paddr = 16'h058; pwdata = 100 + k; n = 0; @(posedge `PCK); #1 penable = 1;
+          @(posedge `PCK); while (!pready && n < 200) begin @(posedge `PCK); n = n+1; end if (n >= 200) nhang = nhang+1; #1 psel = 0; penable = 0; pwrite = 0;
+        end
+      join
+      apb_r(16'h058, r); if (nhang == 0) rdx(64, 1, x); if (r != 100 + k || x[63:0] != 64'h1122_3344_0000_0000 + k) ok_r = 0;
+      if (nhang != 0) k = 32;
+    end
+    ctl(ok_a, "the reset is asserted without a clock edge"); ctl(nrel >= 32 || nhang != 0, "every release seen");
+    $display("    releases %0d, away from the clock edge: core %0d, APB %0d", nrel, nbadc, nbada);
+    req(nbadc == 0, "core reset is released with the core clock"); req(nbada == 0, "APB reset is released with the APB clock");
+    req(nhang == 0, "AXI and APB accesses right after the release are answered"); req(ok_r, "and their data is written");
+    reset; key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768); fin(900000); rdx(768, 8, x); ctl(sts[8] && err == 0 && x[511:0] == V_ES, "a signature after the resets equals RFC 8032"); end endtask
+
+  // F-02 (REQ-IF-005): a build with PARA_EN_WIN 0 has no path from the CSR window to the buffer
+  task t13; begin
+    $display("F-02 data window with PARA_EN_WIN 0"); reset; apb_r(16'h024, r); ctl(r[4] == `WINP, "capability bit of the window"); ctl(`WINP == 0, "build without the window");
+    wr(0, 1, 64'h0123_4567_89AB_CDEF); apb_w(16'h090, 0); apb_w(16'h094, 32'hDEAD_BEEF); repeat (4) @(posedge clk);
+    rdx(0, 1, x); req(x[63:0] == 64'h0123_4567_89AB_CDEF, "a window write does not change the buffer"); wr(0, 1, 64'h0123_4567_89AB_CDEF);
+    apb_r(16'h090, r); req(r == 0, "the window address is not advanced by a write"); apb_w(16'h090, 0); apb_r(16'h098, r); req(r == 0, "a window read gives 0");
+    apb_r(16'h098, r); req(r == 0, "a second window read gives 0"); apb_r(16'h090, r); req(r == 0, "the window address is not advanced by a read");
+    apb_w(16'h090, 32'h1FFFF); apb_r(16'h090, r); req(r == 0, "the window address ignores a write"); apb_w(16'h090, BUF); apb_w(16'h094, 1); apb_r(16'h098, r); apb_r(16'h078, err); req(err == 0, "no buffer overflow flag from the window"); clr;
+    key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768); apb_w(16'h094, 1); apb_r(16'h078, err); req(err == 0, "no busy flag from the window");
+    fin(900000); rdx(768, 8, x); ctl(sts[8] && x[511:0] == V_ES, "signature through the AXI port equals RFC 8032"); end endtask
 `else
   integer lat_b, w;
   task t6; begin
@@ -291,7 +339,7 @@ module tb_top_rev;
 `ifdef CFG_LAT
     t6;
 `else
-    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; default: ; endcase
+    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; 12: t12; 13: t13; default: ; endcase
 `endif
     if (nctl != 0) $display("RESULT: FAIL (%0d control checks failed)", nctl); else if (nbug != 0) $display("RESULT: FAIL (%0d requirement checks failed)", nbug); else $display("RESULT: PASS");
     $finish; end

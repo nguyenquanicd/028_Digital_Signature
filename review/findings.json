@@ -17,7 +17,7 @@
       "engineer_confirmation": "Fix RTL",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, not fixed"
+      "resolution": "Fixed in the RTL 2026-12-26 (DEC-070); tb_top_rev test 13"
     },
     {
       "id": "F-51",
@@ -71,7 +71,7 @@
       "engineer_confirmation": "Fix RTL",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, not fixed. No synchronizer is in the RTL; the SoC must supply synchronized resets until then"
+      "resolution": "Fixed in the RTL 2026-12-26 (DEC-069, m_vlsit_dsig_rst); tb_top_rev test 12"
     },
     {
       "id": "F-55",
@@ -107,7 +107,7 @@
       "engineer_confirmation": "Fix RTL",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, not fixed"
+      "resolution": "Fixed in the RTL 2026-12-26 (DEC-071); run_params.py, 17 new illegal cases"
     },
     {
       "id": "F-52",

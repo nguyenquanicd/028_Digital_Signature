@@ -49,6 +49,7 @@ BUILDS = {
     'p1min': ('p1', ['-DCSR_ASYNC=1', '-DTB_CAP_KEX=489', '-DTB_PREHASH=0', '-DTB_LOCK=0', '-DTB_LOG=0', '-DTB_VAS=0', '-DTB_HYBRID=0', '-DTB_DPA_EC=1', '-DTB_DPA_PQ=1', '-DTB_NONCE=1'], {'v': ['+VARIANT', '+SEED=5', '+N=300']}),
     'p1pre': ('p1', ['-DCSR_ASYNC=0', '-DTB_PURE=0', '-DTB_LOCK=0', '-DTB_HYBRID=0', '-DTB_NONCE=0'], {'v': ['+VARIANT', '+SEED=6', '+N=300']}),
     'axi': ('axi', [], {'r': []}),
+    'axi_aw32': ('axi', ['-DTB_AW=32'], {'r': []}),
     'axi_wide': ('axi', ['-DTB_BUFB=65536', '-DTB_NRND=400'], {'r': []}),
     'hash_ext': ('hash_ext', [], {'r': ['+VEC=' + S + '/hash_ext.txt']}),
     'helpers': ('helpers', [], {'s5': [], 's6': ['+SEED=6']}),
@@ -81,7 +82,9 @@ BUILDS = {
     'top_cfg': ('top_cfg', [], {'s1': [], 's2': ['+SEED=2']}),
     'top_if': ('top_if', [], {'s1': [], 's2': ['+SEED=2']}),
     'top_sys': ('top_sys', [], {'r': ['+DIR=' + S + '/sys']}),
-    'top_rev': ('top_rev', [], {'t%d' % t: ['+T=%d' % t] for t in (1, 3, 4, 5, 7, 8, 9, 10, 11)}),
+    'top_rev': ('top_rev', [], {'t%d' % t: ['+T=%d' % t] for t in (1, 3, 4, 5, 7, 8, 9, 10, 11, 12)}),
+    'top_rev_acsr': ('top_rev', ['-DCFG_ACSR'], {'t12': ['+T=12']}),
+    'top_rev_nowin': ('top_rev', ['-DCFG_NOWIN'], {'t13': ['+T=13']}),
     'top_rev_rng': ('top_rev', ['-DCFG_RNG'], {'t2': ['+T=2', '+K0=0', '+K1=3']}),
     'top_rev_lat': ('top_rev', ['-DCFG_LAT'], {'t6': []}),
 }

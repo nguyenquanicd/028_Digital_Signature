@@ -14,10 +14,12 @@
 ../../000_Common/rtl_cells/VLSIT_CELL_SYNC_3FF_SN.sv
 ../../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_RN.sv
 ../../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_SN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_TIEH.sv
 
 // Library wrappers (000_Common/rtl_lib) and the synchronous FIFO memory (002_SyncFIFO)
 ../../000_Common/rtl_lib/m_vlsit_sfifo_ram_macro.sv
 ../../000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv
+../../000_Common/rtl_lib/m_vlsit_rst_sync.sv
 ../../002_SyncFIFO/rtl/m_vlsit_sfifo_mem.sv
 
 // Hash cores of the IP 019 (SHA-256, SHA-512, Keccak, padder)
@@ -50,4 +52,5 @@ m_vlsit_dsig_axi.sv
 m_vlsit_dsig_key.sv
 m_vlsit_dsig_drbg.sv
 m_vlsit_dsig_rng.sv
+m_vlsit_dsig_rst.sv
 m_vlsit_dsig_top.sv

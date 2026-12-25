@@ -81,7 +81,7 @@ M = [
     ('B07', BUF, "assign w_sel_eng_wr = i_busy & i_eng_wr_en;", "assign w_sel_eng_wr = 1'b0;", 'section 10.5 the engines write while busy'),
     ('B08', BUF, "reg_err_busy   <= w_win_wr_ev & i_busy;", "reg_err_busy   <= 1'b0;", 'ERR-012 window write while busy'),
     ('B09', BUF, "reg_err_ovf    <= (w_win_wr_ev | w_win_rd_ev) & ~w_win_inr & ~i_busy;", "reg_err_ovf    <= (w_win_wr_ev) & ~w_win_inr & ~i_busy;", 'ERR-006 window read outside the buffer'),
-    ('B10', BUF, "assign o_win_addr_we    = reg_win_wr_pend | w_win_rd_ok;", "assign o_win_addr_we    = reg_win_wr_pend;", 'section 10.5 the address advances after a read'),
+    ('B10', BUF, "assign o_win_addr_we    = ~PARA_EN_WIN[0] | reg_win_wr_pend | w_win_rd_ok;", "assign o_win_addr_we    = ~PARA_EN_WIN[0] | reg_win_wr_pend;", 'section 10.5 the address advances after a read'),
     # key agreement and the wipe of the shared secret (REQ-FUNC-013, DEC-054); these run in the build with TB_CAP_KEX 0x1A0
     ('M41', CTL, "      LPARA_OP_KEX:  w_f_opuns = w_f_opuns | ~PARA_CAP_KEX[w_alg_idx5];",
      "      LPARA_OP_KEX:  w_f_opuns = 1'b1;", 'REQ-FUNC-013 key agreement refused although built'),

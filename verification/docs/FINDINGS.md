@@ -76,6 +76,24 @@ Both tests of `tests/top/tb_top_rev.sv` fail on the RTL before the correction an
 
 Known limit: a start and a clear in the same write at busy 0 start the operation; the clear then resets the flags but does not wipe a pending shared secret.
 
+## 3e. PB-11, F-01, F-02 and F-03 of the review (corrected 2026-12-26)
+
+Every test below fails on the RTL before the correction and passes after it; `run_mutants.py` M58 to M65 put single faults back.
+
+| No. | Specification says | RTL did | Fix | Tests |
+|---|---|---|---|---|
+| F-01 | Section 7.3, DEC-027: release of each reset synchronized to its clock | The reset pins went directly to all flip-flops | `m_vlsit_dsig_rst`: a library synchronizer per domain, and guard flags for the bus accesses that start during the release (DEC-069) | `tb_top_rev` test 12, both clock builds |
+| F-02 | REQ-IF-005, section 4: no window with `PARA_EN_WIN` 0 | The CSR could read and write the buffer | `m_vlsit_dsig_buf` has the parameter; events, address and read data are 0 (DEC-070) | `tb_top_rev` test 13 |
+| F-03 | REQ-PARAM-001: illegal values stop elaboration | 17 illegal cases elaborated | Ten checks in the top (DEC-071) | `run_params.py` |
+| PB-11 | REQ-IF-002: a burst past the window end gets SLVERR | With `PARA_AXI_AW` 32 the end address wrapped at 2^32 and the burst reached the last words of the buffer | End addresses of 33 bits | `tb_axi`, `-DTB_AW=32` |
+
+Test faults found by the same work: `tb_axi` used `d_rd` before its declaration, so this Verilator version did not compile it; `run_params.py`
+did not set `VERILATOR_ROOT` and every case failed when the variable was not set by the caller. Both are corrected.
+
+Lint: the synchronizer cell of the library (`000_Common`) brings 8 warnings of its simulation model (blocking assignments, unused parameters)
+and, with `VLSIT_SYNTHESIS`, two SYNCASYNCNET notes, which are the nature of a reset synchronizer (the last flip-flop drives asynchronous
+resets). The files of this IP have no new warning.
+
 ## 4. Not verified in this phase
 
 - Saturation of the counters at 0xFFFFFFFF (about 4 billion operations; needs a force or a formal check).

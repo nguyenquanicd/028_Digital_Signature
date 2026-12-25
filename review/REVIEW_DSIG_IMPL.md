@@ -32,7 +32,7 @@ Details, triggers and fixes are in `vlsit_impl_2026-12-23.md` and `vlsit_spec_20
 | PB-08 | Minor | A refused AXI burst does not raise the error interrupt | rtl/m_vlsit_dsig_top.sv:839, rtl/m_vlsit_dsig_ctl.sv:875 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Fixed in the RTL 2026-12-25 (DEC-068); tb_top_rev test 11 |
 | PB-09 | Minor | Polling dsig_rng.ready after a reseed never ends after reset | rtl/m_vlsit_dsig_rng.sv:144, rtl/m_vlsit_dsig_rng.sv:225 | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-066): seeding is deferred, S06 and IN06 do not wait for ready. The register text of dsig_rng.ready is still to be aligned |
 | PB-10 | Minor | An abort in the DRBG health test can latch a false health failure | rtl/m_vlsit_dsig_drbg.sv:303, rtl/m_vlsit_dsig_rng.sv:314 | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e with PB-02 (DEC-063) |
-| PB-11 | Minor | AXI range check wraps when PARA_AXI_AW is 32 | rtl/m_vlsit_dsig_axi.sv:166 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| PB-11 | Minor | AXI range check wraps when PARA_AXI_AW is 32 | rtl/m_vlsit_dsig_axi.sv:166 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Fixed in the RTL 2026-12-26 (33-bit end address); tb_axi with PARA_AXI_AW 32 |
 | PB-12 | Minor | Prehash form is accepted but run as pure for Ed25519, Ed25519ctx and Ed448 | rtl/m_vlsit_dsig_ctl.sv:492 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
 | PB-13 | Observation | A window write that meets an AXI write is lost | rtl/m_vlsit_dsig_buf.sv:187 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed. The defect was found by reading and was not shown in a simulation |
 | PB-14 | Observation | A write burst ends on WLAST without checking AWLEN | rtl/m_vlsit_dsig_axi.sv:228 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
@@ -42,9 +42,9 @@ Details, triggers and fixes are in `vlsit_impl_2026-12-23.md` and `vlsit_spec_20
 | PB-53 | Major | Done is defined before the buffer can be read | section 10.1 rows ENUM_ST_RESULT and ENUM_ST_CLEAR, steps S15 and S17 | fix | Update document | Nguyen Quan | 2026-12-23 | Specification updated in 3aa6c5e (DEC-059) |
 | PB-54 | Minor | The clear command is undefined while busy and with two secrets | OP-010, REQ-SEC-008, step KX05 | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-061, DEC-067); the RTL part, PB-07, is fixed |
 | PB-55 | Minor | The reseed sequence waits for something no block is told to do | steps S06 and IN06, OP-007 | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-066): seeding is deferred. The register text of dsig_rng.ready is still to be aligned |
-| F-01 | Major | Reset synchronizers required by DEC-027 are missing | spec section 7.3 and DEC-027; rtl/m_vlsit_dsig_top.sv:995, rtl/m_vlsit_dsig_top.sv:639 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed. No synchronizer is in the RTL; the SoC must supply synchronized resets until then |
-| F-02 | Minor | PARA_EN_WIN = 0 does not remove the data window | spec section 4, REQ-IF-005; rtl/m_vlsit_dsig_top.sv:746 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
-| F-03 | Minor | Several illegal parameter values pass elaboration | spec section 8, REQ-PARAM-001; rtl/m_vlsit_dsig_top.sv:334 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| F-01 | Major | Reset synchronizers required by DEC-027 are missing | spec section 7.3 and DEC-027; rtl/m_vlsit_dsig_top.sv:995, rtl/m_vlsit_dsig_top.sv:639 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Fixed in the RTL 2026-12-26 (DEC-069, m_vlsit_dsig_rst); tb_top_rev test 12 |
+| F-02 | Minor | PARA_EN_WIN = 0 does not remove the data window | spec section 4, REQ-IF-005; rtl/m_vlsit_dsig_top.sv:746 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Fixed in the RTL 2026-12-26 (DEC-070); tb_top_rev test 13 |
+| F-03 | Minor | Several illegal parameter values pass elaboration | spec section 8, REQ-PARAM-001; rtl/m_vlsit_dsig_top.sv:334 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Fixed in the RTL 2026-12-26 (DEC-071); run_params.py, 17 new illegal cases |
 | F-04 | Minor | No lint, RDC, library synthesis or STA evidence | lint/, rdc/ and syn/ folders (each holds only .gitkeep); verification/docs/SYNTH.md line 3 | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. Verilator lint was run (no new warning); a library, STA and a CDC/RDC tool are missing (TBD-012) |
 | F-05 | Minor | The tests pass over the main defects of this review | tb_rng_drbg.sv line 32, tb_top_ec.sv line 169, TEST_REVIEW.md line 59, tb_tests.svh line 682 | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Tests added for PB-01 to PB-06 (3aa6c5e), PB-07 and PB-08 (2026-12-25) |
 | F-06 | Minor | The 64-bit multiplier is very large and purely generic so far | verification/docs/SYNTH.md table, row mmul64; REQ-PPA-001 | none | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. No change now; the area must be judged with a library synthesis (TBD-012) |
@@ -251,9 +251,9 @@ Details, triggers and fixes are in `vlsit_impl_2026-12-23.md` and `vlsit_spec_20
 
 ## 18. Integration effort and bring-up / Công sức tích hợp và bring-up
 
-**EN.** Until F-01 and F-53 are settled, the SoC must supply synchronized resets and restrict the AXI port.
+**EN.** F-01 is fixed (2026-12-26): the resets are synchronized inside the IP. Until F-53 is settled, the SoC must restrict the AXI port.
 
-**VI.** Khi F-01 và F-53 chưa xử lý, SoC phải cấp reset đã đồng bộ và giới hạn truy cập port AXI.
+**VI.** F-01 đã sửa (2026-12-26): reset được đồng bộ bên trong IP. Khi F-53 chưa xử lý, SoC phải giới hạn truy cập port AXI.
 
 ## 19. Market position / Vị thế thị trường
 

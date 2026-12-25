@@ -1,6 +1,6 @@
 # Injected faults for the tests written for code coverage
 
-`verification/env/misc/run_mutants.py M25 ... M57`: each fault is put into a copy of the RTL; its test must fail. Runs of 2026-12-23, 2026-12-24 and 2026-12-26.
+`verification/env/misc/run_mutants.py M25 ... M65`: each fault is put into a copy of the RTL; its test must fail. Runs of 2026-12-23, 2026-12-24 and 2026-12-26.
 
 | Fault | File | Test | Result | First failing check |
 |---|---|---|---|---|
@@ -37,5 +37,13 @@
 | M55 | m_vlsit_dsig_ctl.sv | top_rev/t10 | caught | REQUIRE FAIL: clear in the middle of an agreement: secret wiped when busy falls |
 | M56 | m_vlsit_dsig_ctl.sv | top_rev/t10 | caught | REQUIRE FAIL: the cleared operation gives no done event |
 | M57 | m_vlsit_dsig_ctl.sv | top_rev/t11 | caught | REQUIRE FAIL: ERR-007: dsig_irq_raw.err is set, no other event |
+| M58 | m_vlsit_dsig_rst.sv | top_rev/t12 | caught | REQUIRE FAIL: core reset is released with the core clock |
+| M59 | m_vlsit_dsig_rst.sv | top_rev/t12 | caught | REQUIRE FAIL: AXI and APB accesses right after the release are answered |
+| M60 | m_vlsit_dsig_rst.sv | top_rev/t12 | caught | REQUIRE FAIL: AXI and APB accesses right after the release are answered |
+| M61 | m_vlsit_dsig_axi.sv | axi_aw32/r | caught | FAIL: write: bresp |
+| M62 | m_vlsit_dsig_axi.sv | axi_aw32/r | caught | FAIL: read: rresp |
+| M63 | m_vlsit_dsig_buf.sv | top_rev_nowin/t13 | caught | REQUIRE FAIL: a window write does not change the buffer |
+| M64 | m_vlsit_dsig_buf.sv | top_rev_nowin/t13 | caught | REQUIRE FAIL: a window read gives 0 |
+| M65 | m_vlsit_dsig_buf.sv | top_rev_nowin/t13 | caught | REQUIRE FAIL: the window address ignores a write |
 
-33 of 33 caught. M54 to M57 put single faults into the corrections of PB-07 and PB-08. M51 to M53 are the RTL before the corrections of PB-16 to PB-18; M25 to M50 ran on the RTL before these corrections. The parity test `tb_par` and the illegal state tests inject their faults themselves.
+41 of 41 caught. M58 to M65 put single faults into the corrections of F-01, PB-11 and F-02. The first form of M64 (window read event not masked) was not caught and was replaced: with the window address held at 0 this event has no effect on any output. M54 to M57 put single faults into the corrections of PB-07 and PB-08. M51 to M53 are the RTL before the corrections of PB-16 to PB-18; M25 to M50 ran on the RTL before these corrections. The parity test `tb_par` and the illegal state tests inject their faults themselves.

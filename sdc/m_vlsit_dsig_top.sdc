@@ -59,10 +59,11 @@ set_output_delay $OUT_CORE -clock CLK_CORE [get_ports {o_dma_in_req o_dma_out_re
 # Interrupt and alarm (CLK-CORE)
 set_output_delay $OUT_CORE -clock CLK_CORE [get_ports {o_irq o_alarm}]
 
-# Resets (section 7.3): asynchronous assertion, release synchronized to the own clock. They are timed against their clock
-# (recovery and removal of the asynchronous-reset flip-flops), so no false path is set on them.
-set_input_delay $IN_CORE -clock CLK_CORE [get_ports i_rst_n_core]
-set_input_delay $IN_APB  -clock $APB_CLK [get_ports i_rst_n_apb]
+# EXC-003 (section 17.1.3): the reset pins have no phase relation to the clocks. Each pin only reaches the asynchronous reset
+# input of the synchronizer of its clock domain (u_rst, library cell m_vlsit_rst_sync), so the paths that start at the pins are
+# false. The outputs of the synchronizers are timed: recovery and removal of all other flip-flops against their own clock.
+set_false_path -from [get_ports i_rst_n_core]
+set_false_path -from [get_ports i_rst_n_apb]
 
 # INTEGRATOR: set_clock_uncertainty, set_clock_latency, set_clock_transition, set_driving_cell, set_load, max transition,
 # capacitance and fanout come from the technology library and the SoC (section 17.1.1 and 17.1.2).

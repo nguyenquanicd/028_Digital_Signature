@@ -134,6 +134,15 @@ MUT['M54'] = ('m_vlsit_dsig_ctl.sv', "        reg_clr_pend <= 1'b1;", "        r
 MUT['M55'] = ('m_vlsit_dsig_ctl.sv', "ENUM_ST_IDLE: o_busy = reg_clr_pend;", "ENUM_ST_IDLE: o_busy = 1'b0;", None, 'cov:top_rev/t10')
 MUT['M56'] = ('m_vlsit_dsig_ctl.sv', "w_clr_exit & reg_done_pend & ~w_clr_req;", "w_clr_exit & reg_done_pend;", None, 'cov:top_rev/t10')
 MUT['M57'] = ('m_vlsit_dsig_ctl.sv', "(i_axi_err ? LPARA_ERRF_BUSERR[11:0] : 12'd0)", "12'd0", None, 'cov:top_rev/t11')
+# F-01, PB-11, F-02 of the review of 2026-12-23
+MUT['M58'] = ('m_vlsit_dsig_rst.sv', ".i_clk_dst   (i_clk_core),", ".i_clk_dst   (~i_clk_core),", None, 'cov:top_rev/t12')
+MUT['M59'] = ('m_vlsit_dsig_rst.sv', "assign o_core_rdy = reg_core_rdy;", "assign o_core_rdy = 1'b1;", None, 'cov:top_rev/t12')
+MUT['M60'] = ('m_vlsit_dsig_rst.sv', "assign o_apb_seen = reg_apb_seen;", "assign o_apb_seen = 1'b1;", None, 'cov:top_rev/t12')
+MUT['M61'] = ('m_vlsit_dsig_axi.sv', "(w_wend > {1'b0, PARA_BUF_BYTES})", "(w_wend[31:0] > PARA_BUF_BYTES)", None, 'cov:axi_aw32/r')
+MUT['M62'] = ('m_vlsit_dsig_axi.sv', "(w_rend > {1'b0, PARA_BUF_BYTES})", "(w_rend[31:0] > PARA_BUF_BYTES)", None, 'cov:axi_aw32/r')
+MUT['M63'] = ('m_vlsit_dsig_buf.sv', "assign w_win_wr_ev = PARA_EN_WIN[0] & i_reg_wr_en &", "assign w_win_wr_ev = i_reg_wr_en &", None, 'cov:top_rev_nowin/t13')
+MUT['M64'] = ('m_vlsit_dsig_buf.sv', "reg_win_sel    <= PARA_EN_WIN[0] & ~(", "reg_win_sel    <= ~(", None, 'cov:top_rev_nowin/t13')
+MUT['M65'] = ('m_vlsit_dsig_buf.sv', "assign o_win_addr_we    = ~PARA_EN_WIN[0] | reg_win_wr_pend", "assign o_win_addr_we    = reg_win_wr_pend", None, 'cov:top_rev_nowin/t13')
 
 
 def mutate(m):

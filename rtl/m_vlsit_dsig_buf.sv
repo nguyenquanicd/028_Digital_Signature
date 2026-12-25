@@ -32,6 +32,10 @@ module m_vlsit_dsig_buf #(
   // Parameter values: 0 RTL array or 1 SRAM macro; default is 0.
   // Parameter unit: none
   parameter logic [31:0] PARA_BUF_USE_MACRO = 0,
+  // Parameter Description: build the CSR data window; with 0 no CSR access reaches the buffer.
+  // Parameter values: 0 or 1; default is 1.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_EN_WIN = 1,
   // Parameter Description: CSR byte offset of the window write register dsig_win_wr.
   // Parameter values: must equal the offset of dsig_win_wr in the CSR workbook; default is 0x94.
   // Parameter unit: byte
@@ -133,13 +137,14 @@ module m_vlsit_dsig_buf #(
   logic                    reg_err_busy;
   logic                    reg_win_wr_pend;
 
-  // Window event decode: a successful CSR write or read of the window data register.
-  assign w_win_wr_ev = i_reg_wr_en & (i_reg_wr_addr == PARA_WIN_WR_OFF[15:0]);
-  assign w_win_rd_ev = i_reg_rd_en & (i_reg_rd_addr == PARA_WIN_RD_OFF[15:0]);
+  // Window event decode: a successful CSR write or read of the window data register. Without the
+  // window (PARA_EN_WIN 0) there is no event, the window address is 0 and the read data stays 0.
+  assign w_win_wr_ev = PARA_EN_WIN[0] & i_reg_wr_en & (i_reg_wr_addr == PARA_WIN_WR_OFF[15:0]);
+  assign w_win_rd_ev = PARA_EN_WIN[0] & i_reg_rd_en & (i_reg_rd_addr == PARA_WIN_RD_OFF[15:0]);
 
   // Window address split: the window address is a byte address; bits 16:2 select a 32-bit group.
   // The word address of the buffer drops the group bits that lie inside one buffer word.
-  assign w_win_idx32 = i_win_addr[16:2];
+  assign w_win_idx32 = PARA_EN_WIN[0] ? i_win_addr[16:2] : 15'd0;
   assign w_win_grp   = {17'd0, w_win_idx32} & LPARA_GRP_MASK;
   assign w_win_waddr = $bits(w_win_waddr)'({17'd0, w_win_idx32} >> LPARA_GRP_B);
 
@@ -151,8 +156,9 @@ module m_vlsit_dsig_buf #(
   // Hardware load of the window address: add 4 after every accepted window access. A window write
   // is performed one cycle after its register event, because the window data register of the CSR
   // loads at the end of the event cycle; the address is added after that write (DEC-039).
-  assign o_win_addr_we    = reg_win_wr_pend | w_win_rd_ok;
-  assign o_win_addr_wdata = $bits(o_win_addr_wdata)'(i_win_addr + $bits(i_win_addr)'(LPARA_WIN_STEP));
+  // Without the window the load of 0 is always active: the address register reads 0 and ignores writes.
+  assign o_win_addr_we    = ~PARA_EN_WIN[0] | reg_win_wr_pend | w_win_rd_ok;
+  assign o_win_addr_wdata = PARA_EN_WIN[0] ? $bits(o_win_addr_wdata)'(i_win_addr + $bits(i_win_addr)'(LPARA_WIN_STEP)) : '0;
 
   // Window write data: the 32-bit value is replicated over the word and only the four lanes of
   // the selected 32-bit group are enabled.
@@ -268,7 +274,7 @@ module m_vlsit_dsig_buf #(
       reg_axi_rd_ok  <= w_sel_axi_rd;
       reg_axi_rd_rej <= i_busy & i_axi_rd_en;
       reg_axi_wr_rej <= i_busy & i_axi_wr_en;
-      reg_win_sel    <= ~(w_sel_eng_rd | w_sel_axi_rd);
+      reg_win_sel    <= PARA_EN_WIN[0] & ~(w_sel_eng_rd | w_sel_axi_rd);
       reg_win_inr    <= w_win_inr;
       reg_win_grp    <= w_win_grp[1:0];
       reg_err_ovf    <= (w_win_wr_ev | w_win_rd_ev) & ~w_win_inr & ~i_busy;

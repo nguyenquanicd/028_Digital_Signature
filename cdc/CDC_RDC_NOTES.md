@@ -39,6 +39,10 @@ synchronizer on them by design, the SoC drives them from CLK-CORE.
 | RST-CORE | `i_rst_n_core` | CLK-CORE logic and the register side of the CSR |
 | RST-APB | `i_rst_n_apb` | the APB side of the CSR |
 
+Both pins are asynchronous inputs. `m_vlsit_dsig_rst` synchronizes the release of each one to the clock of its domain with the library cell
+`m_vlsit_rst_sync` (DEC-069); all flip-flops of the IP are reset by its two outputs. The scan variant of the cell is not used because the IP
+has no test-mode input. The two domains leave reset in different cycles; the guard flags of the same block hold off the first bus access.
+
 RST-APB alone in the middle of a CSR write clears the request toggle; the register side writes only on a rising edge of the
 synchronized request, so a reset cannot create a write, and the pending write is either complete or not done. RST-CORE alone
 while the APB side waits for an acknowledge: the register side restarts with its delayed request at 0 and sees the still-high

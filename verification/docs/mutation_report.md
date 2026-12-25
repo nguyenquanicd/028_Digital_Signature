@@ -3,7 +3,7 @@
 Bugs injected into copies of the RTL (the delivered RTL is unchanged). CAUGHT = a failed check or assertion other than an
 OPEN-n check (decision of the designer pending) or a run that did not finish.
 
-Caught 55 of 55. M12, M14, M16, M18, M45, M48, M49, M55 were run again on 2026-12-26 after the corrections of PB-07 and PB-08 (patterns of M12, M16, M45 and M55 adapted to the RTL) (pattern corrected or test added); the others come from the previous full run.
+Caught 55 of 55. M12, M14, M16, M18, M45, M48, M49, M55 were run again on 2026-12-26 after the corrections of PB-07 and PB-08 (patterns of M12, M16, M45 and M55 adapted to the RTL) (pattern corrected or test added); B01 to B10 were run again on 2026-12-26 after the correction of F-02 (pattern of B10 adapted); the others come from the previous full run.
 
 | ID | Requirement broken | Result | Failed checks | Assertion failures | First failure |
 |---|---|---|---:|---:|---|

@@ -253,6 +253,7 @@ The IP is a control block, a shared hash engine and three signature engines arou
 | m_vlsit_sha_eng | Shared block-level hash engine: wrapper in this IP around the SHA-2 and Keccak cores of 019 (DEC-020) | Hash stream sequencer | CLK-CORE | Hash state |
 | m_vlsit_dsig_harb | Arbiter that gives the hash engine to one engine at a time | Engines, hash engine | CLK-CORE | Grant register |
 | m_vlsit_dsig_rng | Random source: entropy port or hash-based generator | Entropy port, hash arbiter, engines | CLK-CORE | Generator state |
+| m_vlsit_dsig_rst | Reset synchronizer of each clock domain and the guard flags of the bus ports (DEC-027, DEC-069) | Reset pins, APB select | CLK-CORE, CLK-APB | Synchronizers, two guard flags |
 
 ### 5.2 Block diagram
 
@@ -890,6 +891,8 @@ No other crossing exists: every other block is in CLK-CORE.
 
 A reset of RST-CORE during an operation abandons the operation and clears the secret state (REQ-RESET-002); the CSR status is reset by RST-APB. When the clocks are the same (`PARA_CSR_ASYNC` is 0) the integrator shall assert both resets together. A software reset command is defined in the CSR workbook (section 11). Warm, partial and retention reset are not supported: state retention is excluded to avoid a retained secret.
 
+**Release of the resets (DEC-027, DEC-069).** `m_vlsit_dsig_rst` holds one library synchronizer `m_vlsit_rst_sync` (2 stages) per domain. The reset pins may be released at any time; the clock of the domain shall run, because the blocks leave reset only after a few edges of it. A bus access may start immediately after the release of the pins: the AXI4 address channels show ready 0 until the first core clock edge after the internal release, and an APB4 transfer that began earlier is taken with wait states when the CSR has left reset. No access is lost and no waiting time is needed in software.
+
 ### 7.4 Power intent (if applicable)
 
 **N/A:** this version defines no power domain, isolation or retention behavior of its own, because the SoC defines the power domains and the secret registers are cleared on reset. The user has not been asked about power intent; it is recorded as ASM-011.
@@ -926,19 +929,19 @@ Parameters use `parameter logic [31:0] PARA_NAME`; each has the three comment li
 | PARA_OP_KEX | Algorithms with key agreement built (DEC-054) | 0 | Bit mask indexed by algorithm: bit 0 X25519, bit 3 X448, bits 5 to 8 ECDH on P-256, P-384, P-521, secp256k1 | Only these bits; a bit needs its algorithm built (X25519 needs `PARA_EN_ED25519`, X448 needs `PARA_EN_ED448`); needs `PARA_EN_KEYIF` or `PARA_EN_KEYREG` | Key-agreement programs in the ROM, operation code 3, `dsig_cap_kex`, the wipe of the shared secret |
 | PARA_EN_PURE | Pure message form | 1 | 0 or 1 | At least one of `PARA_EN_PURE`, `PARA_EN_PREHASH` shall be 1 | Message buffer use |
 | PARA_EN_PREHASH | Prehash message form | 1 | 0 or 1 | Same | Digest input |
-| PARA_BUF_BYTES | Size of the message buffer | 1024 | 64 to 65536 bytes | Large enough for the largest signature and public key of a built algorithm (section 9) | Memory size |
+| PARA_BUF_BYTES | Size of the message buffer | 1024 | 64 to 65536 bytes | Multiple of 8; large enough for the largest signature and public key of a built algorithm (section 9) | Memory size |
 | PARA_EN_AXI | Build the AXI4 subordinate port | 0 | 0 or 1 | At least one of `PARA_EN_AXI`, `PARA_EN_WIN` shall be 1 | AXI4 ports present |
 | PARA_AXI_DW | AXI4 data width | 64 | 32, 64 or 128 | Needs `PARA_EN_AXI` = 1 | Data path width |
-| PARA_AXI_AW | AXI4 address width | 16 | 12 to 32 | Needs `PARA_EN_AXI` = 1 | Address width |
+| PARA_AXI_AW | AXI4 address width | 16 | 12 to 32 | Needs `PARA_EN_AXI` = 1; 2^`PARA_AXI_AW` shall be at least `PARA_BUF_BYTES` | Address width |
 | PARA_AXI_IDW | AXI4 id width | 4 | 1 to 16 | Needs `PARA_EN_AXI` = 1 | Id width |
 | PARA_EN_DMA | Build the DMA request and acknowledge lines | 0 | 0 or 1 | Needs `PARA_EN_AXI` = 1 | DMA ports present |
-| PARA_EN_WIN | Build the CSR data window | 1 | 0 or 1 | At least one of `PARA_EN_AXI`, `PARA_EN_WIN` shall be 1 | Window registers |
+| PARA_EN_WIN | Build the CSR data window | 1 | 0 or 1 | At least one of `PARA_EN_AXI`, `PARA_EN_WIN` shall be 1 | Window path. With 0 no CSR access reaches the buffer and the window registers read 0 and ignore writes (DEC-070) |
 | PARA_EN_KEYIF | Build the key input port | 0 | 0 or 1 | At least one of `PARA_EN_KEYIF`, `PARA_EN_KEYREG` shall be 1 when any signing or key-generation operation is built | Key ports present |
 | PARA_EN_KEYREG | Build the write-only key register | 0 | 0 or 1 | Same | Key CSR registers |
 | PARA_KEY_SRC | Key source when both sources are built (DEC-051) | 2 | 0 key input port, 1 key registers, 2 key registers when any register word is not zero and the port otherwise | Only used when `PARA_EN_KEYIF` and `PARA_EN_KEYREG` are both 1; a source that is not built is never selected | Key intake |
 | PARA_RNG_SRC | Random source | 0 | 0 external entropy input used directly, 1 hash-based generator seeded by the entropy input | 1 needs the SHA-512 core in the hash engine | Random block |
 | PARA_ECDSA_NONCE | ECDSA nonce mode | 0 | 0 random, 1 deterministic (RFC 6979), 2 selected by CSR | Needs an ECDSA curve built | Nonce generation |
-| PARA_EN_VAS | Verify-after-sign | 0 | 0 or 1 | Needs a built signing path and its verification path | Extra verification |
+| PARA_EN_VAS | Verify-after-sign | 0 | 0 or 1 | Needs a built signing path, and the verification path of every algorithm in `PARA_OP_SIGN` | Extra verification |
 | PARA_EN_DPA_EC | Masking of elliptic-curve operations | 0 | 0 or 1 | Needs an elliptic-curve algorithm built and a random source | Masking hardware |
 | PARA_EN_DPA_PQ | Masking of the linear secret products of ML-DSA signing (DEC-049) | 0 | 0 or 1 | Needs an ML-DSA set built | Signing time (mask generation per product) |
 | PARA_EN_HYBRID | Hybrid verification | 0 | 0 or 1 | Needs Ed25519 verification and one ML-DSA set with verification | Policy field |
@@ -957,7 +960,7 @@ Parameters use `parameter logic [31:0] PARA_NAME`; each has the three comment li
 | CFG-SIGNER | CFG-BOOT plus `PARA_OP_SIGN`, `PARA_EN_PURE` 1, `PARA_EN_AXI` 1, `PARA_EN_DMA` 1, `PARA_EN_KEYIF` 1, `PARA_EN_VAS` 1, `PARA_EN_DPA_EC` 1 | Signing, AXI4, key interface | CFG-BOOT plus AXI, key, random blocks | Lint, CDC, synthesis |
 | CFG-FULL | Every algorithm and every option set to 1 or to the full mask | All | All blocks | Lint, CDC, synthesis for the area bound |
 
-An illegal combination (every row of the "Dependencies" column) stops elaboration with an error message that names the parameter (REQ-PARAM-001). No port width changes with a runtime value; a port exists only when its parameter builds it.
+A value outside its range, a bit of a set mask that names no set, or an illegal combination (every row of the "Dependencies" column) stops elaboration with an error message that names the parameter (REQ-PARAM-001). No port width changes with a runtime value; a port exists only when its parameter builds it.
 
 ## 9. Data representation and arithmetic
 
@@ -2953,6 +2956,7 @@ Use statically bounded, zero-based generate loops and declare genvar in the gene
 |---|---|---|---|---|
 | m_vlsit_dsig_top | Structural top: ports, parameters, interconnect, named instances; parameter checks | System | CLK-CORE, CLK-APB | All ports of section 6.2 |
 | m_vlsit_csr_dsig | APB4 CSR generated from the workbook | m_vlsit_dsig_top / u_csr | CLK-APB, CLK-CORE | APB4, control and status signals |
+| m_vlsit_dsig_rst | Reset synchronizers and guard flags | m_vlsit_dsig_top / u_rst | CLK-CORE, CLK-APB | Resets, APB select |
 | m_vlsit_dsig_ctl | Control FSM, checks, status, counters and log, hybrid policy | m_vlsit_dsig_top / u_ctl | CLK-CORE | CSR signals, engine handshakes |
 | m_vlsit_dsig_axi | AXI4 subordinate, DMA lines | m_vlsit_dsig_top / u_axi | CLK-CORE | AXI4, buffer port |
 | m_vlsit_dsig_buf | Buffer memory and window path | m_vlsit_dsig_top / u_buf | CLK-CORE | Buffer port |
@@ -2975,7 +2979,7 @@ The first RTL phase delivered the generated CSR, the control block and the buffe
 | Module | File | Parameters of the module | Notes |
 |---|---|---|---|
 | m_vlsit_csr_dsig, m_vlsit_csr_sync | `rtl/csr/` | `PARA_ASYNCHRONOUS` | Generated by APB-CSR-Generator 3.6 from the workbook (not edited by hand). The generated module has one unused-signal lint warning: bits 2 and 0 of `i_apb_pprot`. The block alone applies the byte strobes when `i_slverr_en` is 0; `m_vlsit_dsig_top` drives them all to 1 in that case, which gives the whole-word write of section 11.4 (PB-17). |
-| m_vlsit_dsig_buf | `rtl/m_vlsit_dsig_buf.sv` | `PARA_BUF_BYTES`, `PARA_AXI_DW`, `PARA_BUF_USE_MACRO`, `PARA_WIN_WR_OFF`, `PARA_WIN_RD_OFF` | Byte lanes of `m_vlsit_sfifo_mem`; behavior in section 10.5. |
+| m_vlsit_dsig_buf | `rtl/m_vlsit_dsig_buf.sv` | `PARA_BUF_BYTES`, `PARA_AXI_DW`, `PARA_BUF_USE_MACRO`, `PARA_EN_WIN`, `PARA_WIN_WR_OFF`, `PARA_WIN_RD_OFF` | Byte lanes of `m_vlsit_sfifo_mem`; behavior in section 10.5. |
 | m_vlsit_dsig_ctl | `rtl/m_vlsit_dsig_ctl.sv` | Capability masks `PARA_CAP_ALG`, `PARA_CAP_KGEN`, `PARA_CAP_SIGN`, `PARA_CAP_VRFY`; feature enables `PARA_EN_PURE`, `PARA_EN_PREHASH`, `PARA_EN_LOCK`, `PARA_EN_LOG`, `PARA_EN_VAS`, `PARA_EN_HYBRID`, `PARA_EN_DPA_EC`, `PARA_EN_DPA_PQ`; `PARA_ECDSA_NONCE`; `PARA_BUF_BYTES`; set masks | Three-process Mealy FSM of section 10.1 (state register, next-state process, output process), check logic, run snapshot, lock, result and log processes. |
 
 Internal interfaces of `m_vlsit_dsig_ctl` (all CLK-CORE, active-high levels unless noted):
@@ -3007,6 +3011,7 @@ The second RTL phase delivered the remaining modules of section 14.2. Every file
 | m_vlsit_dsig_ec, m_vlsit_dsig_brd, m_vlsit_dsig_bwr, m_vlsit_dsig_ec_rom | `rtl/m_vlsit_dsig_ec*.sv`, `rtl/m_vlsit_dsig_brd.sv`, `rtl/m_vlsit_dsig_bwr.sv` | `PARA_WA`, `PARA_EN_DPA`, `PARA_MUL_W` | Elliptic-curve processor: 32 registers of 576 bits, modular multiply through m_vlsit_dsig_mmul for the odd moduli (bit-serial for n - 1 and 2^575), bit-serial reduce, scalar-multiply loop, byte reader and writer of the buffer; the ROM is generated from `verification/models/ec/ec_progs.py` (40 programs, 5983 instructions; each ECDSA signing program exists once more per SHA-2 hash for the RFC 6979 nonce, selected by the entry table). Ed25519, Ed25519ctx, Ed25519ph, Ed448 (with context), Ed448ph, ECDSA P-256, P-384, P-521, secp256k1: key generation, signing (ECDSA with a random nonce or the deterministic nonce of RFC 6979), verification, verify-after-sign. Ed25519ctx and Ed25519ph share curve number 6 (Ed25519 with the dom2 prefix); Ed448ph shares the Ed448 programs and differs by the flag read with `LDV`. |
 | m_vlsit_dsig_lat, m_vlsit_dsig_lat_rom | `rtl/m_vlsit_dsig_lat*.sv` | `PARA_WA`, `PARA_WORDS` | ML-DSA-44, 65, 87 (FIPS 204, pure form and pre-hash form HashML-DSA) on a 32-bit processor with a word RAM of 32768 words; the ROM is generated from `verification/models/lat/lat_prog*.py` (1274 instructions). |
 | m_vlsit_dsig_hbs, m_vlsit_dsig_hbs_rom | `rtl/m_vlsit_dsig_hbs*.sv` | `PARA_WA`, `PARA_EN_SLHDSA`, `PARA_EN_LMS`, `PARA_EN_XMSS`, `PARA_RAM_BYTES` | Hash-tree processor: SLH-DSA (12 sets, pure form and pre-hash form HashSLH-DSA), LMS/HSS (20 types, 16 LM-OTS types), XMSS and XMSS^MT (44 sets), verification only; the ROM is generated from `verification/models/hbs/hbs_prog_*.py` (922 instructions). |
+| m_vlsit_dsig_rst | `rtl/m_vlsit_dsig_rst.sv` | None | One `m_vlsit_rst_sync` per clock domain; `o_core_rdy` and `o_apb_seen` hold off early bus accesses (DEC-069). |
 | m_vlsit_dsig_top | `rtl/m_vlsit_dsig_top.sv` | all of section 8 (`PARA_ECDSA_NONCE` 0, 1 or 2) | Structural top; the capability words of the CSR follow from the parameters. |
 
 Deviations and limits of this revision (each is a decision or an assumption of section 20):
@@ -3096,6 +3101,9 @@ Levels: block simulation of each engine against an independent reference model (
 | TEST-047 | REQ-SEC-005, REQ-RESET-001 | Random legal programs of the three engine processors in place of the program ROM (`tb_isa`), stop and reset in every state, illegal state codes | Registers, flags, local RAM and buffer equal to the instruction models; idle and zero after a stop | Random, injected fault | Engine level, not a product program |
 | TEST-048 | Section 11.4, 11.5 | Every register and field of the CSR block (`tb_csr`), hardware set and software write in the same cycle | Values from the register workbook; a hardware set wins | Random | Both clock builds |
 | TEST-049 | 019 REQ-SEC-002 | Parity option of the hash cores of 019 (`tb_par`), one flipped bit | Error in the cycle of the flip; unchanged results | Injected fault | `PARA_PAR` 1, not used by this IP |
+| TEST-050 | REQ-RESET-001, section 7.3 | Release of both reset pins at 32 phases of the clocks, an AXI4 write and an APB4 write started at once (`tb_top_rev` test 12) | Internal release only with an edge of the own clock, assertion without a clock; both accesses answered and their data written; a signature afterwards equals RFC 8032 | Directed | Both clock builds |
+| TEST-051 | REQ-IF-005, DEC-070 | Window registers with the window not built (`tb_top_rev` test 13) | The buffer is not changed; the window registers read 0; no error flag; a signature through AXI4 equals RFC 8032 | Directed | `PARA_EN_WIN` 0 |
+| TEST-052 | REQ-IF-002 | `tb_axi` with a 32-bit address, bursts whose end passes 2^32 | SLVERR, no byte written, zero read data | Directed, random | `PARA_AXI_AW` 32 |
 
 ### 15.3 Assertions and coverage
 
@@ -3140,14 +3148,14 @@ Commands, references and limits: `verification/docs/ENGINES.md`. One script runs
 | Hash-based engine | SLH-DSA 56, HashSLH-DSA 12, LMS/HSS 50, RFC 8554 test case 1: 3 (valid, corrupted, wrong message), XMSS 32 | OpenSSL 3.6 for SLH-DSA; RFC 8554 Appendix F; LMS and XMSS also against signers written for the test, the XMSS model checked against the RFC 8391 text (no test vectors exist; ASM-022) |
 | Key, random, Hash_DRBG | `tb_key_rng` 247 (with `PARA_KEY_SRC` 0, 1 and 2, DEC-051), `tb_rng_drbg` 38 (with a reseed command in the cycle of a clear) and its health-test failure mode 6 | directed checks; SP 800-90A model written from the text |
 | AXI4 block | `tb_axi` 566 checks, including a buffer that becomes busy in the middle of a write and a read burst (DEC-050) | shadow memory from the IHI 0022 rules |
-| Parameters | `run_params.py` 26 illegal (each stops with its own error module) and 10 legal combinations | section 8 |
+| Parameters | `run_params.py` 43 illegal (each stops with its own error module) and 13 legal combinations | section 8 |
 | Hash arbiter (formal) | SymbiYosys k-induction of 28 assertions (one owner, grant only to a requester, owner keeps the grant, fixed priority, stream isolation); a re-arbitrating mutant must fail | section 10.4, SVA-002 |
 | SDC, synthesis | `check_sdc.py`: 58 ports, all constrained; `run_synth.py`: 8 blocks synthesized with yosys (generic gates, no library), 0 latches (`verification/docs/SYNTH.md`) | section 17.1, 13 |
 | Top | `tb_top_ec` quick 10, Ed variants 60 of 68, RFC 6979 26 and 20 Ed vectors with Hash_DRBG and blinding (monitors: blinded scalar multiplications, one seed); `tb_top_pq` ML-DSA 25, HashML-DSA 16, hash-based 19, HashSLH-DSA 12; `tb_top_err` 27 checks (asynchronous CSR, RST-APB asserted during a write); `tb_top_sys` 57 checks (hybrid with real engines, interrupt, DMA lines, window, counters, reset during signing) | the vectors above and sections 6.4, 10.1, 10.5, 12, DEC-030, ASM-019 |
 
 Strength of the new checkers: `verification/env/misc/run_mutants.py` puts 24 known defects back into copies of the RTL and of the programs of the engine (secret-dependent scalar multiplication, Ed25519ph pure form, deterministic nonce with SHA3, DRBG reseed counter, hybrid latch, DMA acknowledge, blinding never taken, curve and hash pairing on key generation, ML-DSA masking never taken, AXI4 refusal in the middle of a write burst and of a read burst ignored, `PARA_KEY_SRC` 0 taking the registers, SHA3-256 mapped to SHA-256 in the elliptic-curve engine, SHAKE output length 0 not raised to one byte, a reseed command lost in the cycle of a clear; key agreement: peer-point check, coordinate range, key range, small-order result, reduction of u, bit 255 of u, wipe one byte short, masking factor not applied to z3, operation 4 taken as 0); all 24 make their test fail (results in `verification/sim/mutants.txt`, `mutants_extra.txt` and `mutants_kex.txt`; M20, which leaves a value unreduced that the hardware still computes correctly, is caught by the model test of the instruction contract, not by the RTL test). The phase 1 testbench has its own mutation run (`verification/env/dsig_p1/run_mutation.py`): 48 of 48 mutants of the control block and the buffer caught (M41 to M48: key agreement and the wipe) (`verification/docs/mutation_report.md`).
 
-Code coverage of 2026-12-26 (`verification/coverage/coverage_report.md`, raw, nothing excluded): line 2002 of 2009 (99.65 %), expression 1698 of 1707 (99.47 %), toggle 175944 of 185156 (95.02 %), FSM states 100 of 100 (100.00 %), FSM transitions 151 of 151 (100.00 %). The engine numbers include TEST-047, which runs random instruction programs instead of the product programs, and illegal state codes forced by the tests. All 76 runs pass and are merged, after the corrections of PB-07 and PB-08 (DEC-067, DEC-068). Decision at gate G5: approved by the engineer on 2026-12-26 for this RTL.
+Code coverage of 2026-12-26 (`verification/coverage/coverage_report.md`, raw, nothing excluded): line 2008 of 2015 (99.65 %), expression 1713 of 1722 (99.48 %), toggle 176164 of 185372 (95.03 %), FSM states 100 of 100 (100.00 %), FSM transitions 151 of 151 (100.00 %). The engine numbers include TEST-047, which runs random instruction programs instead of the product programs, and illegal state codes forced by the tests. All 80 runs pass and are merged, after the corrections of F-01, F-02, F-03 and PB-11 (DEC-069 to DEC-071). Decision at gate G5: pending for this RTL; the approval of 2026-12-26 was for the RTL before these corrections.
 
 Earlier measurement, line coverage only (Verilator, `verification/docs/COVERAGE_LINE.md`): 2370 of 2477 lines (95.7 %) of the RTL without the program ROMs, over the top tests (with the key agreement and `PARA_PIPE_ROM` runs added) and the block unit tests, measured on 2026-12-02 on the RTL with the key agreement (2339 of 2452, 95.4 %, before it). Every line that is never hit is classified in `verification/docs/COVERAGE_LINE_REVIEW.md`: unreachable default arms, instructions the programs do not use, defensive engine checks that the control block makes unreachable, lines hit only in phase 1 (Icarus, no coverage) or in the engine tests, and a short list of untested corner paths with their risk. The review found four functions without a test, now closed: ECDSA with the SHA3 hashes (DEC-018), the AXI4 buffer becoming busy in the middle of a burst (DEC-050), `PARA_KEY_SRC` 0 and 1 (DEC-051, the parameter was missing from section 8) and an abort in ENUM_ST_RNG and ENUM_ST_VAS (REQ-SEC-005).
 
@@ -3164,7 +3172,7 @@ The SoC owns the DFT methodology; this IP states what it needs. The user was not
 | Topic | Requirement / decision |
 |---|---|
 | Scan architecture and scan eligibility | Every flip-flop of the IP is scannable; no latch-based or negative-edge logic is used except where the synchronizer cells require it |
-| Scan/test clocks, controls, reset behavior | Scan uses `i_clk_core` and `i_clk_apb`; the SoC drives them from the test clock in scan mode; reset behavior is unchanged |
+| Scan/test clocks, controls, reset behavior | Scan uses `i_clk_core` and `i_clk_apb`; the SoC drives them from the test clock in scan mode. The internal resets come from the synchronizers of `m_vlsit_dsig_rst`: the reset pins shall stay released during shift, or the DFT insertion bypasses the synchronizers (the library has `m_vlsit_rst_sync_scan`; it needs a test-mode input, which this IP does not have, ASM-014) |
 | Test-mode entry/exit and safe state | On entry to scan mode the secret registers shall be cleared and the IP shall be in ENUM_ST_IDLE, so no key shifts out; the test-mode input is a port of the SoC DFT wrapper (not in section 6.2, ASM-014) |
 | MBIST, memory repair, LBIST | The memory wrapper provides the interface for memory built-in self-test of MEM-001 to MEM-003; the BIST controller belongs to the SoC; no repair, no logic BIST |
 | Test access, wrappers, test points | No test points added by the IP |
@@ -3203,8 +3211,9 @@ Maximum transition, capacitance and fanout limits come from the technology libra
 |---|---|---|---|---|---|---|---|
 | EXC-001 | set_max_delay -datapath_only (both directions) | CLK-CORE | None | CLK-APB | One period of the faster clock, no clock skew; used instead of set_clock_groups -asynchronous, which would make the paths false and override EXC-002 (a false path wins over set_max_delay) | `PARA_CSR_ASYNC` is 1 | The two clocks have no phase relation; the bundled data of the CSR handshake must still be bounded |
 | EXC-002 | set_max_delay (datapath) | Launch flip-flops of the CSR toggle handshake | None | First synchronizer flip-flops | At most one period of the faster clock, no clock-skew term | `PARA_CSR_ASYNC` is 1 | Keeps the bundled data stable at the time the toggle is seen |
+| EXC-003 | set_false_path | Ports `i_rst_n_core`, `i_rst_n_apb` | None | Asynchronous reset inputs of the synchronizers `u_rst` | None | All | The reset pins have no phase relation to the clocks and reach only the synchronizers (DEC-069); the synchronizer outputs are timed for recovery and removal |
 
-No false path or multicycle path is used (the resets are timed for recovery and removal against their own clock); the engines are single-clock logic and are timed as such. The constraint file is `sdc/m_vlsit_dsig_top.sdc` (variable `DSIG_CSR_ASYNC` selects the build); `verification/env/misc/check_sdc.py` checks that all 58 ports are constrained and that every pattern matches a port; no timing tool was run (no library, no STA tool in the environment). Illustrative SDC forms with the values of 17.1.1:
+Besides EXC-003 no false path and no multicycle path is used; the engines are single-clock logic and are timed as such. The constraint file is `sdc/m_vlsit_dsig_top.sdc` (variable `DSIG_CSR_ASYNC` selects the build); `verification/env/misc/check_sdc.py` checks that all 58 ports are constrained and that every pattern matches a port; no timing tool was run (no library, no STA tool in the environment). Illustrative SDC forms with the values of 17.1.1:
 
 ~~~tcl
 create_clock -name CLK_CORE -period 10.0 [get_ports i_clk_core]
@@ -3396,6 +3405,9 @@ Record technical assumptions, external dependencies, and unresolved decisions he
 | DEC-066 | Decision | The sequences of section 11.2 were checked against the RTL and corrected (closes TBD-032): no wait for `dsig_rng.ready` after a reseed; `dsig_cmd.clr` only at `dsig_sts.busy` 0; poll after an abort, an error event and a clear; busy 0 after a command means ended, also with `PARA_CSR_ASYNC` 1; limits of the DMA request lines and of `dsig_err.buserr`; software erases its own copy of a private key. Not verified: a transfer with a platform DMA controller (ASM-019 stays open). The register text of `dsig_rng.ready` in the workbook still advises to poll it before a signing start and is to be aligned. The rule of 2026-12-25 to write the clear only at busy 0 and the note that a refused AXI4 burst gives no interrupt are replaced by DEC-067 and DEC-068 | Section 11.2; `tb_top_rev` test 9 (synchronous CSR, asynchronous CSR, internal generator) | Corrected on the instruction of the user 2026-12-25 |
 | DEC-067 | Decision | A `dsig_cmd.clr` written while the IP is busy is kept and runs when the operation has ended, with `dsig_sts.busy` 1 until then; the result of that operation is discarded without a done event (PB-07). The request waits in the control block and not in the CSR bit, because a later write to `dsig_cmd` would overwrite the bit | Sections 10.1, 10.2, 11.2, 11.3; `tb_top_rev` test 10; assertion FSM-03 | Chosen by the user 2026-12-25 (alternative: refuse it with `dsig_err.busycmd`) |
 | DEC-068 | Decision | The error pulse of the AXI4 port goes through the error path of the control block, so `dsig_err.buserr` and `dsig_irq_raw.err` are set together (PB-08) | Section 12 ERR-007, 11.2.3, 11.2.4; `tb_top_rev` test 11 | Correction to ERR-007, requested by the user 2026-12-25 |
+| DEC-069 | Decision | The reset synchronizers of DEC-027 are in `m_vlsit_dsig_rst` (finding F-01). Because the internal release comes some cycles after the pin, two guard flags keep the first bus access from being lost: AXI4 address ready 0 until the core domain is out of reset, and the access phase of APB4 is shown to the CSR only after a cycle that the CSR has seen as setup phase. The generated CSR is not changed | Sections 5.1, 7.3, 14, 17.1.3 | Fix requested by the user 2026-12-26; the guard flags are the choice of the implementation; TEST-050 |
+| DEC-070 | Decision | With `PARA_EN_WIN` 0 the window events, address and read data are 0 (finding F-02). The three registers stay in the generated CSR map; they read 0, ignore writes and set no error flag, as section 4 asks for a feature that is not built | Sections 4, 8 | Fix requested by the user 2026-12-26; TEST-051 |
+| DEC-071 | Decision | Every range and dependency of section 8 stops elaboration (finding F-03). Beyond the four cases of the finding also checked: `PARA_AXI_AW` reaches the whole buffer, `PARA_AXI_IDW`, options 0 or 1, set masks, `PARA_PIPE_ROM` without a curve, the `PARA_*_UNR` divisors | Section 8 | Fix requested by the user 2026-12-26; TEST-022 |
 | DEC-043 | Decision | `dsig_cmd.clr` taken in ENUM_ST_IDLE also clears `dsig_err`, `dsig_irq_raw.done` and `dsig_irq_raw.err` through the hardware load of the CSR (output `o_flags_clr` of the control block; a set of the same cycle wins); the alarm flags and `dsig_irq_raw.sec` stay until software clears them | Sections 11.2 S18, 11.3, 14.2.1 | Confirmed by the designer 2026-11-24 (option A); TEST-013, TEST-026 |
 
 ## 21. Glossary

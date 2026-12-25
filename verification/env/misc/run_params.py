@@ -9,9 +9,11 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 IP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')).replace(chr(92), '/')
 VBIN = 'C:/Tools/oss-cad-suite/bin/verilator_bin.exe'
+ENV = dict(os.environ, VERILATOR_ROOT=os.environ.get('VERILATOR_ROOT') or 'C:/Tools/oss-cad-suite/share/verilator')
 
 EC = dict(PARA_EN_ECDSA_P256=1, PARA_OP_SIGN=0x20, PARA_OP_VRFY=0x20, PARA_EN_KEYREG=1)
 LEGAL = [
@@ -30,6 +32,9 @@ LEGAL = [
     ('nonce 1 with P-256', dict(EC, PARA_ECDSA_NONCE=1)),
     ('DPA_PQ with ML-DSA-44', dict(PARA_EN_MLDSA44=1, PARA_OP_VRFY=0x200, PARA_OP_SIGN=0x200, PARA_EN_KEYREG=1, PARA_BUF_BYTES=4096,
                                    PARA_EN_DPA_PQ=1)),
+    ('no window, 32-bit AXI4 address', dict(EC, PARA_EN_AXI=1, PARA_EN_WIN=0, PARA_AXI_AW=32)),
+    ('PARA_AXI_AW 12 with a buffer of 4096 bytes', dict(EC, PARA_EN_AXI=1, PARA_AXI_AW=12, PARA_BUF_BYTES=4096)),
+    ('smallest buffer', dict(PARA_BUF_BYTES=64)),
     ('PARA_MUL_W 32', dict(EC, PARA_MUL_W=32)),
     ('PARA_MUL_W 128', dict(EC, PARA_MUL_W=128)),
     ('CFG-KEX: key agreement X25519 and P-256 with the key interface', dict(PARA_EN_ED25519=1, PARA_EN_ECDSA_P256=1, PARA_OP_SIGN=0x21, PARA_OP_VRFY=0x21,
@@ -72,6 +77,26 @@ ILLEGAL = [
     ('key agreement without key source', dict(PARA_EN_ECDSA_P256=1, PARA_OP_VRFY=0x20, PARA_OP_KEX=0x20),
      'signing_or_key_generation_needs_PARA_EN_KEYIF_or_PARA_EN_KEYREG'),
     ('PARA_PIPE_ROM 2', dict(EC, PARA_PIPE_ROM=2), 'PARA_PIPE_ROM_shall_be_0_or_1'),
+    # F-03 of the review of 2026-12-23 (DEC-071)
+    ('PARA_AXI_AW 11', dict(EC, PARA_EN_AXI=1, PARA_AXI_AW=11), 'PARA_AXI_AW_shall_be_12_to_32'),
+    ('PARA_AXI_AW 33', dict(EC, PARA_EN_AXI=1, PARA_AXI_AW=33), 'PARA_AXI_AW_shall_be_12_to_32'),
+    ('PARA_AXI_AW 12 with a buffer of 8192 bytes', dict(EC, PARA_EN_AXI=1, PARA_AXI_AW=12, PARA_BUF_BYTES=8192), 'PARA_AXI_AW_does_not_reach_the_whole_buffer'),
+    ('PARA_AXI_IDW 0', dict(EC, PARA_EN_AXI=1, PARA_AXI_IDW=0), 'PARA_AXI_IDW_shall_be_1_to_16'),
+    ('PARA_AXI_IDW 17', dict(EC, PARA_EN_AXI=1, PARA_AXI_IDW=17), 'PARA_AXI_IDW_shall_be_1_to_16'),
+    ('PARA_BUF_BYTES 56', dict(PARA_BUF_BYTES=56), 'PARA_BUF_BYTES_shall_be_64_to_65536_and_a_multiple_of_8'),
+    ('PARA_BUF_BYTES 1028', dict(EC, PARA_BUF_BYTES=1028), 'PARA_BUF_BYTES_shall_be_64_to_65536_and_a_multiple_of_8'),
+    ('PARA_BUF_BYTES 65544', dict(EC, PARA_BUF_BYTES=65544), 'PARA_BUF_BYTES_shall_be_64_to_65536_and_a_multiple_of_8'),
+    ('PARA_KEY_SRC 3', dict(EC, PARA_EN_KEYIF=1, PARA_KEY_SRC=3), 'PARA_KEY_SRC_shall_be_0_1_or_2'),
+    ('VAS without the verification of the signing algorithm', dict(EC, PARA_EN_ED25519=1, PARA_OP_VRFY=0x1, PARA_EN_VAS=1),
+     'PARA_EN_VAS_needs_the_verification_of_every_signing_algorithm'),
+    ('PARA_EN_WIN 2', dict(EC, PARA_EN_AXI=1, PARA_EN_WIN=2), 'PARA_EN_options_and_PARA_CSR_ASYNC_shall_be_0_or_1'),
+    ('PARA_CSR_ASYNC 2', dict(EC, PARA_CSR_ASYNC=2), 'PARA_EN_options_and_PARA_CSR_ASYNC_shall_be_0_or_1'),
+    ('SLH-DSA set 12', dict(PARA_EN_SLHDSA=1, PARA_SLHDSA_SETS=0x1001, PARA_OP_VRFY=0x1000, PARA_BUF_BYTES=8192), 'set_masks_name_a_set_that_does_not_exist'),
+    ('PARA_PIPE_ROM without curve', dict(PARA_EN_MLDSA44=1, PARA_OP_VRFY=0x200, PARA_BUF_BYTES=4096, PARA_PIPE_ROM=1),
+     'PARA_PIPE_ROM_needs_an_elliptic_curve_algorithm'),
+    ('PARA_S256_UNR 3', dict(EC, PARA_S256_UNR=3), 'PARA_UNR_values_shall_divide_the_round_count'),
+    ('PARA_S512_UNR 3', dict(EC, PARA_S512_UNR=3), 'PARA_UNR_values_shall_divide_the_round_count'),
+    ('PARA_KEC_UNR 5', dict(EC, PARA_KEC_UNR=5), 'PARA_UNR_values_shall_divide_the_round_count'),
     ('signing without key source', dict(EC, PARA_EN_KEYREG=0), 'signing_or_key_generation_needs_PARA_EN_KEYIF_or_PARA_EN_KEYREG'),
 ]
 
@@ -79,20 +104,20 @@ ILLEGAL = [
 def elab(params):
     cmd = [VBIN, '--lint-only', '-Wno-fatal', '-Wno-lint', '-Wno-style', '-f', 'filelist.f', '--top-module', 'm_vlsit_dsig_top']
     cmd += ['-G%s=%d' % (k, v) for k, v in params.items()]
-    r = subprocess.run(cmd, cwd=IP + '/rtl', capture_output=True, text=True)
+    r = subprocess.run(cmd, cwd=IP + '/rtl', env=ENV, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
 
 def main():
     nfail = 0
-    for name, prm in LEGAL:
-        rc, out = elab(prm)
+    with ThreadPoolExecutor(4) as ex:                           # the elaborations are independent of each other
+        res = list(ex.map(elab, [x[1] for x in LEGAL + ILLEGAL]))
+    for (name, prm), (rc, out) in zip(LEGAL, res):
         errs = [l for l in out.splitlines() if l.startswith('%Error')]
         ok = rc == 0 and not errs
         nfail += not ok
         print('%-5s legal   %-45s %s' % ('PASS' if ok else 'FAIL', name, '' if ok else errs[:2]))
-    for name, prm, reason in ILLEGAL:
-        rc, out = elab(prm)
+    for (name, prm, reason), (rc, out) in zip(ILLEGAL, res[len(LEGAL):]):
         errs = [l for l in out.splitlines() if l.startswith('%Error')]
         missing = re.findall(r"m_vlsit_dsig_top_error_\w+", out)
         ok = rc != 0 and missing and all(reason in m for m in missing)

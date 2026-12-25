@@ -1,5 +1,5 @@
 """Static check of sdc/m_vlsit_dsig_top.sdc against the RTL (no timing tool in this environment): every port of
-m_vlsit_dsig_top is constrained (a clock, an input delay or an output delay), every get_ports pattern matches at least one
+m_vlsit_dsig_top is constrained (a clock, an input delay or an output delay; the two reset pins, and only they, a false path), every get_ports pattern matches at least one
 port, inputs only get input delays and outputs only output delays, and the two clocks of section 17.1.1 exist.
 Usage: python check_sdc.py"""
 import fnmatch
@@ -22,7 +22,7 @@ def main():
     sdc = open(IP + '/sdc/m_vlsit_dsig_top.sdc', encoding='utf-8').read()
     nfail = 0
     covered = {}
-    for cmd, pats in re.findall(r'^\s*(create_clock|create_generated_clock|set_input_delay|set_output_delay)\b.*?\[get_ports \{?([^\]}]+)\}?\]\s*$',
+    for cmd, pats in re.findall(r'^\s*(create_clock|create_generated_clock|set_input_delay|set_output_delay|set_false_path)\b.*?\[get_ports \{?([^\]}]+)\}?\]\s*$',
                                 sdc, re.M):
         for pat in pats.split():
             hit = [q for q in p if fnmatch.fnmatch(q, pat)]
@@ -34,6 +34,9 @@ def main():
                 if cmd == 'set_input_delay' and p[q] != 'input' or cmd == 'set_output_delay' and p[q] != 'output':
                     nfail += 1
                     print('FAIL: %s on %s port %s' % (cmd, p[q], q))
+                if (cmd == 'set_false_path') != q.startswith('i_rst_n_'):
+                    nfail += 1
+                    print('FAIL: %s on port %s: a false path is for the reset pins only (EXC-003)' % (cmd, q))
     for q in p:
         if q not in covered:
             nfail += 1

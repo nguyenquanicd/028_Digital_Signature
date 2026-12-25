@@ -62,7 +62,7 @@ DRBG = unit('rng_drbg', '_final', r'tb_rng_drbg: 38 checks, 0 failed')
 KATF = unit('rng_drbg', '_katfail', r'tb_rng_drbg: 6 checks, 0 failed')
 HFEED = unit('hfeed', '_final', r'hfeed: 500 vectors, 0 failed')
 HSEQ = unit('hseq', '_final', r'hseq: \d+ vectors, 0 failed')
-PARAMS = (S + 'final_params.txt', r'run_params: 10 legal, 26 illegal, 0 failed\s+RESULT: PASS')
+PARAMS = (S + 'final_params.txt', r'run_params: 13 legal, 43 illegal, 0 failed\s+RESULT: PASS')
 
 
 ROWS = [
@@ -136,7 +136,7 @@ ROWS = [
     ('REQ-IF-004', 'DMA request lines', 'tb_top_sys', 'input and output request rise and drop with the acknowledge', 'ASM-019', [TOP_SYS]),
     ('REQ-IF-005', 'CSR data window', 'phase 1 T15 (numbered example 1), tb_top_sys', 'window read and write equal to the AXI4 view',
      'section 10.5', [P1, TOP_SYS]),
-    ('REQ-PARAM-001/002', 'Illegal parameter combinations stop elaboration; PARA_MUL_W values', 'run_params.py (22 illegal, 8 legal)',
+    ('REQ-PARAM-001/002', 'Illegal parameter combinations stop elaboration; PARA_MUL_W values', 'run_params.py (43 illegal, 13 legal)',
      'the error module of each rule; no error for the legal builds', 'section 8', [PARAMS]),
     ('REQ-REG-001..003', 'Enable bits, lock, version', 'phase 1 T01, T04, T12; tb_top_err', 'register values, algdis, lockv',
      'section 11, DEC-034', [P1, TOP_ERR]),

@@ -16,7 +16,8 @@
  *                specification, recorded in section 14.2.1: the ports of an absent interface
  *                (AXI4, DMA, key port) are always present and inactive (SystemVerilog has no
  *                conditional ports); the buffer word of the engines is 64 bits (PARA_AXI_DW 64
- *                is the only supported value); the data window of the CSR is always built.
+ *                is the only supported value); the window registers of the CSR are always present and
+ *                have no effect when PARA_EN_WIN is 0.
  *                Requirements: section 14.2, REQ-PARAM-001.
  */
 `timescale 1ns/1ps
@@ -154,7 +155,7 @@ module m_vlsit_dsig_top #(
   // Parameter values: 0 or 1, needs PARA_EN_AXI = 1; default is 0.
   // Parameter unit: none
   parameter logic [31:0] PARA_EN_DMA = 0,
-  // Parameter Description: build the CSR data window (capability bit; the logic is always built).
+  // Parameter Description: build the CSR data window; with 0 no CSR access reaches the buffer.
   // Parameter values: 0 or 1; default is 1.
   // Parameter unit: none
   parameter logic [31:0] PARA_EN_WIN = 1,
@@ -398,9 +399,53 @@ module m_vlsit_dsig_top #(
         m_vlsit_dsig_top_error_signing_or_key_generation_needs_PARA_EN_KEYIF_or_PARA_EN_KEYREG u_err ();
       end
     end
+    if ((PARA_AXI_AW < 32'd12) | (PARA_AXI_AW > 32'd32)) begin : g_chk_axi_aw
+      m_vlsit_dsig_top_error_PARA_AXI_AW_shall_be_12_to_32 u_err ();
+    end
+    if (PARA_EN_AXI[0] & (PARA_AXI_AW < $clog2(PARA_BUF_BYTES))) begin : g_chk_axi_reach
+      m_vlsit_dsig_top_error_PARA_AXI_AW_does_not_reach_the_whole_buffer u_err ();
+    end
+    if ((PARA_AXI_IDW < 32'd1) | (PARA_AXI_IDW > 32'd16)) begin : g_chk_axi_idw
+      m_vlsit_dsig_top_error_PARA_AXI_IDW_shall_be_1_to_16 u_err ();
+    end
+    if ((PARA_BUF_BYTES < 32'd64) | (PARA_BUF_BYTES > 32'd65536) | (PARA_BUF_BYTES[2:0] != 3'd0)) begin : g_chk_buf_range
+      m_vlsit_dsig_top_error_PARA_BUF_BYTES_shall_be_64_to_65536_and_a_multiple_of_8 u_err ();
+    end
+    if (PARA_KEY_SRC > 32'd2) begin : g_chk_key_src
+      m_vlsit_dsig_top_error_PARA_KEY_SRC_shall_be_0_1_or_2 u_err ();
+    end
+    if (PARA_EN_VAS[0] & ((LPARA_CAP_SIGN & ~LPARA_CAP_VRFY) != 32'd0)) begin : g_chk_vas_vrfy
+      m_vlsit_dsig_top_error_PARA_EN_VAS_needs_the_verification_of_every_signing_algorithm u_err ();
+    end
+    if ((PARA_EN_ED25519 | PARA_EN_ED25519CTX | PARA_EN_ED25519PH | PARA_EN_ED448 |
+         PARA_EN_ED448PH | PARA_EN_ECDSA_P256 | PARA_EN_ECDSA_P384 | PARA_EN_ECDSA_P521 |
+         PARA_EN_ECDSA_K256 | PARA_EN_MLDSA44 | PARA_EN_MLDSA65 | PARA_EN_MLDSA87 |
+         PARA_EN_SLHDSA | PARA_EN_LMS | PARA_EN_XMSS | PARA_EN_PURE | PARA_EN_PREHASH |
+         PARA_EN_AXI | PARA_EN_DMA | PARA_EN_WIN | PARA_EN_KEYIF | PARA_EN_KEYREG |
+         PARA_EN_VAS | PARA_EN_DPA_EC | PARA_EN_DPA_PQ | PARA_EN_HYBRID | PARA_EN_LOG |
+         PARA_EN_LOCK | PARA_CSR_ASYNC) > 32'd1) begin : g_chk_bool
+      m_vlsit_dsig_top_error_PARA_EN_options_and_PARA_CSR_ASYNC_shall_be_0_or_1 u_err ();
+    end
+    if (((PARA_SLHDSA_SETS & 32'hFFFF_F000) | (PARA_LMS_SETS & 32'hFFF0_0000) | (PARA_LMOTS_SETS & 32'hFFFF_0000) |
+         (PARA_XMSS_SETS_HI & 32'hFFFF_F000)) != 32'd0) begin : g_chk_sets
+      m_vlsit_dsig_top_error_set_masks_name_a_set_that_does_not_exist u_err ();
+    end
+    if (PARA_PIPE_ROM[0] & (LPARA_CAP_ALG[8:0] == 9'd0)) begin : g_chk_pipe_rom_ec
+      m_vlsit_dsig_top_error_PARA_PIPE_ROM_needs_an_elliptic_curve_algorithm u_err ();
+    end
+    if ((PARA_S256_UNR == 32'd0) || (PARA_S512_UNR == 32'd0) || (PARA_KEC_UNR == 32'd0) ||
+        ((32'd64 % PARA_S256_UNR) != 32'd0) || ((32'd80 % PARA_S512_UNR) != 32'd0) ||
+        ((32'd24 % PARA_KEC_UNR) != 32'd0)) begin : g_chk_unr
+      m_vlsit_dsig_top_error_PARA_UNR_values_shall_divide_the_round_count u_err ();
+    end
   endgenerate
 
   // Signals between the blocks
+  logic         w_rst_n_core;
+  logic         w_rst_n_apb;
+  logic         w_core_rdy;
+  logic         w_apb_seen;
+  logic         w_axi_en;
   logic         w_ctrl_en;
   logic [14:0]  w_alg_en;
   logic [14:0]  w_alg_act;
@@ -639,16 +684,30 @@ module m_vlsit_dsig_top #(
   // DEC-024). The generated CSR applies the byte strobes, so they are all set to 1 here in that case.
   assign w_apb_pstrb = i_apb_pstrb | {4{~i_slverr_en}};
 
+  // Resets: asserted at once, released with the own clock (section 7.3, DEC-027). The guard flags hold off
+  // the bus accesses that start before the release has reached the blocks (DEC-069).
+  m_vlsit_dsig_rst u_rst (
+    .i_clk_core        (i_clk_core),
+    .i_rst_n_core      (i_rst_n_core),
+    .i_clk_apb         (i_clk_apb),
+    .i_rst_n_apb       (i_rst_n_apb),
+    .i_apb_psel        (i_apb_psel),
+    .o_rst_n_core      (w_rst_n_core),
+    .o_rst_n_apb       (w_rst_n_apb),
+    .o_core_rdy        (w_core_rdy),
+    .o_apb_seen        (w_apb_seen)
+  );
+
   // Generated CSR (clock of the registers is the core clock)
   m_vlsit_csr_dsig #(
     .PARA_ASYNCHRONOUS (PARA_CSR_ASYNC)
   ) u_csr (
     .i_clk_apb         (i_clk_apb),
-    .i_rst_n_apb       (i_rst_n_apb),
+    .i_rst_n_apb       (w_rst_n_apb),
     .i_clk_reg         (i_clk_core),
-    .i_rst_n_reg       (i_rst_n_core),
+    .i_rst_n_reg       (w_rst_n_core),
     .i_apb_psel        (i_apb_psel),
-    .i_apb_penable     (i_apb_penable),
+    .i_apb_penable     (i_apb_penable & w_apb_seen),
     .i_apb_pwrite      (i_apb_pwrite),
     .i_apb_paddr       (i_apb_paddr),
     .i_apb_pwdata      (i_apb_pwdata),
@@ -1000,7 +1059,7 @@ module m_vlsit_dsig_top #(
     .PARA_XMSS_SETS_HI (PARA_XMSS_SETS_HI)
   ) u_ctl (
     .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (i_rst_n_core),
+    .i_rst_n_core      (w_rst_n_core),
     .i_ctrl_en         (w_ctrl_en),
     .i_alg_en          (w_alg_en),
     .i_lock_req        (w_lock_req),
@@ -1097,10 +1156,11 @@ module m_vlsit_dsig_top #(
   // Buffer with the CSR window; the engines use the engine port, the AXI4 block the bus port
   m_vlsit_dsig_buf #(
     .PARA_BUF_BYTES    (PARA_BUF_BYTES),
-    .PARA_AXI_DW       (PARA_AXI_DW)
+    .PARA_AXI_DW       (PARA_AXI_DW),
+    .PARA_EN_WIN       (PARA_EN_WIN)
   ) u_buf (
     .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (i_rst_n_core),
+    .i_rst_n_core      (w_rst_n_core),
     .i_axi_wr_en       (w_axb_wr_en),
     .i_axi_wr_addr     (w_axb_wr_addr),
     .i_axi_wr_data     (w_axb_wr_data),
@@ -1148,7 +1208,9 @@ module m_vlsit_dsig_top #(
   assign w_eng_wr_strb = w_wipe_en ? w_wipe_strb :
                          ((w_ec_wr_en ? w_ec_wr_strb : 8'd0) | (w_lat_wr_en ? w_lat_wr_strb : 8'd0));
 
-  // AXI4 block; the address and data channels are masked when the port is not built
+  // AXI4 block; the address and data channels are masked when the port is not built, the address
+  // channels also until the core reset is released inside the IP
+  assign w_axi_en = PARA_EN_AXI[0] & w_core_rdy;
   logic         w_axi_awready;
   logic         w_axi_wready;
   logic         w_axi_arready;
@@ -1160,8 +1222,8 @@ module m_vlsit_dsig_top #(
     .PARA_AXI_AW       (PARA_AXI_AW)
   ) u_axi (
     .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (i_rst_n_core),
-    .i_axi_awvalid     (i_axi_awvalid & PARA_EN_AXI[0]),
+    .i_rst_n_core      (w_rst_n_core),
+    .i_axi_awvalid     (i_axi_awvalid & w_axi_en),
     .o_axi_awready     (w_axi_awready),
     .i_axi_awid        (i_axi_awid),
     .i_axi_awaddr      (i_axi_awaddr),
@@ -1177,7 +1239,7 @@ module m_vlsit_dsig_top #(
     .i_axi_bready      (i_axi_bready),
     .o_axi_bid         (o_axi_bid),
     .o_axi_bresp       (o_axi_bresp),
-    .i_axi_arvalid     (i_axi_arvalid & PARA_EN_AXI[0]),
+    .i_axi_arvalid     (i_axi_arvalid & w_axi_en),
     .o_axi_arready     (w_axi_arready),
     .i_axi_arid        (i_axi_arid),
     .i_axi_araddr      (i_axi_araddr),
@@ -1210,9 +1272,9 @@ module m_vlsit_dsig_top #(
     .o_err_buserr      (w_axi_err)
   );
 
-  assign o_axi_awready = w_axi_awready & PARA_EN_AXI[0];
+  assign o_axi_awready = w_axi_awready & w_axi_en;
   assign o_axi_wready  = w_axi_wready & PARA_EN_AXI[0];
-  assign o_axi_arready = w_axi_arready & PARA_EN_AXI[0];
+  assign o_axi_arready = w_axi_arready & w_axi_en;
   assign o_dma_in_req  = w_dma_in_req & PARA_EN_DMA[0];
   assign o_dma_out_req = w_dma_out_req & PARA_EN_DMA[0];
 
@@ -1223,7 +1285,7 @@ module m_vlsit_dsig_top #(
     .PARA_KEY_SRC      (PARA_KEY_SRC)
   ) u_key (
     .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (i_rst_n_core),
+    .i_rst_n_core      (w_rst_n_core),
     .i_clr             (w_zero),
     .i_start           (w_key_start),
     .i_run_alg         (w_run_alg),
@@ -1243,7 +1305,7 @@ module m_vlsit_dsig_top #(
     .PARA_RNG_SRC      (PARA_RNG_SRC)
   ) u_rng (
     .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (i_rst_n_core),
+    .i_rst_n_core      (w_rst_n_core),
     .i_clr             (w_zero),
     .i_start           (w_rng_start),
     .i_tmo_ent         (w_tmo_ent),
@@ -1305,7 +1367,7 @@ module m_vlsit_dsig_top #(
         .PARA_PIPE_ROM     (PARA_PIPE_ROM)
       ) u_ec (
         .i_clk_core        (i_clk_core),
-        .i_rst_n_core      (i_rst_n_core),
+        .i_rst_n_core      (w_rst_n_core),
         .i_clr             (w_zero),
         .i_start           (w_ec_start),
         .i_vas_start       (w_ec_vas_start),
@@ -1389,7 +1451,7 @@ module m_vlsit_dsig_top #(
         .PARA_EN_DPA       (PARA_EN_DPA_PQ)
       ) u_lat (
         .i_clk_core        (i_clk_core),
-        .i_rst_n_core      (i_rst_n_core),
+        .i_rst_n_core      (w_rst_n_core),
         .i_clr             (w_zero),
         .i_start           (w_lat_start),
         .i_vas_start       (w_lat_vas_start),
@@ -1475,7 +1537,7 @@ module m_vlsit_dsig_top #(
         .PARA_EN_XMSS      (PARA_EN_XMSS)
       ) u_hbs (
         .i_clk_core        (i_clk_core),
-        .i_rst_n_core      (i_rst_n_core),
+        .i_rst_n_core      (w_rst_n_core),
         .i_clr             (w_zero),
         .i_start           (w_hbs_start),
         .i_run_alg         (w_run_alg),
@@ -1554,7 +1616,7 @@ module m_vlsit_dsig_top #(
     .PARA_NREQ         (4)
   ) u_harb (
     .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (i_rst_n_core),
+    .i_rst_n_core      (w_rst_n_core),
     .i_req             (w_hq_req),
     .i_job_start       (w_hq_start),
     .i_job_mode        (w_hq_mode),
@@ -1594,7 +1656,7 @@ module m_vlsit_dsig_top #(
     .PARA_KEC_UNR      (PARA_KEC_UNR)
   ) u_hseq (
     .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (i_rst_n_core),
+    .i_rst_n_core      (w_rst_n_core),
     .i_clr             (w_zero),
     .i_job_start       (w_hs_job_start),
     .i_job_mode        (w_hs_job_mode),

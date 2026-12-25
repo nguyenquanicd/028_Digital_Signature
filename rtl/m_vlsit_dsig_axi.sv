@@ -38,7 +38,7 @@ module m_vlsit_dsig_axi #(
   // Parameter unit: bit
   parameter logic [31:0] PARA_AXI_IDW = 4,
   // Parameter Description: width of the AXI4 address.
-  // Parameter values: 16 to 32; default is 16.
+  // Parameter values: 12 to 32, enough for PARA_BUF_BYTES; default is 16.
   // Parameter unit: bit
   parameter logic [31:0] PARA_AXI_AW = 16,
   localparam logic [31:0] LPARA_LANES = PARA_AXI_DW / 8,
@@ -155,20 +155,21 @@ module m_vlsit_dsig_axi #(
 
   logic                    w_wbad_nxt;
   logic                    w_rbad_nxt;
-  logic [31:0]             w_wend;
-  logic [31:0]             w_rend;
+  logic [32:0]             w_wend;
+  logic [32:0]             w_rend;
   logic                    w_wbeat;
   logic [PARA_AXI_AW-1:0]  w_waddr_nxt;
   logic [PARA_AXI_AW-1:0]  w_raddr_nxt;
 
   // Legality of a new burst: INCR, a transfer not larger than the data width, inside the window and
-  // the control block idle. The end address is the aligned start plus the whole burst.
-  assign w_wend = {16'd0, i_axi_awaddr} + (({24'd0, i_axi_awlen} + 32'd1) << i_axi_awsize);
-  assign w_rend = {16'd0, i_axi_araddr} + (({24'd0, i_axi_arlen} + 32'd1) << i_axi_arsize);
+  // the control block idle. The end address is the start plus the whole burst; it has 33 bits, so
+  // that a burst that passes the end of a 32-bit address space does not wrap into the window.
+  assign w_wend = $bits(w_wend)'(i_axi_awaddr) + (({25'd0, i_axi_awlen} + 33'd1) << i_axi_awsize);
+  assign w_rend = $bits(w_rend)'(i_axi_araddr) + (({25'd0, i_axi_arlen} + 33'd1) << i_axi_arsize);
   assign w_wbad_nxt = (i_axi_awburst != LPARA_BURST_INCR) | ({29'd0, i_axi_awsize} > LPARA_LSIZE) |
-                      (w_wend > PARA_BUF_BYTES) | i_busy;
+                      (w_wend > {1'b0, PARA_BUF_BYTES}) | i_busy;
   assign w_rbad_nxt = (i_axi_arburst != LPARA_BURST_INCR) | ({29'd0, i_axi_arsize} > LPARA_LSIZE) |
-                      (w_rend > PARA_BUF_BYTES) | i_busy;
+                      (w_rend > {1'b0, PARA_BUF_BYTES}) | i_busy;
 
   // Address of the next beat: the aligned address plus the transfer size.
   assign w_waddr_nxt = ((reg_waddr >> reg_wsize) + 1'b1) << reg_wsize;

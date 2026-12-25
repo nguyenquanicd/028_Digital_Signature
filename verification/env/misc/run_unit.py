@@ -14,12 +14,13 @@ GXX = 'C:/Users/PC/Tools/msys64/ucrt64/bin'
 R = IP + '/rtl/'
 T = IP + '/verification/tests/'
 HASHCORES = [HASH + '/m_vlsit_sha_%s.sv' % m for m in ('core256', 'core512', 'keccak', 'pad')]
-LIB = [IP + '/../000_Common/rtl_cells/VLSIT_CELL_SRAM_1W1R.sv', IP + '/../000_Common/rtl_lib/m_vlsit_sfifo_ram_macro.sv',
+LIB = [IP + '/../000_Common/rtl_lib/m_vlsit_rst_sync.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_TIEH.sv',
+       IP + '/../000_Common/rtl_cells/VLSIT_CELL_SRAM_1W1R.sv', IP + '/../000_Common/rtl_lib/m_vlsit_sfifo_ram_macro.sv',
        IP + '/../002_SyncFIFO/rtl/m_vlsit_sfifo_mem.sv', IP + '/../000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_DFF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_DFF_SN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_3FF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_3FF_SN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_SN.sv']
 CSR = [R + 'csr/m_vlsit_csr_sync.sv', R + 'csr/m_vlsit_csr_dsig.sv']
 SYS = (HASHCORES + LIB + CSR + [R + f for f in ('m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv',
        'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv', 'm_vlsit_dsig_mmul.sv', 'm_vlsit_dsig_ec_rom.sv', 'm_vlsit_dsig_ec.sv', 'm_vlsit_dsig_buf.sv', 'm_vlsit_dsig_ctl.sv',
-       'm_vlsit_dsig_axi.sv', 'm_vlsit_dsig_key.sv', 'm_vlsit_dsig_drbg.sv', 'm_vlsit_dsig_rng.sv', 'm_vlsit_dsig_top.sv')])
+       'm_vlsit_dsig_axi.sv', 'm_vlsit_dsig_key.sv', 'm_vlsit_dsig_drbg.sv', 'm_vlsit_dsig_rng.sv', 'm_vlsit_dsig_rst.sv', 'm_vlsit_dsig_top.sv')])
 HSH = HASHCORES + [R + f for f in ('m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv')]
 HBSF = HSH + [R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']
 LATF = HSH + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_lat.sv']
@@ -73,6 +74,8 @@ def main(argv):
     exe = bdir + '/obj/V' + top + '.exe'
     cmd = [VBIN, '--binary', '--timing', '-O2', '-Wno-fatal', '-Wno-lint', '-Wno-style', '--top-module', top, '--x-assign', '0', '--x-initial', '0',
            '-I' + T + 'top', '-Mdir', bdir + '/obj', '-j', '4', '-CFLAGS', '-O2 -std=gnu++17', '-LDFLAGS', '-static-libstdc++ -static-libgcc', '-o', 'V' + top] + os.environ.get('UNIT_DEFS', '').split() + files + [tb]
+    if os.path.exists(exe):
+        os.remove(exe)                                          # a failed build must not run the program of an earlier one
     r = subprocess.run(cmd, capture_output=True, text=True, env=env_for(bdir))
     open(bdir + '/build.log', 'w').write(r.stdout + r.stderr)
     if not os.path.exists(exe):

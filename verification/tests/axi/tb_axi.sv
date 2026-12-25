@@ -7,27 +7,31 @@ module tb_axi;
 `ifndef TB_NRND
 `define TB_NRND 40
 `endif
+`ifndef TB_AW
+`define TB_AW 16
+`endif
 `ifndef TB_BUFB
 `define TB_BUFB 1024
 `endif
   localparam int BUFB = `TB_BUFB;
+  localparam int AW = `TB_AW;
   localparam int WA = $clog2(BUFB / 8);
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
   reg busy = 0, ctrl_en = 0, resvld = 0, dma_in_ack = 0, dma_out_ack = 0;
   // AXI master side
-  reg awvalid = 0; wire awready; reg [3:0] awid = 0; reg [15:0] awaddr = 0; reg [7:0] awlen = 0; reg [2:0] awsize = 0; reg [1:0] awburst = 1;
+  reg awvalid = 0; wire awready; reg [3:0] awid = 0; reg [AW-1:0] awaddr = 0; reg [7:0] awlen = 0; reg [2:0] awsize = 0; reg [1:0] awburst = 1;
   reg wvalid = 0; wire wready; reg [63:0] wdata = 0; reg [7:0] wstrb = 0; reg wlast = 0;
   wire bvalid; reg bready = 0; wire [3:0] bid; wire [1:0] bresp;
-  reg arvalid = 0; wire arready; reg [3:0] arid = 0; reg [15:0] araddr = 0; reg [7:0] arlen = 0; reg [2:0] arsize = 0; reg [1:0] arburst = 1;
+  reg arvalid = 0; wire arready; reg [3:0] arid = 0; reg [AW-1:0] araddr = 0; reg [7:0] arlen = 0; reg [2:0] arsize = 0; reg [1:0] arburst = 1;
   wire rvalid; reg rready = 0; wire [3:0] rid; wire [63:0] rdata; wire [1:0] rresp; wire rlast;
   // buffer port
   wire b_wr_en; wire [WA-1:0] b_wr_addr; wire [63:0] b_wr_data; wire [7:0] b_wr_strb; wire b_wr_rej;
-  wire b_rd_en; wire [WA-1:0] b_rd_addr; wire [63:0] b_rd_data; wire b_rd_valid, b_rd_rej;
+  wire b_rd_en; wire [WA-1:0] b_rd_addr; wire [63:0] b_rd_data; wire b_rd_valid, b_rd_rej; wire [65:0] d_rd;
   wire dma_in_req, dma_out_req, err_buserr;
   wire win_addr_we; wire [16:0] win_addr_wdata; wire [31:0] win_rd_data; wire err_ovf, err_busy;
 
-  m_vlsit_dsig_axi #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64), .PARA_AXI_IDW(4), .PARA_AXI_AW(16)) dut (
+  m_vlsit_dsig_axi #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64), .PARA_AXI_IDW(4), .PARA_AXI_AW(AW)) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n),
     .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(awid), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(awsize), .i_axi_awburst(awburst),
     .i_axi_wvalid(wvalid), .o_axi_wready(wready), .i_axi_wdata(wdata), .i_axi_wstrb(wstrb), .i_axi_wlast(wlast),
@@ -52,7 +56,7 @@ module tb_axi;
   // Answer of the buffer after 1 cycle (the buffer of this IP) or 1 to 4 cycles: the block must wait for i_buf_rd_valid
   reg [65:0] dl [0:3]; reg [1:0] dn = 0; always @(posedge clk) begin dl[1] <= {b_rd_valid, b_rd_rej, b_rd_data}; dl[2] <= dl[1]; dl[3] <= dl[2]; if (b_rd_en) begin dn <= $urandom; dl[1] <= 0; dl[2] <= 0; dl[3] <= 0; end end
   initial for (int di = 0; di < 4; di++) dl[di] = 0;
-  wire [65:0] d_rd = (dn == 0) ? {b_rd_valid, b_rd_rej, b_rd_data} : dl[dn];
+  assign d_rd = (dn == 0) ? {b_rd_valid, b_rd_rej, b_rd_data} : dl[dn];
 
   reg [7:0] shadow [0:BUFB-1];
   reg [63:0] rdata_cap;
@@ -66,7 +70,7 @@ module tb_axi;
   function integer rnd(input integer m); begin seed = seed * 1103515245 + 12345; rnd = ((seed >>> 8) & 32'h7fffff) % m; end endfunction
 
   function integer legal(input integer addr, input integer len, input integer size, input integer burst, input integer isbusy);
-    begin legal = (burst == 1) && (size <= 3) && ((addr + ((len + 1) << size)) <= BUFB) && !isbusy; end
+    begin legal = (burst == 1) && (size <= 3) && (({32'd0, addr} + ((64'd0 + len + 1) << size)) <= BUFB) && !isbusy; end
   endfunction
 
   // Write burst. mode bit 0: strobes randomly thinned; bit 1: send W before AW; bit 2: delay bready.
@@ -82,7 +86,7 @@ module tb_axi;
         @(posedge clk); #1 awvalid = 0;
       end
       for (beat = 0; beat <= len; beat = beat + 1) begin
-        a = (beat == 0) ? addr : ((addr / sb) * sb + beat * sb);
+        a = ((beat == 0) ? addr : ((addr / sb) * sb + beat * sb)) & 32'h7FFFFFFF;
         lo = a % 8; hi = (((a / sb) + 1) * sb - 1) % 8;
         smask = 0; for (lane = lo; lane <= hi; lane = lane + 1) smask[lane] = 1;
         s = smask;
@@ -122,7 +126,7 @@ module tb_axi;
       t = 0; while (!arready && t < 100) begin @(posedge clk); #1 t = t + 1; end
       @(posedge clk); #1 arvalid = 0;
       for (beat = 0; beat <= len; beat = beat + 1) begin
-        a = (beat == 0) ? addr : ((addr / sb) * sb + beat * sb);
+        a = ((beat == 0) ? addr : ((addr / sb) * sb + beat * sb)) & 32'h7FFFFFFF;
         lo = a % 8; hi = (((a / sb) + 1) * sb - 1) % 8;
         if (slow) repeat (slow) begin @(posedge clk); #1; end
         rready = 1;
@@ -265,6 +269,17 @@ module tb_axi;
     axi_read(256, 3, 3, 2, 12, 0);
     axi_read(256, 1, 4, 1, 13, 0);
     axi_read(1016, 1, 3, 1, 14, 0);
+    // Addresses above the window. PB-11: with a 32-bit address the end of the burst can pass 2^32; it must not wrap into the window
+    if (BUFB < 32768) begin axi_write(16'h8000 | BUFB, 0, 3, 1, 1, 0);
+      axi_read(16'h8000 | BUFB, 0, 3, 1, 2, 0); end
+    if (AW == 32) begin
+      for (i = 0; i < 6; i = i + 1) begin : top_of_range
+        integer ea, el;
+        case (i) 0: begin ea = 32'hFFFFFFF8; el = 0; end 1: begin ea = 32'hFFFFFFC0; el = 7; end 2: begin ea = 32'hFFFFFFF0; el = 3; end
+          3: begin ea = 32'hFFFFFFF8; el = 15; end 4: begin ea = 32'hFFFFF800; el = 255; end default: begin ea = 32'h80000000; el = 0; end endcase
+        axi_write(ea, el, 3, 1, i, 0); axi_read(ea, el, 3, 1, i, 0);
+      end
+    end
     // Access while the control block is busy is refused and writes no byte
     busy = 1; repeat (2) @(posedge clk); #1;
     axi_write(300, 3, 3, 1, 1, 0);
