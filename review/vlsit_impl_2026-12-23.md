@@ -21,8 +21,8 @@
 | Low | 3 |
 | Waivable | 1 |
 | Fixable | 7 |
-| Engineer confirmed | 0 |
-| Pending confirmation | 24 |
+| Engineer confirmed | 24 |
+| Pending confirmation | 0 |
 
 The severity rows count the findings only; the potential bugs carry their own severity.
 
@@ -467,34 +467,34 @@ The severity rows count the findings only; the potential bugs carry their own se
 
 ## 4. Findings
 
-**Findings register.** `Pending` rows wait for the decision of the engineer, who also fills the last three columns.
+**Findings register.** The engineer decided PB-01 to PB-06 (with PB-10, PB-51, PB-52 and PB-53) on 2026-12-23. For the other rows the engineer told the assistant on 2026-12-25 to fill the register; they carry the verdict proposed by the review and are marked "delegated". A decision is not a correction: the column Resolution says what is still open.
 
 | ID | Severity | Title | Evidence | Proposed verdict | Engineer Confirmation | Engineer | Date | Resolution |
 |---|---|---|---|---|---|---|---|---|
-| PB-01 | High | A signature that fails verify-after-sign stays readable in the buffer | rtl/m_vlsit_dsig_ctl.sv:631 (VAS exits), rtl/m_vlsit_dsig_ctl.sv:655 (scrub only for key agreement) | fix | Pending |  |  |  |
-| PB-02 | High | Abort while the Hash_DRBG is hashing locks the hash path until reset | rtl/m_vlsit_dsig_drbg.sv:174, rtl/m_vlsit_dsig_drbg.sv:220, rtl/m_vlsit_dsig_top.sv:1581 | fix | Pending |  |  |  |
-| PB-03 | High | ECDSA in prehash form hashes the supplied digest again | rtl/m_vlsit_dsig_ctl.sv:506 (length check), rtl/m_vlsit_dsig_top.sv:1284 (engine has no form input) | fix | Pending |  |  |  |
-| PB-04 | High | Signature, public-key and result regions are not range checked | rtl/m_vlsit_dsig_ctl.sv:518 | fix | Pending |  |  |  |
-| PB-05 | High | A second key agreement loses the pending wipe of the first secret | rtl/m_vlsit_dsig_ctl.sv:732 | fix | Pending |  |  |  |
-| PB-06 | High | Done, resvld and the DMA output request come before the buffer is readable | rtl/m_vlsit_dsig_ctl.sv:874, rtl/m_vlsit_dsig_axi.sv:201, rtl/m_vlsit_dsig_axi.sv:170, rtl/m_vlsit_dsig_lat.sv:597 | fix | Pending |  |  |  |
-| PB-07 | Medium | A clear command written while busy is dropped without notice | rtl/m_vlsit_dsig_ctl.sv:692, rtl/m_vlsit_dsig_ctl.sv:655 | fix | Pending |  |  |  |
-| PB-08 | Medium | A refused AXI burst does not raise the error interrupt | rtl/m_vlsit_dsig_top.sv:839, rtl/m_vlsit_dsig_ctl.sv:875 | fix | Pending |  |  |  |
-| PB-09 | Medium | Polling dsig_rng.ready after a reseed never ends after reset | rtl/m_vlsit_dsig_rng.sv:144, rtl/m_vlsit_dsig_rng.sv:225 | fix | Pending |  |  |  |
-| PB-10 | Medium | An abort in the DRBG health test can latch a false health failure | rtl/m_vlsit_dsig_drbg.sv:303, rtl/m_vlsit_dsig_rng.sv:314 | fix | Pending |  |  |  |
-| PB-11 | Medium | AXI range check wraps when PARA_AXI_AW is 32 | rtl/m_vlsit_dsig_axi.sv:166 | fix | Pending |  |  |  |
-| PB-12 | Medium | Prehash form is accepted but run as pure for Ed25519, Ed25519ctx and Ed448 | rtl/m_vlsit_dsig_ctl.sv:492 | fix | Pending |  |  |  |
-| PB-13 | Low | A window write that meets an AXI write is lost | rtl/m_vlsit_dsig_buf.sv:187 | fix | Pending |  |  |  |
-| PB-14 | Low | A write burst ends on WLAST without checking AWLEN | rtl/m_vlsit_dsig_axi.sv:228 | fix | Pending |  |  |  |
-| PB-15 | Low | A legal unaligned burst that ends at the window limit is refused | rtl/m_vlsit_dsig_axi.sv:166 | fix | Pending |  |  |  |
-| F-01 | High | Reset synchronizers required by DEC-027 are missing | spec section 7.3 and DEC-027; rtl/m_vlsit_dsig_top.sv:995, rtl/m_vlsit_dsig_top.sv:639 | fix | Pending |  |  |  |
-| F-02 | Medium | PARA_EN_WIN = 0 does not remove the data window | spec section 4, REQ-IF-005; rtl/m_vlsit_dsig_top.sv:746 | fix | Pending |  |  |  |
-| F-03 | Medium | Several illegal parameter values pass elaboration | spec section 8, REQ-PARAM-001; rtl/m_vlsit_dsig_top.sv:334 | fix | Pending |  |  |  |
-| F-04 | Medium | No lint, RDC, library synthesis or STA evidence | lint/, rdc/ and syn/ folders (each holds only .gitkeep); verification/docs/SYNTH.md line 3 | fix | Pending |  |  |  |
-| F-05 | Medium | The tests pass over the main defects of this review | tb_rng_drbg.sv line 32, tb_top_ec.sv line 169, TEST_REVIEW.md line 59, tb_tests.svh line 682 | fix | Pending |  |  |  |
-| F-06 | Medium | The 64-bit multiplier is very large and purely generic so far | verification/docs/SYNTH.md table, row mmul64; REQ-PPA-001 | none | Pending |  |  |  |
-| F-07 | Low | All three hash cores are always built | rtl/m_vlsit_dsig_top.sv:1572 (line 1572 to 1574) | fix | Pending |  |  |  |
-| F-08 | Low | Hybrid result bits survive a start without a clear | rtl/m_vlsit_dsig_ctl.sv:843 (line 843); spec section 11.2.9 step HY01 | waive | Pending |  |  |  |
-| F-09 | Low | Stale comments in the RTL | rtl/m_vlsit_dsig_ec.sv header; rtl/csr/CSR_GENERATED.md line 7 | fix | Pending |  |  |  |
+| PB-01 | High | A signature that fails verify-after-sign stays readable in the buffer | rtl/m_vlsit_dsig_ctl.sv:631 (VAS exits), rtl/m_vlsit_dsig_ctl.sv:655 (scrub only for key agreement) | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e (DEC-058) |
+| PB-02 | High | Abort while the Hash_DRBG is hashing locks the hash path until reset | rtl/m_vlsit_dsig_drbg.sv:174, rtl/m_vlsit_dsig_drbg.sv:220, rtl/m_vlsit_dsig_top.sv:1581 | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e (DEC-063) |
+| PB-03 | High | ECDSA in prehash form hashes the supplied digest again | rtl/m_vlsit_dsig_ctl.sv:506 (length check), rtl/m_vlsit_dsig_top.sv:1284 (engine has no form input) | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e (DEC-062) |
+| PB-04 | High | Signature, public-key and result regions are not range checked | rtl/m_vlsit_dsig_ctl.sv:518 | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e (DEC-060) |
+| PB-05 | High | A second key agreement loses the pending wipe of the first secret | rtl/m_vlsit_dsig_ctl.sv:732 | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e (DEC-061; use of busycmd confirmed 2026-12-24) |
+| PB-06 | High | Done, resvld and the DMA output request come before the buffer is readable | rtl/m_vlsit_dsig_ctl.sv:874, rtl/m_vlsit_dsig_axi.sv:201, rtl/m_vlsit_dsig_axi.sv:170, rtl/m_vlsit_dsig_lat.sv:597 | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e (DEC-059) |
+| PB-07 | Medium | A clear command written while busy is dropped without notice | rtl/m_vlsit_dsig_ctl.sv:692, rtl/m_vlsit_dsig_ctl.sv:655 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed in the RTL. DEC-066 makes software write the clear only at busy 0 |
+| PB-08 | Medium | A refused AXI burst does not raise the error interrupt | rtl/m_vlsit_dsig_top.sv:839, rtl/m_vlsit_dsig_ctl.sv:875 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed in the RTL. DEC-066 makes software check the AXI response and dsig_err.buserr |
+| PB-09 | Medium | Polling dsig_rng.ready after a reseed never ends after reset | rtl/m_vlsit_dsig_rng.sv:144, rtl/m_vlsit_dsig_rng.sv:225 | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-066): seeding is deferred, S06 and IN06 do not wait for ready. The register text of dsig_rng.ready is still to be aligned |
+| PB-10 | Medium | An abort in the DRBG health test can latch a false health failure | rtl/m_vlsit_dsig_drbg.sv:303, rtl/m_vlsit_dsig_rng.sv:314 | fix | Fix RTL | Nguyen Quan | 2026-12-23 | Fixed in 3aa6c5e with PB-02 (DEC-063) |
+| PB-11 | Medium | AXI range check wraps when PARA_AXI_AW is 32 | rtl/m_vlsit_dsig_axi.sv:166 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| PB-12 | Medium | Prehash form is accepted but run as pure for Ed25519, Ed25519ctx and Ed448 | rtl/m_vlsit_dsig_ctl.sv:492 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| PB-13 | Low | A window write that meets an AXI write is lost | rtl/m_vlsit_dsig_buf.sv:187 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed. The defect was found by reading and was not shown in a simulation |
+| PB-14 | Low | A write burst ends on WLAST without checking AWLEN | rtl/m_vlsit_dsig_axi.sv:228 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| PB-15 | Low | A legal unaligned burst that ends at the window limit is refused | rtl/m_vlsit_dsig_axi.sv:166 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| F-01 | High | Reset synchronizers required by DEC-027 are missing | spec section 7.3 and DEC-027; rtl/m_vlsit_dsig_top.sv:995, rtl/m_vlsit_dsig_top.sv:639 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed. No synchronizer is in the RTL; the SoC must supply synchronized resets until then |
+| F-02 | Medium | PARA_EN_WIN = 0 does not remove the data window | spec section 4, REQ-IF-005; rtl/m_vlsit_dsig_top.sv:746 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| F-03 | Medium | Several illegal parameter values pass elaboration | spec section 8, REQ-PARAM-001; rtl/m_vlsit_dsig_top.sv:334 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| F-04 | Medium | No lint, RDC, library synthesis or STA evidence | lint/, rdc/ and syn/ folders (each holds only .gitkeep); verification/docs/SYNTH.md line 3 | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. Verilator lint was run (no new warning); a library, STA and a CDC/RDC tool are missing (TBD-012) |
+| F-05 | Medium | The tests pass over the main defects of this review | tb_rng_drbg.sv line 32, tb_top_ec.sv line 169, TEST_REVIEW.md line 59, tb_tests.svh line 682 | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Tests added in 3aa6c5e for PB-01 to PB-06; a test that shows PB-07 as a defect is still missing |
+| F-06 | Medium | The 64-bit multiplier is very large and purely generic so far | verification/docs/SYNTH.md table, row mmul64; REQ-PPA-001 | none | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. No change now; the area must be judged with a library synthesis (TBD-012) |
+| F-07 | Low | All three hash cores are always built | rtl/m_vlsit_dsig_top.sv:1572 (line 1572 to 1574) | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, not fixed |
+| F-08 | Low | Hybrid result bits survive a start without a clear | rtl/m_vlsit_dsig_ctl.sv:843 (line 843); spec section 11.2.9 step HY01 | waive | Waive | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Waived: the RTL conforms to HY01, which makes the clear before each pair mandatory. Remaining risk: a driver that omits it can combine legs of two messages |
+| F-09 | Low | Stale comments in the RTL | rtl/m_vlsit_dsig_ec.sv header; rtl/csr/CSR_GENERATED.md line 7 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Partly done: CSR_GENERATED.md path in 7372fd9; the header of m_vlsit_dsig_ec.sv is open |
 
 ### F-01 Reset synchronizers required by DEC-027 are missing
 

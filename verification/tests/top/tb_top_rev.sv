@@ -1,7 +1,8 @@
 // tb_top_rev.sv - regression of the defects PB-01 to PB-06 (and PB-10) of the review of 2026-12-23 on the complete top
 // module: DEC-058 to DEC-063. The expected values are in tb_top_rev_vec.svh (RFC 6979, RFC 8032, RFC 7748 and an independent
-// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7, 8>; T=2 needs the build define CFG_RNG
-// (+K0 +K1 range of abort points, +LONG), test 6 the build define CFG_LAT.
+// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7 to 9>; T=2 needs the build define CFG_RNG
+// (+K0 +K1 range of abort points, +LONG), test 6 the build define CFG_LAT. Test 9 runs the software
+// sequences of section 11.2; it is also run with CFG_ACSR (separate APB clock, PARA_CSR_ASYNC 1) and with CFG_RNG.
 `timescale 1ns/1ps
 `ifdef NOVAS
   `define VASP 0
@@ -11,6 +12,14 @@
 module tb_top_rev;
   `include "tb_top_rev_vec.svh"
   reg clk = 0; always #5 clk = ~clk;
+`ifdef CFG_ACSR
+  reg aclk = 0; always #17 aclk = ~aclk;
+  `define PCK aclk
+  `define ACSR 1
+`else
+  `define PCK clk
+  `define ACSR 0
+`endif
   reg rst_n = 0;
   reg psel = 0, penable = 0, pwrite = 0; reg [15:0] paddr = 0; reg [31:0] pwdata = 0;
   wire pready, pslverr; wire [31:0] prdata;
@@ -37,9 +46,9 @@ module tb_top_rev;
     .PARA_EN_ED25519(1), .PARA_EN_ECDSA_P256(1), .PARA_EN_MLDSA44(0), .PARA_EN_MLDSA65(0), .PARA_ECDSA_NONCE(2), .PARA_EN_VAS(`VASP), .PARA_OP_KEX(32'h021),
 `endif
     .PARA_OP_KGEN(AM), .PARA_OP_SIGN(AM), .PARA_OP_VRFY(AM), .PARA_EN_PURE(1), .PARA_EN_PREHASH(1), .PARA_BUF_BYTES(BUF),
-    .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(1), .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_CSR_ASYNC(0), .PARA_RNG_SRC(RSRC)
+    .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(1), .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_CSR_ASYNC(`ACSR), .PARA_RNG_SRC(RSRC)
   ) dut (
-    .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(clk), .i_rst_n_apb(rst_n),
+    .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(`PCK), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF), .i_apb_pprot(3'd0),
     .o_apb_pready(pready), .o_apb_pslverr(pslverr), .o_apb_prdata(prdata), .i_protect_en(1'b0), .i_slverr_en(1'b0),
     .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(4'd0), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(3'd3), .i_axi_awburst(2'b01),
@@ -57,11 +66,11 @@ module tb_top_rev;
   // requirement check: fails when the reviewed defect is present
   task req(input ok, input [8*80-1:0] s); begin $display("  REQUIRE %0s: %0s", ok ? "ok  " : "FAIL", s); if (!ok) nbug = nbug + 1; end endtask
   task apb_w(input [15:0] a, input [31:0] d); begin
-    @(posedge clk); #1 psel = 1; penable = 0; pwrite = 1; paddr = a; pwdata = d; @(posedge clk); #1 penable = 1;
-    @(posedge clk); while (!pready) @(posedge clk); #1 psel = 0; penable = 0; pwrite = 0; end endtask
+    @(posedge `PCK); #1 psel = 1; penable = 0; pwrite = 1; paddr = a; pwdata = d; @(posedge `PCK); #1 penable = 1;
+    @(posedge `PCK); while (!pready) @(posedge `PCK); #1 psel = 0; penable = 0; pwrite = 0; end endtask
   task apb_r(input [15:0] a, output [31:0] d); begin
-    @(posedge clk); #1 psel = 1; penable = 0; pwrite = 0; paddr = a; @(posedge clk); #1 penable = 1;
-    @(posedge clk); while (!pready) @(posedge clk); d = prdata; #1 psel = 0; penable = 0; end endtask
+    @(posedge `PCK); #1 psel = 1; penable = 0; pwrite = 0; paddr = a; @(posedge `PCK); #1 penable = 1;
+    @(posedge `PCK); while (!pready) @(posedge `PCK); d = prdata; #1 psel = 0; penable = 0; end endtask
   task wr(input integer a, input integer nw, input [1023:0] d); integer b; begin
     @(posedge clk); #1 awvalid = 1; awaddr = a; awlen = nw-1; @(posedge clk); while (!awready) @(posedge clk); #1 awvalid = 0;
     for (b = 0; b < nw; b = b+1) begin wvalid = 1; wlast = (b == nw-1); wdata = d[64*b +: 64]; @(posedge clk); while (!wready) @(posedge clk); #1; end
@@ -69,7 +78,7 @@ module tb_top_rev;
   task rdx(input integer a, input integer nw, output [1023:0] d); integer b; begin
     d = 0; slverr = 0; @(posedge clk); #1 arvalid = 1; araddr = a; arlen = nw-1; @(posedge clk); while (!arready) @(posedge clk); #1 arvalid = 0;
     for (b = 0; b < nw; b = b+1) begin @(posedge clk); while (!rvalid) @(posedge clk); d[64*b +: 64] = rdata; if (rresp != 0) slverr = slverr+1; end @(posedge clk); end endtask
-  task reset; begin rst_n = 0; repeat (6) @(posedge clk); #1 rst_n = 1; repeat (4) @(posedge clk);
+  task reset; begin rst_n = 0; repeat (6) @(posedge `PCK); #1 rst_n = 1; repeat (4) @(posedge `PCK);
     apb_w(16'h040, 1); apb_w(16'h044, AM); apb_w(16'h0AC, 32'h0001_0001); apb_w(16'h080, 7); end endtask
   task start(input [31:0] op, input integer lm, input integer om, input integer os, input integer op_, input integer ores); begin
     apb_w(16'h050, op); apb_w(16'h058, lm); apb_w(16'h05C, 0); apb_w(16'h060, om); apb_w(16'h064, os); apb_w(16'h068, op_); apb_w(16'h06C, ores); apb_w(16'h070, 1); end endtask
@@ -198,6 +207,34 @@ module tb_top_rev;
       reset; apb_r(16'h074, sts); apb_r(16'h078, err); req(!sts[0] && !sts[8] && err == 0, "no result and no error flag after the reset");
       key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768); fin(900000); rdx(768, 8, x); req(sts[8] && err == 0 && x[511:0] == V_ES, "the next signature equals the reference");
     end end endtask
+  // Software sequences (section 11.2). Risk: high, a driver written from the specification that hangs or leaves a secret. Configuration:
+  // this bench, also with CFG_ACSR and CFG_RNG. Flow: IN06 without a wait for ready, S14 and S15 with the first status read directly
+  // after the start, KX04 and KX05, S19 then S18, the DMA request lines after a verification. Oracle: section 11.2, RFC 7748, RFC 8032.
+  // A read of busy 0 must mean "ended", never "not started yet": the monitor ran shows that busy was high after the command.
+  // Target defect: a stale busy, a clear that is lost, a wait without an end. Replay: +T=9.
+  reg ran = 0; always @(posedge clk) if (dut.w_sts_busy) ran <= 1;   // busy was high since ran was set to 0
+  task t9; begin
+    $display("Software sequences of section 11.2"); reset; repeat (4) @(posedge clk);
+    req(dma_in_req && !dma_out_req, "DMA: input request at idle without a result, no output request");
+`ifdef CFG_RNG
+    apb_w(16'h0A8, 1); repeat (20000) @(posedge clk); apb_r(16'h0A8, r); $display("    20000 cycles after a reseed command: dsig_rng %08x", r);
+    key_vec = V_D; wr(0, 1, V_M); start(32'h105, 6, 0, 256, 512, 768); fin(2000000);
+    req(sts[8] && err == 0, "IN06: the first operation with random bytes works without a wait for ready");
+    apb_r(16'h0A8, r); $display("    after the operation: dsig_rng %08x", r); req(r[8], "IN06: ready is 1 after the first operation with random bytes"); clr;
+`endif
+    wr(512, 4, X_U); key_vec = X_K; ran = 0; start(X_OP, 0, 0, 256, 512, 768); apb_r(16'h074, sts); req(sts[0] && ran, "S15: the first status read after the start shows busy");
+    apb_w(16'h070, 4); fin(900000); rdx(768, 4, x); $display("    clear written while busy: secret still in the buffer afterwards: %0b", x[255:0] == X_S);
+    @(posedge clk); #1 ran = 0; apb_w(16'h070, 4); apb_r(16'h074, sts); $display("    first status read after the clear: busy %0b", sts[0]);
+    req(sts[0] || ran, "KX05: busy 0 in the first status read means that the clear has run"); if (!sts[0]) begin rdx(768, 4, x); req(x[255:0] == 0, "KX05: the secret is wiped when that read shows busy 0"); end
+    fin(100000); rdx(768, 4, x); req(!sts[0] && x[255:0] == 0, "KX05: a clear written at busy 0 wipes the secret");
+    for (k = 0; k < 2; k = k+1) begin   // k = 0: abort in the middle, k = 1: abort while the secret is written (it can arrive after the end)
+      key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); if (k == 0) repeat (2000) @(posedge clk); else while (!dut.w_ec_wr_en) @(posedge clk);
+      apb_w(16'h070, 2); fin(100000); req(!sts[0], "S19: busy falls after an abort"); if (k == 0) req(!sts[8] && err == 0, "S19: an abort of a running operation gives no result");
+      apb_w(16'h070, 4); fin(100000); rdx(768, 4, x); req(!sts[8] && x[255:0] == 0, "S19 then S18: the clear after busy 0 leaves no secret"); end
+    wr(0, 8, V_EM); wr(256, 8, V_ES); wr(512, 4, V_A); start(ED_V, 64, 0, 256, 512, 768); fin(900000); repeat (4) @(posedge clk);
+    req(sts[9] && err == 0, "V03: the reference signature verifies");
+    req(!dma_in_req, "DMA: no input request while a result is valid"); req(dma_out_req, "DMA: the output request also rises after a verification");
+    clr; repeat (4) @(posedge clk); req(dma_in_req && !dma_out_req, "DMA: the clear restores the input request and removes the output request"); end endtask
 `else
   integer lat_b, w;
   task t6; begin
@@ -218,7 +255,7 @@ module tb_top_rev;
 `ifdef CFG_LAT
     t6;
 `else
-    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; default: ; endcase
+    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; default: ; endcase
 `endif
     if (nctl != 0) $display("RESULT: FAIL (%0d control checks failed)", nctl); else if (nbug != 0) $display("RESULT: FAIL (%0d requirement checks failed)", nbug); else $display("RESULT: PASS");
     $finish; end

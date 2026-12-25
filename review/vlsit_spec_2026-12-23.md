@@ -21,8 +21,8 @@
 | Low | 3 |
 | Waivable | 0 |
 | Fixable | 9 |
-| Engineer confirmed | 0 |
-| Pending confirmation | 14 |
+| Engineer confirmed | 14 |
+| Pending confirmation | 0 |
 
 The severity rows count the findings only; the potential bugs carry their own severity.
 
@@ -225,24 +225,24 @@ The severity rows count the findings only; the potential bugs carry their own se
 
 ## 4. Findings
 
-**Findings register.** `Pending` rows wait for the decision of the engineer, who also fills the last three columns.
+**Findings register.** The engineer decided PB-01 to PB-06 (with PB-10, PB-51, PB-52 and PB-53) on 2026-12-23. For the other rows the engineer told the assistant on 2026-12-25 to fill the register; they carry the verdict proposed by the review and are marked "delegated". A decision is not a correction: the column Resolution says what is still open.
 
 | ID | Severity | Title | Evidence | Proposed verdict | Engineer Confirmation | Engineer | Date | Resolution |
 |---|---|---|---|---|---|---|---|---|
-| PB-51 | High | The specification does not define what suppressing a signature means | REQ-SEC-003, section 10.1 row ENUM_ST_VAS, ERR-010 | fix | Pending |  |  |  |
-| PB-52 | High | ECDSA prehash is offered but its hashing rule is not defined | REQ-FUNC-010, section 11.2.6 step SG03, TBD-015 | fix | Pending |  |  |  |
-| PB-53 | High | Done is defined before the buffer can be read | section 10.1 rows ENUM_ST_RESULT and ENUM_ST_CLEAR, steps S15 and S17 | fix | Pending |  |  |  |
-| PB-54 | Medium | The clear command is undefined while busy and with two secrets | OP-010, REQ-SEC-008, step KX05 | fix | Pending |  |  |  |
-| PB-55 | Medium | The reseed sequence waits for something no block is told to do | steps S06 and IN06, OP-007 | fix | Pending |  |  |  |
-| F-51 | High | The 100-cycle clearing requirement contradicts the lattice engine | REQ-SEC-005 (line 215) against section 14.2.2 (line 3019) | fix | Pending |  |  |  |
-| F-52 | Medium | PARA_AXI_DW allows 32 and 128, but only 64 can be built | section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018) | fix | Pending |  |  |  |
-| F-53 | High | Buffer secrets are outside the access protection | section 6.2 port table (line 801) and section 18 (line 3222) | fix | Pending |  |  |  |
-| F-54 | Low | LMS and LM-OTS codes are now assigned, so TBD-009 can close | section 10.2.2 (line 1218), TBD-009 (line 3332) | fix | Pending |  |  |  |
-| F-55 | Medium | The reset of the CSR status is described differently from the RTL | section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641 | fix | Pending |  |  |  |
-| F-56 | Medium | Constant-time requirement does not exclude the rejection loops | REQ-SEC-002 (line 212) | fix | Pending |  |  |  |
-| F-57 | Low | Requirement for a context above 255 bytes cannot be tested | REQ-FUNC-002 against DEC-044 (line 3359) | fix | Pending |  |  |  |
-| F-58 | Low | Port existence and stale statements | section 8 (line 960), section 14.2.2 (line 3018), section 13 (line 2918), DEC-018 (line 3309), section 10.4 (line 2646) | fix | Pending |  |  |  |
-| F-59 | Medium | No area, power or frequency target is fixed | section 13 table PPA-001 to PPA-003, TBD-012 | fix | Pending |  |  |  |
+| PB-51 | High | The specification does not define what suppressing a signature means | REQ-SEC-003, section 10.1 row ENUM_ST_VAS, ERR-010 | fix | Update specification | Nguyen Quan | 2026-12-23 | Specification updated in 3aa6c5e (DEC-058) |
+| PB-52 | High | ECDSA prehash is offered but its hashing rule is not defined | REQ-FUNC-010, section 11.2.6 step SG03, TBD-015 | fix | Update specification | Nguyen Quan | 2026-12-23 | Specification updated in 3aa6c5e (DEC-062) |
+| PB-53 | High | Done is defined before the buffer can be read | section 10.1 rows ENUM_ST_RESULT and ENUM_ST_CLEAR, steps S15 and S17 | fix | Update specification | Nguyen Quan | 2026-12-23 | Specification updated in 3aa6c5e (DEC-059) |
+| PB-54 | Medium | The clear command is undefined while busy and with two secrets | OP-010, REQ-SEC-008, step KX05 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-061, DEC-066); the RTL part is PB-07, open |
+| PB-55 | Medium | The reseed sequence waits for something no block is told to do | steps S06 and IN06, OP-007 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-066): seeding is deferred. The register text of dsig_rng.ready is still to be aligned |
+| F-51 | High | The 100-cycle clearing requirement contradicts the lattice engine | REQ-SEC-005 (line 215) against section 14.2.2 (line 3019) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
+| F-52 | Medium | PARA_AXI_DW allows 32 and 128, but only 64 can be built | section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet: limit the parameter to 64 and correct CFG-FULL |
+| F-53 | High | Buffer secrets are outside the access protection | section 6.2 port table (line 801) and section 18 (line 3222) | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. Choice needed: AxPROT ports in the RTL, or an integration requirement on the interconnect |
+| F-54 | Low | LMS and LM-OTS codes are now assigned, so TBD-009 can close | section 10.2.2 (line 1218), TBD-009 (line 3332) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
+| F-55 | Medium | The reset of the CSR status is described differently from the RTL | section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
+| F-56 | Medium | Constant-time requirement does not exclude the rejection loops | REQ-SEC-002 (line 212) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
+| F-57 | Low | Requirement for a context above 255 bytes cannot be tested | REQ-FUNC-002 against DEC-044 (line 3359) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
+| F-58 | Low | Port existence and stale statements | section 8 (line 960), section 14.2.2 (line 3018), section 13 (line 2918), DEC-018 (line 3309), section 10.4 (line 2646) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
+| F-59 | Medium | No area, power or frequency target is fixed | section 13 table PPA-001 to PPA-003, TBD-012 | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. A reference library and targets must be chosen (TBD-012) |
 
 ### F-51 The 100-cycle clearing requirement contradicts the lattice engine
 

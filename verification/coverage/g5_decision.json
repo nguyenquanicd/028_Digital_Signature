@@ -1,0 +1,13 @@
+{
+ "gate": "G5",
+ "decision": "approved",
+ "engineer": "Nguyen Quan",
+ "date": "2026-12-25",
+ "rtl_lf_sha256": "e23a03566e0853b9",
+ "line": "1999 / 2006",
+ "expr": "1692 / 1701",
+ "toggle": "175932 / 185150",
+ "fsm_state": "100 / 100",
+ "fsm_arc": "151 / 151",
+ "comment": "Coverage level accepted as measured on 2026-12-24, raw, with no exclusion. The RTL has since changed only in the date lines of the two generated CSR files (7372fd9). The uncovered points stay open in uncovered.csv. Entered by the assistant on the instruction of the engineer (\"approve G5\")."
+}

@@ -14,10 +14,10 @@
         "PARA_EN_WIN = 0 không loại bỏ data window",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, not fixed"
     },
     {
       "id": "F-51",
@@ -32,10 +32,10 @@
         "Yêu cầu xóa trong 100 chu kỳ mâu thuẫn với engine lattice",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, text not changed yet"
     },
     {
       "id": "F-57",
@@ -50,10 +50,10 @@
         "Yêu cầu context trên 255 byte không thể kiểm thử",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, text not changed yet"
     },
     {
       "id": "F-01",
@@ -68,10 +68,10 @@
         "Thiếu bộ đồng bộ reset mà DEC-027 yêu cầu",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, not fixed. No synchronizer is in the RTL; the SoC must supply synchronized resets until then"
     },
     {
       "id": "F-55",
@@ -86,10 +86,10 @@
         "Reset của trạng thái CSR được mô tả khác RTL",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, text not changed yet"
     },
     {
       "id": "F-03",
@@ -104,10 +104,10 @@
         "Một số giá trị tham số không hợp lệ vẫn qua elaboration",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, not fixed"
     },
     {
       "id": "F-52",
@@ -122,10 +122,10 @@
         "PARA_AXI_DW cho phép 32 và 128 nhưng chỉ dựng được 64",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, text not changed yet: limit the parameter to 64 and correct CFG-FULL"
     },
     {
       "id": "F-04",
@@ -140,10 +140,10 @@
         "Không có bằng chứng lint, RDC, tổng hợp thư viện hay STA",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Need more info",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open. Verilator lint was run (no new warning); a library, STA and a CDC/RDC tool are missing (TBD-012)"
     },
     {
       "id": "F-59",
@@ -158,10 +158,10 @@
         "Chưa chốt mục tiêu diện tích, công suất hay tần số",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Need more info",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open. A reference library and targets must be chosen (TBD-012)"
     },
     {
       "id": "F-06",
@@ -176,10 +176,10 @@
         "Bộ nhân 64 bit rất lớn và mới chỉ có số liệu generic",
         "none"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Need more info",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open. No change now; the area must be judged with a library synthesis (TBD-012)"
     },
     {
       "id": "F-07",
@@ -194,10 +194,10 @@
         "Cả ba lõi hash luôn được dựng",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, not fixed"
     },
     {
       "id": "F-08",
@@ -212,10 +212,10 @@
         "Bit kết quả hybrid còn lại khi start không có clear",
         "waive"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Waive",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Waived: the RTL conforms to HY01, which makes the clear before each pair mandatory. Remaining risk: a driver that omits it can combine legs of two messages"
     },
     {
       "id": "F-53",
@@ -230,10 +230,10 @@
         "Bí mật trong buffer nằm ngoài cơ chế bảo vệ truy cập",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Need more info",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open. Choice needed: AxPROT ports in the RTL, or an integration requirement on the interconnect"
     },
     {
       "id": "F-56",
@@ -248,10 +248,10 @@
         "Yêu cầu thời gian hằng chưa loại trừ vòng lặp rejection",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, text not changed yet"
     },
     {
       "id": "F-05",
@@ -266,10 +266,10 @@
         "Bộ test bỏ sót các lỗi chính của review này",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Tests added in 3aa6c5e for PB-01 to PB-06; a test that shows PB-07 as a defect is still missing"
     },
     {
       "id": "F-09",
@@ -284,10 +284,10 @@
         "Chú thích cũ trong RTL",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Partly done: CSR_GENERATED.md path in 7372fd9; the header of m_vlsit_dsig_ec.sv is open"
     },
     {
       "id": "F-54",
@@ -302,10 +302,10 @@
         "Mã LMS và LM-OTS đã được cấp, có thể đóng TBD-009",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, text not changed yet"
     },
     {
       "id": "F-58",
@@ -320,10 +320,10 @@
         "Sự tồn tại của port và các câu đã cũ",
         "fix"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update document",
+      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
+      "date": "2026-12-25",
+      "resolution": "Open, text not changed yet"
     }
   ],
   "matrix_rows": 41,
