@@ -269,7 +269,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Tests added in 3aa6c5e for PB-01 to PB-06; a test that shows PB-07 as a defect is still missing"
+      "resolution": "Tests added for PB-01 to PB-06 (3aa6c5e), PB-07 and PB-08 (2026-12-25)"
     },
     {
       "id": "F-09",

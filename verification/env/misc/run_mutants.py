@@ -29,6 +29,7 @@ Mutants:
   M23 X25519 and X448: the masking factor lambda not applied to z3            -> tb_ec xdh with the masking (EC_DPA)
   M24 engine: the operation 4 (key agreement) taken as the operation 0         -> tb_ec ecdh
   M51 to M53 the RTL before the corrections of PB-16, PB-17 and PB-18          -> top_rev/t7, top_if/s1, isa_ec/pb18
+  M54 to M56 a clear command while busy lost, a gap in busy, a done event of a cleared operation; M57 no error event of the AXI port -> top_rev/t10, t11
   M25 to M50 tests written for the code coverage: see the table MUT           -> run_codecov.py builds
 Usage: python run_mutants.py [M1 ...]"""
 import os
@@ -128,6 +129,11 @@ MUT['M50'] = ('m_vlsit_dsig_axi.sv', "        if (i_buf_rd_valid)\n          w_f
 MUT['M51'] = ('m_vlsit_dsig_ctl.sv', "i_eng_done, w_vas_en & ~reg_scrub})", "i_eng_done, w_vas_en})", None, 'cov:top_rev/t7')
 MUT['M52'] = ('m_vlsit_dsig_top.sv', "assign w_apb_pstrb = i_apb_pstrb | {4{~i_slverr_en}};", "assign w_apb_pstrb = i_apb_pstrb;", None, 'cov:top_if/s1')
 MUT['M53'] = ('m_vlsit_dsig_ec.sv', "if (w_brd_done & ~reg_dig_buf)", "if (w_brd_done)", None, 'cov:isa_ec/pb18')
+# PB-07 (clear command while busy) and PB-08 (error event of a refused AXI burst)
+MUT['M54'] = ('m_vlsit_dsig_ctl.sv', "        reg_clr_pend <= 1'b1;", "        reg_clr_pend <= 1'b0;", None, 'cov:top_rev/t10')
+MUT['M55'] = ('m_vlsit_dsig_ctl.sv', "ENUM_ST_IDLE: o_busy = reg_clr_pend;", "ENUM_ST_IDLE: o_busy = 1'b0;", None, 'cov:top_rev/t10')
+MUT['M56'] = ('m_vlsit_dsig_ctl.sv', "w_clr_exit & reg_done_pend & ~w_clr_req;", "w_clr_exit & reg_done_pend;", None, 'cov:top_rev/t10')
+MUT['M57'] = ('m_vlsit_dsig_ctl.sv', "(i_axi_err ? LPARA_ERRF_BUSERR[11:0] : 12'd0)", "12'd0", None, 'cov:top_rev/t11')
 
 
 def mutate(m):

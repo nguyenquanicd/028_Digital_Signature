@@ -119,6 +119,9 @@ def wave4():
             ('top_rev_9', [PY, t, 'top_rev', '+T=9'], {'UNIT_TAG': '_fr9'}),
             ('top_rev_9a', [PY, t, 'top_rev', '+T=9'], {'UNIT_TAG': '_fr9a', 'UNIT_DEFS': '-DCFG_ACSR'}),
             ('top_rev_9r', [PY, t, 'top_rev', '+T=9'], {'UNIT_TAG': '_fr9r', 'UNIT_DEFS': '-DCFG_RNG'}),
+            ('top_rev_10', [PY, t, 'top_rev', '+T=10'], {'UNIT_TAG': '_fr10'}),
+            ('top_rev_10a', [PY, t, 'top_rev', '+T=10'], {'UNIT_TAG': '_fr10a', 'UNIT_DEFS': '-DCFG_ACSR'}),
+            ('top_rev_11', [PY, t, 'top_rev', '+T=11'], {'UNIT_TAG': '_fr11'}),
             ('top_err', [PY, t, 'top_err'], {'UNIT_TAG': '_fr'}),
             ('top_sys', [PY, t, 'top_sys', '+DIR=' + S + '/sys'], {'UNIT_TAG': '_fs'})]
     rc = 0

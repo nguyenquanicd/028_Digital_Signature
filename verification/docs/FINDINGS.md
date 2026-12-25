@@ -65,6 +65,17 @@ The user decided on 2026-12-24 to correct all three. Each test fails on the RTL 
 Testbench fault found by the same runs: `do_reset` of the phase 1 bench asserted the reset in the time step of a clock edge, so assertion 35
 sampled the outputs before or after the reset depending on the simulator. The reset now starts 1 ns after the edge; the check is unchanged.
 
+## 3d. PB-07 and PB-08 of the review (corrected 2026-12-25)
+
+Both tests of `tests/top/tb_top_rev.sv` fail on the RTL before the correction and pass after it; `run_mutants.py` M54 to M57 put single faults back.
+
+| No. | Specification says | RTL did | Fix | Tests |
+|---|---|---|---|---|
+| PB-07 | REQ-SEC-008: the clear command wipes the shared secret | A clear written while busy was consumed without effect and without an error; the secret stayed in the buffer | `m_vlsit_dsig_ctl` keeps the request in `reg_clr_pend` and takes it when the operation has ended; busy stays 1, the result is discarded without a done event (DEC-067) | test 10, also with the asynchronous CSR |
+| PB-08 | ERR-007: SLVERR sets `dsig_err.buserr` and `dsig_irq_raw.err` | Only the flag was set | The AXI4 error pulse goes through the error path of the control block (DEC-068) | test 11 |
+
+Known limit: a start and a clear in the same write at busy 0 start the operation; the clear then resets the flags but does not wipe a pending shared secret.
+
 ## 4. Not verified in this phase
 
 - Saturation of the counters at 0xFFFFFFFF (about 4 billion operations; needs a force or a formal check).

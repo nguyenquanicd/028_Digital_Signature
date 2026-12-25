@@ -844,8 +844,8 @@ module m_vlsit_dsig_top #(
     .i_hw_wdata_dsig_err_enttmo (w_err_set[7]),
     .i_hw_we_dsig_err_enttmo   (w_err_set[7] | w_flags_clr),
     .o_dsig_err_buserr         (),
-    .i_hw_wdata_dsig_err_buserr (w_err_set[6] | w_axi_err),
-    .i_hw_we_dsig_err_buserr   (w_err_set[6] | w_axi_err | w_flags_clr),
+    .i_hw_wdata_dsig_err_buserr (w_err_set[6]),
+    .i_hw_we_dsig_err_buserr   (w_err_set[6] | w_flags_clr),
     .o_dsig_err_bufovf         (),
     .i_hw_wdata_dsig_err_bufovf (w_err_set[5]),
     .i_hw_we_dsig_err_bufovf   (w_err_set[5] | w_flags_clr),
@@ -1090,7 +1090,8 @@ module m_vlsit_dsig_top #(
     .o_wipe_addr       (w_wipe_addr),
     .o_wipe_strb       (w_wipe_strb),
     .i_buf_err_ovf     (w_buf_err_ovf),
-    .i_buf_err_busy    (w_buf_err_busy)
+    .i_buf_err_busy    (w_buf_err_busy),
+    .i_axi_err         (w_axi_err)
   );
 
   // Buffer with the CSR window; the engines use the engine port, the AXI4 block the bus port

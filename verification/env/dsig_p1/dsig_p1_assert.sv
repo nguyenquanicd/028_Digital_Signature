@@ -72,6 +72,7 @@ module dsig_p1_assert #(
   reg        r_reg_wr_en, r_reg_rd_en, r_eng_rd_en, r_zero_done;
   reg        r_cmd_start;
   reg        r_cmd_clr_clr;
+  reg        r_clr_wait, r_clr_wait_d;   // a clear command arrived while an operation ran and is not taken yet (DEC-067)
   reg        inflight;           // an engine run was started and has not ended
   integer    clr_cnt;            // clocks spent in ENUM_ST_CLEAR
   integer    eng_rd_pend;        // clocks since an engine read request without data
@@ -83,10 +84,10 @@ module dsig_p1_assert #(
     r_state = 0; r_locked = 0; r_log_locked = 0; r_busy = 0; r_bus_wr_en = 0; r_bus_wr_rej = 0;
     r_bus_rd_en = 0; r_alg_act = 0; r_cnt_ops = 0; r_cnt_fail = 0; r_eng_start = 0; r_sts = 0;
     r_reg_wr_en = 0; r_reg_rd_en = 0; r_eng_rd_en = 0; r_zero_done = 0; r_cmd_start = 0;
-    r_cmd_clr_clr = 0; r_err_set = 0; inflight = 0; clr_cnt = 0; eng_rd_pend = 0; bus_rd_pend = 0;
+    r_clr_wait = 0; r_clr_wait_d = 0; r_cmd_clr_clr = 0; r_err_set = 0; inflight = 0; clr_cnt = 0; eng_rd_pend = 0; bus_rd_pend = 0;
     as_reg(1,  "FSM-01 state transitions follow the table of section 10.1");
     as_reg(2,  "FSM-02 an unused encoding goes to ENUM_ST_CLEAR (DEC-035, 10.1)");
-    as_reg(3,  "FSM-03 sts.busy is 0 in ENUM_ST_IDLE (10.1)");
+    as_reg(3,  "FSM-03 sts.busy is 0 in ENUM_ST_IDLE, and 1 only in the cycle that takes a waiting clear command (10.1, DEC-067)");
     as_reg(4,  "FSM-04 sts.busy is 1 in ENUM_ST_RUN (10.1)");
     as_reg(5,  "REQ-REG-001 SVA-004 an engine starts only for an enabled algorithm");
     as_reg(6,  "SVA-001 at most one engine start per operation (one run at a time)");
@@ -145,7 +146,7 @@ module dsig_p1_assert #(
       endcase
       as_chk(1,  (r_state <= S_ERR) & ~i_mask[1],                  ok_trans);
       as_chk(2,  (r_state > S_ERR) & ~i_mask[2],                   i_state == S_CLEAR);
-      as_chk(3,  (i_state == S_IDLE) & ~i_mask[3],                 ~i_sts[0]);
+      as_chk(3,  (i_state == S_IDLE) & ~i_mask[3],                 i_sts[0] == r_clr_wait);
       as_chk(4,  (i_state == S_RUN) & ~i_mask[4],                  i_sts[0]);
       as_chk(5,  (|i_eng_start) & ~i_mask[5],                      (i_run_alg <= 4'd14) & (i_alg_act[i_run_alg] | (i_run_op == 3'd5)));
       as_chk(6,  (|i_eng_start) & ~i_mask[6],                      ~inflight);
@@ -181,11 +182,13 @@ module dsig_p1_assert #(
       as_chk(33, (eng_rd_pend > 0) & ~i_mask[33],                  eng_rd_pend <= 4);
       as_chk(34, (bus_rd_pend > 0) & ~i_mask[34],                  bus_rd_pend <= 4);
       as_chk(36, (|r_eng_start) & ~i_mask[36],                     (i_eng_start & r_eng_start) == 3'b000);
-      as_chk(37, ((i_sts[4:3] != r_sts[4:3])) & ~i_mask[37],       (r_state == S_CLEAR) | r_cmd_clr_clr);
+      as_chk(37, ((i_sts[4:3] != r_sts[4:3])) & ~i_mask[37],       (r_state == S_CLEAR) | r_cmd_clr_clr | r_clr_wait_d);
       as_chk(38, (r_state == S_CHECK) & (i_state == S_ERR) & ~i_mask[38], (|i_err_set) | (|r_err_set));
       as_chk(39, i_sts[1] & ~r_sts[1] & ~i_mask[39],               (r_state == S_CLEAR) & (i_state == S_IDLE) & ~i_busy);
       as_chk(40, i_wipe_en & ~i_mask[40],                          (i_state == S_CLEAR) & (i_run_op == 3'd1));
       // Bookkeeping
+      r_clr_wait <= (i_state != S_IDLE) & (r_clr_wait | i_cmd_clr_clr);
+      r_clr_wait_d <= r_clr_wait;
       if (|i_eng_start) inflight <= 1'b1;
       else if ((i_state == S_IDLE) | (i_state == S_CLEAR) | (i_state == S_RESULT) | (i_state == S_ERR) | (i_state == S_VAS))
         inflight <= 1'b0;
@@ -202,7 +205,7 @@ module dsig_p1_assert #(
       // Reset asserted (the clock edge samples the asynchronous reset state)
       as_chk(35, ~i_mask[35], (i_state == S_IDLE) & ~i_busy & (i_eng_start == 3'b000) & ~i_irq & ~i_bus_wr_rej & ~i_bus_rd_rej &
                           ~i_bus_rd_valid & ~i_eng_rd_valid & ~i_buf_err_ovf & ~i_buf_err_busy);
-      inflight <= 1'b0; clr_cnt <= 0; eng_rd_pend <= 0; bus_rd_pend <= 0;
+      r_clr_wait <= 1'b0; r_clr_wait_d <= 1'b0; inflight <= 1'b0; clr_cnt <= 0; eng_rd_pend <= 0; bus_rd_pend <= 0;
     end
     r_state      <= i_state;
     r_locked     <= i_locked;

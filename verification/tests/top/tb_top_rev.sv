@@ -1,6 +1,6 @@
 // tb_top_rev.sv - regression of the defects PB-01 to PB-06 (and PB-10) of the review of 2026-12-23 on the complete top
 // module: DEC-058 to DEC-063. The expected values are in tb_top_rev_vec.svh (RFC 6979, RFC 8032, RFC 7748 and an independent
-// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7 to 9>; T=2 needs the build define CFG_RNG
+// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7 to 11>; T=2 needs the build define CFG_RNG
 // (+K0 +K1 range of abort points, +LONG), test 6 the build define CFG_LAT. Test 9 runs the software
 // sequences of section 11.2; it is also run with CFG_ACSR (separate APB clock, PARA_CSR_ASYNC 1) and with CFG_RNG.
 `timescale 1ns/1ps
@@ -235,6 +235,42 @@ module tb_top_rev;
     req(sts[9] && err == 0, "V03: the reference signature verifies");
     req(!dma_in_req, "DMA: no input request while a result is valid"); req(dma_out_req, "DMA: the output request also rises after a verification");
     clr; repeat (4) @(posedge clk); req(dma_in_req && !dma_out_req, "DMA: the clear restores the input request and removes the output request"); end endtask
+  // PB-07 (REQ-SEC-008, S18, KX05). Risk: high, a shared secret that software believes to be wiped. Flow: a clear written while an
+  // operation runs, the same followed by an abort in the same register, and a sweep of the clear over the end of an
+  // agreement, alone and followed by a start. Oracle: the secret reads zero when busy falls, no result, no done event. The monitor
+  // checks the first cycle with busy 0 after the clear command: the wipe must be over (no gap in busy). Replay: +T=10.
+  reg mon = 0, early = 0; integer ndone = 0, nout = 0, nwait = 0, nstart = 0, nacc = 0, len;
+  always @(posedge clk) begin
+    if (dut.w_cmd_clr) mon <= 1; else if (mon && !dut.w_sts_busy) begin mon <= 0; if (dut.u_ctl.reg_kex_pend) early <= 1; end
+    if (dut.w_irq_raw_set[0]) ndone <= ndone + 1; if (dma_out_req) nout <= nout + 1;
+    if (dut.w_sts_busy && dut.u_ctl.reg_fsm_ctl_current_state == 0) begin nwait <= nwait + 1; if (dut.w_cmd_start) nstart <= nstart + 1; end
+    if (dut.u_ctl.w_start_ok) begin nacc <= nacc + 1; if (dut.u_ctl.reg_kex_pend || dut.w_sts_busy) early <= 1; end end   // a start is only taken after the wipe
+  task gone(input [8*80-1:0] s); begin fin(900000); rdx(768, 4, x); apb_r(16'h07C, r);
+    req(!sts[0] && !sts[8] && x[255:0] == 0 && !early, s); end endtask
+  task t10; begin
+    $display("PB-07 clear command written while busy"); reset; wr(512, 4, X_U); early = 0;
+    key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); repeat (2000) @(posedge clk); ndone = 0; nout = 0; apb_w(16'h070, 4); gone("clear in the middle of an agreement: secret wiped when busy falls");
+    req(ndone == 0 && r[0] == 0 && !irq, "the cleared operation gives no done event"); req(nout == 0, "and no DMA output request"); clr; early = 0;
+    key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); cyc = 0; while (!dut.w_ec_wr_en && cyc < 300000) begin @(posedge clk); cyc = cyc+1; end ctl(cyc < 300000, "secret is being written"); apb_w(16'h070, 4); apb_w(16'h070, 2); gone("clear, then an abort in the same register: the clear is not lost"); clr; early = 0;
+    key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); len = 0; while (dut.w_sts_busy) begin @(posedge clk); #1; len = len+1; end clr; early = 0; nwait = 0; nstart = 0;
+    for (k = 0; k < 48; k = k+1) begin   // the command reaches the control block from before to after the last cycle of the agreement
+      key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); repeat (len - (`ACSR ? 48 : 16) + (k % 24) * (`ACSR ? 2 : 1)) @(posedge clk); apb_w(16'h070, 4); nacc = 0; if (k >= 24) apb_w(16'h070, 1); repeat (8) @(posedge clk);
+      if (nacc == 0) gone(k < 24 ? "clear at the end of an agreement" : "the same, then a start before the clear has ended: refused");
+      else begin fin(900000); rdx(768, 4, x); req(!early && sts[8] && err == 0 && x[255:0] == X_S, "the same, then a start after the wipe has ended: a complete new agreement"); end clr; early = 0; end
+    $display("    agreement %0d cycles, waiting clears taken %0d, starts in that cycle %0d", len, nwait, nstart); ctl(nwait >= 8 && nwait < 48, "the sweep has clears before and after the end");
+    if (!`ACSR) ctl(nstart > 0, "a start came in the cycle that takes the waiting clear");
+    key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && err == 0 && x[255:0] == X_S, "the next agreement works"); clr; end endtask
+  // PB-08 (ERR-007). Risk: medium, a refused transfer that interrupt-driven software does not see. Flow: a read burst and a write
+  // burst while an operation runs. Oracle: section 12 and the reference signature. Replay: +T=11.
+  task t11; begin
+    $display("PB-08 error interrupt of a refused AXI burst"); reset; key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768);
+    for (k = 0; k < 2; k = k+1) begin
+      if (k == 0) begin rdx(0, 2, x); ctl(slverr == 2, "read burst while busy: SLVERR"); end
+      else begin @(posedge clk); #1 awvalid = 1; awaddr = 0; awlen = 0; @(posedge clk); while (!awready) @(posedge clk); #1 awvalid = 0; wvalid = 1; wlast = 1; wdata = 64'h55;
+        @(posedge clk); while (!wready) @(posedge clk); #1 wvalid = 0; wlast = 0; while (!bvalid) @(posedge clk); ctl(bresp == 2, "write burst while busy: SLVERR"); end
+      repeat (4) @(posedge clk); apb_r(16'h078, err); ctl(err == 64, "buserr is the only error flag"); apb_r(16'h07C, r); req(r == 2, "ERR-007: dsig_irq_raw.err is set, no other event"); req(irq, "o_irq is 1");
+      apb_w(16'h078, 64); apb_w(16'h07C, 2); apb_r(16'h078, err); apb_r(16'h07C, r); ctl(err == 0 && r == 0 && !irq, "write 1 clears the flag and the event"); end
+    fin(900000); rdx(768, 8, x); ctl(sts[8] && err == 0 && x[511:0] == V_ES, "the running signature is not disturbed"); end endtask
 `else
   integer lat_b, w;
   task t6; begin
@@ -255,7 +291,7 @@ module tb_top_rev;
 `ifdef CFG_LAT
     t6;
 `else
-    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; default: ; endcase
+    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; default: ; endcase
 `endif
     if (nctl != 0) $display("RESULT: FAIL (%0d control checks failed)", nctl); else if (nbug != 0) $display("RESULT: FAIL (%0d requirement checks failed)", nbug); else $display("RESULT: PASS");
     $finish; end

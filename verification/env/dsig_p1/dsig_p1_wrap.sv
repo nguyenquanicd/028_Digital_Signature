@@ -596,7 +596,8 @@ module dsig_p1_wrap #(
     .o_wipe_addr      (w_wipe_addr),
     .o_wipe_strb      (w_wipe_strb),
     .i_buf_err_ovf    (w_buf_err_ovf),
-    .i_buf_err_busy   (w_buf_err_busy)
+    .i_buf_err_busy   (w_buf_err_busy),
+    .i_axi_err        (1'b0)
   );
 
   // Buffer; the wipe of the control block has priority on the engine write port, as in the top module

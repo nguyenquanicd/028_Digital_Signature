@@ -1,6 +1,6 @@
 # Injected faults for the tests written for code coverage
 
-`verification/env/misc/run_mutants.py M25 ... M53`: each fault is put into a copy of the RTL; its test must fail. Runs of 2026-12-23 and 2026-12-24.
+`verification/env/misc/run_mutants.py M25 ... M57`: each fault is put into a copy of the RTL; its test must fail. Runs of 2026-12-23, 2026-12-24 and 2026-12-26.
 
 | Fault | File | Test | Result | First failing check |
 |---|---|---|---|---|
@@ -33,5 +33,9 @@
 | M51 | m_vlsit_dsig_ctl.sv | top_rev/t7 | caught | CONTROL FAIL: clear finished |
 | M52 | m_vlsit_dsig_top.sv | top_if/s1 | caught | FAIL: strobe low with i_slverr_en 0: whole-word write, r 00000000 (time 35842726000) |
 | M53 | m_vlsit_dsig_ec.sv | isa_ec/pb18 | caught | FAIL program 5: buffer |
+| M54 | m_vlsit_dsig_ctl.sv | top_rev/t10 | caught | REQUIRE FAIL: clear in the middle of an agreement: secret wiped when busy falls |
+| M55 | m_vlsit_dsig_ctl.sv | top_rev/t10 | caught | REQUIRE FAIL: clear in the middle of an agreement: secret wiped when busy falls |
+| M56 | m_vlsit_dsig_ctl.sv | top_rev/t10 | caught | REQUIRE FAIL: the cleared operation gives no done event |
+| M57 | m_vlsit_dsig_ctl.sv | top_rev/t11 | caught | REQUIRE FAIL: ERR-007: dsig_irq_raw.err is set, no other event |
 
-29 of 29 caught. M51 to M53 are the RTL before the corrections of PB-16 to PB-18; M25 to M50 ran on the RTL before these corrections. The parity test `tb_par` and the illegal state tests inject their faults themselves.
+33 of 33 caught. M54 to M57 put single faults into the corrections of PB-07 and PB-08. M51 to M53 are the RTL before the corrections of PB-16 to PB-18; M25 to M50 ran on the RTL before these corrections. The parity test `tb_par` and the illegal state tests inject their faults themselves.

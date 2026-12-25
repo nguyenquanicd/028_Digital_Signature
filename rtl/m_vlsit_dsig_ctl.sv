@@ -137,6 +137,7 @@ module m_vlsit_dsig_ctl #(
   localparam logic [31:0] LPARA_ERRF_BADLEN = 4,
   localparam logic [31:0] LPARA_ERRF_BADPT = 16,
   localparam logic [31:0] LPARA_ERRF_BUFOVF = 32,
+  localparam logic [31:0] LPARA_ERRF_BUSERR = 64,
   localparam logic [31:0] LPARA_ERRF_ENTTMO = 128,
   localparam logic [31:0] LPARA_ERRF_KEYTMO = 256,
   localparam logic [31:0] LPARA_ERRF_VASMIS = 512,
@@ -289,7 +290,10 @@ module m_vlsit_dsig_ctl #(
   output logic [LPARA_WA-1:0] o_wipe_addr,
   output logic [7:0]  o_wipe_strb,
   input  wire         i_buf_err_ovf,
-  input  wire         i_buf_err_busy
+  input  wire         i_buf_err_busy,
+
+  // Error pulse of the AXI port: a burst was answered with SLVERR
+  input  wire         i_axi_err
 );
 
   // FSM states of the control block (section 10.1). The 4-bit encoding is binary; the unused
@@ -353,6 +357,7 @@ module m_vlsit_dsig_ctl #(
   logic [31:0]       w_wipe_end;
   logic              w_clr_exit;
   logic              w_res_ev;
+  logic              w_clr_req;
   logic              w_chk_ok;
   logic [11:0]       w_chk_flag;
   logic [31:0]       w_dig_len;
@@ -400,6 +405,7 @@ module m_vlsit_dsig_ctl #(
   logic [LPARA_WA-1:0] reg_wipe_addr;
   logic              reg_res_pend;
   logic              reg_done_pend;
+  logic              reg_clr_pend;
   logic              reg_scrub;
   logic              reg_kex_pend;
   logic [3:0]        reg_scr_alg;
@@ -415,7 +421,12 @@ module m_vlsit_dsig_ctl #(
 
   // Start acceptance: a start command is taken in IDLE; a disabled IP fails the first check of
   // ENUM_ST_CHECK like any other failing check (section 10.1, designer decision of 2026-11-24).
-  assign w_start_ok = (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_start;
+  // In the cycle in which a waiting clear command is taken the IP is still busy and takes no start.
+  assign w_start_ok = (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_start & ~reg_clr_pend;
+
+  // Clear request: a clear command that arrives while the IP is busy waits in reg_clr_pend, because the
+  // CSR bit can be overwritten by a later command, and is taken in the first cycle of ENUM_ST_IDLE.
+  assign w_clr_req = i_cmd_clr | reg_clr_pend;
 
   // Zero-extended copies of the snapshot codes, so that comparisons with the 32-bit LPARA
   // constants have equal widths.
@@ -754,7 +765,7 @@ module m_vlsit_dsig_ctl #(
     w_state_bad         = 1'b0;
     case (reg_fsm_ctl_current_state)
       ENUM_ST_IDLE: begin
-        casez ({w_start_ok, i_cmd_clr})
+        casez ({w_start_ok, w_clr_req})
           2'b1?:   w_fsm_ctl_nxt_state = ENUM_ST_CHECK;
           2'b01: begin
             if (w_scrub_now)
@@ -834,7 +845,7 @@ module m_vlsit_dsig_ctl #(
   // Scrub of the shared secret of a key agreement: the clear command in IDLE with a secret pending
   // runs the scrub program of the elliptic-curve engine on the saved algorithm and result offset,
   // and then clears like a normal clear command. The operation snapshot is not used or changed.
-  assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_clr & ~w_start_ok & reg_kex_pend;
+  assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & w_clr_req & ~w_start_ok & reg_kex_pend;
   assign w_scr_sel   = reg_scrub | w_scrub_now;
   assign w_run_ent   = (w_fsm_ctl_nxt_state == ENUM_ST_RUN) & (reg_fsm_ctl_current_state != ENUM_ST_RUN);
   assign w_kex_set   = PARA_KEX_WIPE[0] & w_run_ent & w_is_kex & ~w_scr_sel;
@@ -862,17 +873,23 @@ module m_vlsit_dsig_ctl #(
   // End of ENUM_ST_CLEAR: every block is cleared and the wipe is finished. The buffer is readable from
   // the next cycle, so the done event and the result flags belong to this cycle.
   assign w_clr_exit = (reg_fsm_ctl_current_state == ENUM_ST_CLEAR) & i_zero_done & ~reg_wipe;
-  assign w_res_ev   = w_clr_exit & reg_res_pend;
+  // A waiting clear command discards the result: no result flag and no done event.
+  assign w_res_ev   = w_clr_exit & reg_res_pend & ~w_clr_req;
 
-  // Wipe counter and the events that wait for the end of ENUM_ST_CLEAR.
+  // Wipe counter and the events and the clear command that wait for the end of ENUM_ST_CLEAR.
   always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_wipe
     if (!i_rst_n_core) begin
       reg_wipe      <= 1'b0;
       reg_wipe_addr <= '0;
       reg_res_pend  <= 1'b0;
       reg_done_pend <= 1'b0;
+      reg_clr_pend  <= 1'b0;
     end
     else begin
+      if (reg_fsm_ctl_current_state == ENUM_ST_IDLE)
+        reg_clr_pend <= 1'b0;
+      else if (i_cmd_clr)
+        reg_clr_pend <= 1'b1;
       if (w_wipe_set) begin
         reg_wipe      <= 1'b1;
         reg_wipe_addr <= reg_run_off_res[3 +: LPARA_WA];
@@ -895,7 +912,8 @@ module m_vlsit_dsig_ctl #(
   end
 
   // Part 3, combinational: handshake outputs. Each start pulse is the entry into its state; the
-  // clearing request and the busy level follow the current state.
+  // clearing request and the busy level follow the current state; busy stays 1 without a gap while a
+  // clear command waits.
   always_comb begin : p_com_fsm_out
     o_key_start = 1'b0;
     o_rng_start = 1'b0;
@@ -904,7 +922,7 @@ module m_vlsit_dsig_ctl #(
     o_zero      = 1'b0;
     o_busy      = 1'b1;
     case (reg_fsm_ctl_current_state)
-      ENUM_ST_IDLE: o_busy = 1'b0;
+      ENUM_ST_IDLE: o_busy = reg_clr_pend;
       ENUM_ST_CLEAR: o_zero = 1'b1;
       default: o_busy = 1'b1;
     endcase
@@ -1058,7 +1076,7 @@ module m_vlsit_dsig_ctl #(
         reg_err_flags <= w_err_nxt;
       else
         reg_err_flags <= 12'd0;
-      casez ({(reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_clr,
+      casez ({(reg_fsm_ctl_current_state == ENUM_ST_IDLE) & w_clr_req,
               (reg_fsm_ctl_current_state == ENUM_ST_CHECK) & w_chk_ok,
               w_res_ev})
         3'b1??: begin
@@ -1089,11 +1107,12 @@ module m_vlsit_dsig_ctl #(
   end
 
   // Error and alarm pulses of the cycle: the flags of the error state, the immediate errors
-  // (start while busy, buffer errors, lock violation).
+  // (start while busy, buffer errors, refused AXI burst, lock violation).
   assign w_err_pulse = (((reg_fsm_ctl_current_state == ENUM_ST_ERR) ? reg_err_flags : 12'd0) |
-                        (((reg_fsm_ctl_current_state != ENUM_ST_IDLE) & i_cmd_start) ? LPARA_ERRF_BUSYCMD[11:0] : 12'd0) |
+                        ((((reg_fsm_ctl_current_state != ENUM_ST_IDLE) | reg_clr_pend) & i_cmd_start) ? LPARA_ERRF_BUSYCMD[11:0] : 12'd0) |
                         (i_buf_err_busy ? LPARA_ERRF_BUSYCMD[11:0] : 12'd0) |
                         (i_buf_err_ovf ? LPARA_ERRF_BUFOVF[11:0] : 12'd0) |
+                        (i_axi_err ? LPARA_ERRF_BUSERR[11:0] : 12'd0) |
                         (w_lock_viol ? LPARA_ERRF_LOCKV[11:0] : 12'd0));
   // Error and alarm outputs: set pulses to the sticky flags of the CSR. The alarm flags follow
   // the verify-after-sign mismatch, the entropy timeout, an unused state encoding and the lock.
@@ -1107,14 +1126,14 @@ module m_vlsit_dsig_ctl #(
 
   // Interrupt events: done at the end of ENUM_ST_CLEAR after a result or an error, error for any error flag except the lock
   // violation, security for alarm flags. Injection raises the event on the rising edge.
-  assign w_done_ev = w_clr_exit & reg_done_pend;
+  assign w_done_ev = w_clr_exit & reg_done_pend & ~w_clr_req;
   assign w_err_ev  = ((w_err_pulse & ~LPARA_ERRF_LOCKV[11:0]) != 12'd0);
   assign w_sec_ev  = (o_alarm_set != 3'd0);
   assign w_inj_rise = i_irq_inj & ~reg_inj_prev;
   assign o_irq_raw_set = {w_sec_ev, w_err_ev, w_done_ev} | w_inj_rise;
   assign o_irq_sts     = i_irq_raw & i_irq_en;
   // Clear command in IDLE: the CSR also clears the error flags and the done and error events.
-  assign o_flags_clr   = (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_clr;
+  assign o_flags_clr   = (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & w_clr_req;
   assign o_irq         = (o_irq_sts != 3'd0);
   assign o_alarm       = (i_alarm_flags != 3'd0);
 
