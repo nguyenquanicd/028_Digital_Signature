@@ -22,7 +22,7 @@ module tb_top_if;
   reg rst_n = 0, prot = 0, slv = 1;
   reg psel = 0, penable = 0, pwrite = 0; reg [15:0] paddr = 0; reg [31:0] pwdata = 0; reg [3:0] pstrb = 15; reg [2:0] pprot = 0; wire pready, pslverr; wire [31:0] prdata;
   reg awvalid = 0, wvalid = 0, wlast = 0, bready = 0, arvalid = 0, rready = 0; wire awready, wready, bvalid, arready, rvalid, rlast;
-  reg [3:0] awid = 0, arid = 0; reg [16:0] awaddr = 0, araddr = 0; reg [7:0] awlen = 0, arlen = 0; reg [2:0] awsize = 3, arsize = 3; reg [1:0] awburst = 1, arburst = 1;
+  reg [3:0] awid = 0, arid = 0; reg [16:0] awaddr = 0, araddr = 0; reg [7:0] awlen = 0, arlen = 0; reg [2:0] awsize = 3, arsize = 3; reg [1:0] awburst = 1, arburst = 1; reg [2:0] awprot = 0, arprot = 0, prt = 0;
   reg [63:0] wdata = 0; reg [7:0] wstrb = 0; wire [3:0] bid, rid; wire [1:0] bresp, rresp; wire [63:0] rdata; wire irq, alarm, ent_req, key_req;
   reg [31:0] rnd_k = 0, rnd_e = 0; always @(posedge clk) begin rnd_k <= $urandom; rnd_e <= $urandom; end
   localparam [31:0] ALL = 32'h7FFF, EC = 32'h1FF;
@@ -36,9 +36,9 @@ module tb_top_if;
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(clk), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(pstrb), .i_apb_pprot(pprot),
     .o_apb_pready(pready), .o_apb_pslverr(pslverr), .o_apb_prdata(prdata), .i_protect_en(prot), .i_slverr_en(slv),
-    .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(awid), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(awsize), .i_axi_awburst(awburst),
+    .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(awid), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(awsize), .i_axi_awburst(awburst), .i_axi_awprot(awprot),
     .i_axi_wvalid(wvalid), .o_axi_wready(wready), .i_axi_wdata(wdata), .i_axi_wstrb(wstrb), .i_axi_wlast(wlast), .o_axi_bvalid(bvalid), .i_axi_bready(bready), .o_axi_bid(bid), .o_axi_bresp(bresp),
-    .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(arid), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(arsize), .i_axi_arburst(arburst),
+    .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(arid), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(arsize), .i_axi_arburst(arburst), .i_axi_arprot(arprot),
     .o_axi_rvalid(rvalid), .i_axi_rready(rready), .o_axi_rid(rid), .o_axi_rdata(rdata), .o_axi_rresp(rresp), .o_axi_rlast(rlast),
     .o_dma_in_req(), .i_dma_in_ack(1'b0), .o_dma_out_req(), .i_dma_out_ack(1'b0),
     .o_key_req(key_req), .o_key_idx(), .i_key_valid(key_req), .i_key_data(rnd_k), .o_ent_req(ent_req), .i_ent_valid(ent_req), .i_ent_data(rnd_e), .o_irq(irq), .o_alarm(alarm));
@@ -50,11 +50,11 @@ module tb_top_if;
     while (!pready) begin @(posedge clk); #2; end r = prdata; e = pslverr; @(posedge clk); #1 psel = 0; penable = 0; end endtask
   task w(input [15:0] ad, input [31:0] d); begin pstrb = 15; pprot = 0; apb(1, ad, d); chk(!e, "legal write: no PSLVERR"); end endtask
   task rdr(input [15:0] ad); begin pprot = 0; apb(0, ad, 0); chk(!e, "legal read: no PSLVERR"); end endtask
-  // burst of ln beats at byte a; bad: not INCR or past the end of the buffer (the end counts from the start aligned to the transfer size, DEC-074)
+  // burst of ln beats at byte a; bad: not INCR, past the end of the buffer or non-secure with the protection check on (the end counts from the start aligned to the transfer size, DEC-074)
   task pick; begin a = $urandom % 65536; if ($urandom % 6 == 0) a = 65536 - ($urandom % 600); sz = $urandom % 4; ln = 1 + $urandom % 20; if ($urandom % 25 == 0) ln = 256; idv = $urandom % 16;
-    bu = ($urandom % 10 == 0) ? 2 * ($urandom % 2) : 1; bad = (bu != 1) || (((a >> sz) << sz) + (ln << sz) > 65536); end endtask
+    bu = ($urandom % 10 == 0) ? 2 * ($urandom % 2) : 1; bad = (bu != 1) || (((a >> sz) << sz) + (ln << sz) > 65536); prt = $urandom; if (prot && $urandom % 3 != 0) prt[1] = 0; if (prot && prt[1]) bad = 1; end endtask
   task axiw; integer b, p; begin
-    pick; @(posedge clk); #1 awvalid = 1; awid = idv; awaddr = a; awlen = ln - 1; awsize = sz; awburst = bu; #1 while (!awready) begin @(posedge clk); #2; end @(posedge clk); #1 awvalid = 0; awid = $urandom; awaddr = $urandom;
+    pick; @(posedge clk); #1 awvalid = 1; awid = idv; awaddr = a; awlen = ln - 1; awsize = sz; awburst = bu; awprot = prt; #1 while (!awready) begin @(posedge clk); #2; end @(posedge clk); #1 awvalid = 0; awid = $urandom; awaddr = $urandom; awprot = $urandom;
     for (b = 0; b < ln; b = b + 1) begin
       p = b ? ((a >> sz) << sz) + (b << sz) : a; wdata = {$urandom, $urandom}; wstrb = 0;
       for (t = p; t < ((p >> sz) + 1) << sz; t = t + 1) if ($urandom % 5 != 0) begin wstrb[t % 8] = 1; if (!bad) begin mem[t] = wdata[8*(t%8) +: 8]; kn[t] = 1; end end
@@ -62,7 +62,7 @@ module tb_top_if;
     end
     repeat ($urandom % 3) @(posedge clk); #1 bready = 1; #1 while (!bvalid) begin @(posedge clk); #2; end chk(bid === idv[3:0], "write: ID"); chk(bresp === (bad ? 2'd2 : 2'd0), "write: response"); @(posedge clk); #1 bready = 0; end endtask
   task axir; integer b, p; begin
-    pick; @(posedge clk); #1 arvalid = 1; arid = idv; araddr = a; arlen = ln - 1; arsize = sz; arburst = bu; #1 while (!arready) begin @(posedge clk); #2; end @(posedge clk); #1 arvalid = 0; arid = $urandom; araddr = $urandom;
+    pick; @(posedge clk); #1 arvalid = 1; arid = idv; araddr = a; arlen = ln - 1; arsize = sz; arburst = bu; arprot = prt; #1 while (!arready) begin @(posedge clk); #2; end @(posedge clk); #1 arvalid = 0; arid = $urandom; araddr = $urandom; arprot = $urandom;
     for (b = 0; b < ln; b = b + 1) begin
       p = b ? ((a >> sz) << sz) + (b << sz) : a; if ($urandom % 4 == 0) @(posedge clk); #1 rready = 1; #1 while (!rvalid) begin @(posedge clk); #2; end
       chk(rid === idv[3:0] && rlast === (b == ln - 1) && rresp === (bad ? 2'd2 : 2'd0), "read: ID, last, response");
@@ -75,7 +75,7 @@ module tb_top_if;
   // reads the whole buffer; the bytes of the area ex to ex + el - 1 (result area) are not compared and taken over into the model
   task full_check(input integer ex, input integer el); integer b, q, p, badb; begin badb = 0;
     for (q = 0; q < 65536; q = q + 2048) begin
-      @(posedge clk); #1 arvalid = 1; arid = 0; araddr = q; arlen = 255; arsize = 3; arburst = 1; #1 while (!arready) begin @(posedge clk); #2; end @(posedge clk); #1 arvalid = 0; rready = 1;
+      @(posedge clk); #1 arvalid = 1; arid = 0; araddr = q; arlen = 255; arsize = 3; arburst = 1; arprot = $urandom; #1 while (!arready) begin @(posedge clk); #2; end @(posedge clk); #1 arvalid = 0; rready = 1;
       for (b = 0; b < 256; b = b + 1) begin #1 while (!rvalid) begin @(posedge clk); #2; end
         for (p = q + 8*b; p < q + 8*b + 8; p = p + 1) begin if (kn[p] && !(p >= ex && p < ex + el) && rdata[8*(p%8) +: 8] !== mem[p]) badb = badb + 1; mem[p] = rdata[8*(p%8) +: 8]; kn[p] = 1; end
         @(posedge clk); #1; end rready = 0; end
@@ -91,13 +91,14 @@ module tb_top_if;
     repeat (6) @(posedge clk); #1 rst_n = 1; repeat (4) @(posedge clk);
     // 1. AXI4 and window on one buffer
     for (i = 0; i < 1200; i = i + 1) begin
+      prot = (i >= 600);   // second half: protection check on, a non-secure burst is refused, any other AxPROT value is not (REQ-IF-006)
       axiw; axir;
       if (i % 4 == 0) begin
         a = 4 * ($urandom % 16384); v = $urandom; w(16'h090, a); w(16'h094, v); for (j = 0; j < 4; j = j + 1) begin mem[a+j] = v[8*j +: 8]; kn[a+j] = 1; end
         if (i % 8 == 0) a = 4 * ($urandom % 16384); w(16'h090, a); rdr(16'h098); for (j = 0; j < 4; j = j + 1) if (kn[a+j]) chk(r[8*j +: 8] === mem[a+j], "window reads the buffer");
       end
     end
-    rdr(16'h078); chk(r === 32'h40, "refused bursts set only the bus error flag (ERR-007)");
+    prot = 0; rdr(16'h078); chk(r === 32'h40, "refused bursts set only the bus error flag (ERR-007)");
     // 2. rejected APB accesses
     w(16'h058, 32'h1234_5678);
     for (i = 0; i < 60; i = i + 1) begin

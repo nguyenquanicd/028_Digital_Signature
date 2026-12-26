@@ -36,10 +36,10 @@ module tb_top_sys;
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF),
     .i_apb_pprot(3'd0), .o_apb_pready(pready), .o_apb_pslverr(pslverr), .o_apb_prdata(prdata), .i_protect_en(1'b0), .i_slverr_en(1'b0),
     .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(4'd0), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(3'd3),
-    .i_axi_awburst(2'b01), .i_axi_wvalid(wvalid), .o_axi_wready(wready), .i_axi_wdata(wdata), .i_axi_wstrb(8'hFF), .i_axi_wlast(wlast),
+    .i_axi_awburst(2'b01), .i_axi_awprot(3'd0), .i_axi_wvalid(wvalid), .o_axi_wready(wready), .i_axi_wdata(wdata), .i_axi_wstrb(8'hFF), .i_axi_wlast(wlast),
     .o_axi_bvalid(bvalid), .i_axi_bready(1'b1), .o_axi_bid(bid), .o_axi_bresp(bresp),
     .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(4'd0), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(3'd3),
-    .i_axi_arburst(2'b01), .o_axi_rvalid(rvalid), .i_axi_rready(1'b1), .o_axi_rid(rid), .o_axi_rdata(rdata), .o_axi_rresp(rresp),
+    .i_axi_arburst(2'b01), .i_axi_arprot(3'd0), .o_axi_rvalid(rvalid), .i_axi_rready(1'b1), .o_axi_rid(rid), .o_axi_rdata(rdata), .o_axi_rresp(rresp),
     .o_axi_rlast(rlast), .o_dma_in_req(dma_in_req), .i_dma_in_ack(dma_in_ack), .o_dma_out_req(dma_out_req), .i_dma_out_ack(dma_out_ack),
     .o_key_req(key_req), .o_key_idx(key_idx), .i_key_valid(1'b0), .i_key_data(32'd0),
     .o_ent_req(ent_req), .i_ent_valid(ent_req), .i_ent_data(32'h1234_5678), .o_irq(irq), .o_alarm(alarm));

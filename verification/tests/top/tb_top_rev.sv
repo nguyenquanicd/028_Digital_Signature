@@ -1,6 +1,6 @@
 // tb_top_rev.sv - regression of the defects PB-01 to PB-06 (and PB-10) of the review of 2026-12-23 on the complete top
 // module: DEC-058 to DEC-063. The expected values are in tb_top_rev_vec.svh (RFC 6979, RFC 8032, RFC 7748 and an independent
-// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7 to 17>; T=2 needs the build define CFG_RNG
+// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7 to 18>; T=2 needs the build define CFG_RNG
 // (+K0 +K1 range of abort points, +LONG), test 6 the build define CFG_LAT. Test 9 runs the software
 // sequences of section 11.2; it is also run with CFG_ACSR (separate APB clock, PARA_CSR_ASYNC 1) and with CFG_RNG.
 `timescale 1ns/1ps
@@ -25,7 +25,7 @@ module tb_top_rev;
   `define PCK clk
   `define ACSR 0
 `endif
-  reg rst_n = 0;
+  reg rst_n = 0, prot = 0; reg [2:0] axp = 0;   // protection check and AxPROT of the next access
   reg psel = 0, penable = 0, pwrite = 0; reg [15:0] paddr = 0; reg [31:0] pwdata = 0;
   wire pready, pslverr; wire [31:0] prdata;
   reg awvalid = 0; wire awready; reg [15:0] awaddr = 0; reg [7:0] awlen = 0;
@@ -59,11 +59,11 @@ module tb_top_rev;
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(`PCK), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF), .i_apb_pprot(3'd0),
-    .o_apb_pready(pready), .o_apb_pslverr(pslverr), .o_apb_prdata(prdata), .i_protect_en(1'b0), .i_slverr_en(1'b0),
-    .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(4'd0), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(3'd3), .i_axi_awburst(2'b01),
+    .o_apb_pready(pready), .o_apb_pslverr(pslverr), .o_apb_prdata(prdata), .i_protect_en(prot), .i_slverr_en(1'b0),
+    .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(4'd0), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(3'd3), .i_axi_awburst(2'b01), .i_axi_awprot(axp),
     .i_axi_wvalid(wvalid), .o_axi_wready(wready), .i_axi_wdata(wdata), .i_axi_wstrb(8'hFF), .i_axi_wlast(wlast),
     .o_axi_bvalid(bvalid), .i_axi_bready(1'b1), .o_axi_bid(bid), .o_axi_bresp(bresp),
-    .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(4'd0), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(3'd3), .i_axi_arburst(2'b01),
+    .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(4'd0), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(3'd3), .i_axi_arburst(2'b01), .i_axi_arprot(axp),
     .o_axi_rvalid(rvalid), .i_axi_rready(1'b1), .o_axi_rid(rid), .o_axi_rdata(rdata), .o_axi_rresp(rresp), .o_axi_rlast(rlast),
     .o_dma_in_req(dma_in_req), .i_dma_in_ack(1'b0), .o_dma_out_req(dma_out_req), .i_dma_out_ack(1'b0),
     .o_key_req(key_req), .o_key_idx(key_idx), .i_key_valid(key_req), .i_key_data(key_vec[32*key_idx +: 32]),
@@ -369,6 +369,16 @@ module tb_top_rev;
     wr(256, 8, V_ES); wr(512, 4, V_A); start(ED_V, 64, 0, 256, 512, 768); fin(900000); ctl(sts[9] && err == 0, "reference signature verifies"); clr;
     key_vec = V_SD; start(0, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && x[255:0] == V_A, "public key equals RFC 8032");
     req(dut.u_hseq.PARA_EN_S256 == 0 && dut.u_hseq.PARA_EN_S512 == 1 && dut.u_hseq.PARA_EN_KECCAK == 0, "only the SHA-512 core is built"); end endtask
+
+  // F-53 (REQ-IF-006): the shared secret of a key agreement on the AXI4 port with the protection check on. Risk: high, a
+  // non-secure manager reads the secret. Oracle: RFC 7748; SLVERR and zero data, no byte written. Replay: +T=18.
+  task t18; begin
+    $display("F-53 non-secure access to the buffer"); prot = 1; reset; wr(512, 4, X_U); key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && slverr == 0 && x[255:0] == X_S, "a secure read gives the secret of RFC 7748 5.2");
+    axp = 2; rdx(768, 4, x); req(slverr == 4 && x == 0, "a non-secure read gives SLVERR and zero data"); apb_r(16'h078, err); req(err == 32'h40, "and sets buserr"); apb_w(16'h078, 32'hFFF);
+    axp = 7; rdx(768, 4, x); req(slverr == 4 && x == 0, "also privileged, instruction"); axp = 5; rdx(768, 4, x); ctl(slverr == 0 && x[255:0] == X_S, "a secure read with the other two bits set is allowed"); apb_w(16'h078, 32'hFFF);
+    axp = 2; @(posedge clk); #1 awvalid = 1; awaddr = 768; awlen = 0; @(posedge clk); while (!awready) @(posedge clk); #1 awvalid = 0; wvalid = 1; wlast = 1; wdata = 64'h55; @(posedge clk); while (!wready) @(posedge clk); #1 wvalid = 0; wlast = 0;
+    while (!bvalid) @(posedge clk); req(bresp == 2, "a non-secure write gives SLVERR"); @(posedge clk); axp = 0; rdx(768, 4, x); req(x[255:0] == X_S, "and changes no byte"); apb_w(16'h078, 32'hFFF);
+    clr; ctl(err == 0, "clear"); prot = 0; reset; wr(512, 4, X_U); key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); fin(900000); axp = 2; rdx(768, 4, x); ctl(slverr == 0 && x[255:0] == X_S, "check off: AxPROT has no effect"); axp = 0; clr; end endtask
 `else
   integer lat_b, w;
   task t6; begin
@@ -389,7 +399,7 @@ module tb_top_rev;
 `ifdef CFG_LAT
     t6;
 `else
-    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; 12: t12; 13: t13; 14: t14; 15: t15; 16: t16; 17: t17; default: ; endcase
+    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; 12: t12; 13: t13; 14: t14; 15: t15; 16: t16; 17: t17; 18: t18; default: ; endcase
 `endif
     if (nctl != 0) $display("RESULT: FAIL (%0d control checks failed)", nctl); else if (nbug != 0) $display("RESULT: FAIL (%0d requirement checks failed)", nbug); else $display("RESULT: PASS");
     $finish; end

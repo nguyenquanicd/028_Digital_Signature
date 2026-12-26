@@ -131,6 +131,8 @@ def wave4():
             ('top_rev_16', [PY, t, 'top_rev', '+T=16'], {'UNIT_TAG': '_fr16'}),
             ('top_rev_16a', [PY, t, 'top_rev', '+T=16'], {'UNIT_TAG': '_fr16a', 'UNIT_DEFS': '-DCFG_ACSR'}),
             ('top_rev_17', [PY, t, 'top_rev', '+T=17'], {'UNIT_TAG': '_fr17', 'UNIT_DEFS': '-DCFG_ED'}),
+            ('top_rev_18', [PY, t, 'top_rev', '+T=18'], {'UNIT_TAG': '_fr18'}),
+            ('top_rev_18a', [PY, t, 'top_rev', '+T=18'], {'UNIT_TAG': '_fr18a', 'UNIT_DEFS': '-DCFG_ACSR'}),
             ('axi_aw32', [PY, t, 'axi'], {'UNIT_TAG': '_aw32', 'UNIT_DEFS': '-DTB_AW=32'}),
             ('top_err', [PY, t, 'top_err'], {'UNIT_TAG': '_fr'}),
             ('top_sys', [PY, t, 'top_sys', '+DIR=' + S + '/sys'], {'UNIT_TAG': '_fs'})]

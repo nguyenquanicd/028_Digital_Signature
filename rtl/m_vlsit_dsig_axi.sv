@@ -10,7 +10,8 @@
  *                (the address channel is ready only when idle), INCR bursts of whole transfers
  *                inside the window [0, PARA_BUF_BYTES) while the control block is idle. FIXED
  *                and WRAP bursts, transfers larger than the data width, bursts past the window
- *                end and any access while the control block is busy are answered with SLVERR: a
+ *                end, any access while the control block is busy and, with i_protect_en 1, a non-secure
+ *                burst (AxPROT[1] = 1, the rule of the CSR for PPROT[1]) are answered with SLVERR: a
  *                write writes no byte, a read returns zero data; every beat of the burst is
  *                still taken or given so that the channel stays in step. A reject of the buffer
  *                in the middle of a burst also gives SLVERR, and so does a WLAST that does not match
@@ -62,6 +63,7 @@ module m_vlsit_dsig_axi #(
   input  wire  [7:0]              i_axi_awlen,
   input  wire  [2:0]              i_axi_awsize,
   input  wire  [1:0]              i_axi_awburst,
+  input  wire  [2:0]              i_axi_awprot,
   input  wire                     i_axi_wvalid,
   output logic                    o_axi_wready,
   input  wire  [PARA_AXI_DW-1:0]  i_axi_wdata,
@@ -80,6 +82,7 @@ module m_vlsit_dsig_axi #(
   input  wire  [7:0]              i_axi_arlen,
   input  wire  [2:0]              i_axi_arsize,
   input  wire  [1:0]              i_axi_arburst,
+  input  wire  [2:0]              i_axi_arprot,
   output logic                    o_axi_rvalid,
   input  wire                     i_axi_rready,
   output logic [PARA_AXI_IDW-1:0] o_axi_rid,
@@ -99,6 +102,9 @@ module m_vlsit_dsig_axi #(
   input  wire  [PARA_AXI_DW-1:0]  i_buf_rd_data,
   input  wire                     i_buf_rd_valid,
   input  wire                     i_buf_rd_rej,
+
+  // Protection check of the bursts: static, the same pin as for the CSR
+  input  wire                     i_protect_en,
 
   // Control block status
   input  wire                     i_busy,
@@ -158,6 +164,8 @@ module m_vlsit_dsig_axi #(
   logic                    reg_resvld_q;
   logic                    reg_err_pulse;
 
+  logic                    w_wprot_bad;
+  logic                    w_rprot_bad;
   logic                    w_wbad_nxt;
   logic                    w_rbad_nxt;
   logic [32:0]             w_wend;
@@ -169,18 +177,24 @@ module m_vlsit_dsig_axi #(
   logic [PARA_AXI_AW-1:0]  w_waddr_nxt;
   logic [PARA_AXI_AW-1:0]  w_raddr_nxt;
 
-  // Legality of a new burst: INCR, a transfer not larger than the data width, inside the window and
-  // the control block idle. The end address is the start, aligned to the transfer size, plus the whole
-  // burst: the first beat of an unaligned burst ends at the next aligned address. It has 33 bits, so
-  // that a burst that passes the end of a 32-bit address space does not wrap into the window.
+  // Protection check: a non-secure burst is refused as a whole when the check is on, because the buffer
+  // holds the shared secret of a key agreement. The privilege and instruction bits are not used.
+  assign w_wprot_bad = i_protect_en & i_axi_awprot[1];
+  assign w_rprot_bad = i_protect_en & i_axi_arprot[1];
+
+  // Legality of a new burst: INCR, a transfer not larger than the data width, inside the window, allowed
+  // by the protection check and the control block idle. The end address is the start, aligned to the
+  // transfer size, plus the whole burst: the first beat of an unaligned burst ends at the next aligned
+  // address. It has 33 bits, so that a burst that passes the end of a 32-bit address space does not wrap
+  // into the window.
   assign w_wstart = ($bits(w_wstart)'(i_axi_awaddr) >> i_axi_awsize) << i_axi_awsize;
   assign w_rstart = ($bits(w_rstart)'(i_axi_araddr) >> i_axi_arsize) << i_axi_arsize;
   assign w_wend = w_wstart + (({25'd0, i_axi_awlen} + 33'd1) << i_axi_awsize);
   assign w_rend = w_rstart + (({25'd0, i_axi_arlen} + 33'd1) << i_axi_arsize);
   assign w_wbad_nxt = (i_axi_awburst != LPARA_BURST_INCR) | ({29'd0, i_axi_awsize} > LPARA_LSIZE) |
-                      (w_wend > {1'b0, PARA_BUF_BYTES}) | i_busy;
+                      (w_wend > {1'b0, PARA_BUF_BYTES}) | w_wprot_bad | i_busy;
   assign w_rbad_nxt = (i_axi_arburst != LPARA_BURST_INCR) | ({29'd0, i_axi_arsize} > LPARA_LSIZE) |
-                      (w_rend > {1'b0, PARA_BUF_BYTES}) | i_busy;
+                      (w_rend > {1'b0, PARA_BUF_BYTES}) | w_rprot_bad | i_busy;
 
   // Address of the next beat: the aligned address plus the transfer size.
   assign w_waddr_nxt = ((reg_waddr >> reg_wsize) + 1'b1) << reg_wsize;

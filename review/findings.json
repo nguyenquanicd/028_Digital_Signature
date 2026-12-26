@@ -230,10 +230,10 @@
         "Bí mật trong buffer nằm ngoài cơ chế bảo vệ truy cập",
         "fix"
       ],
-      "engineer_confirmation": "Need more info",
-      "engineer": "Nguyen Quan (delegated, entered by the assistant)",
-      "date": "2026-12-25",
-      "resolution": "Open. Choice needed: AxPROT ports in the RTL, or an integration requirement on the interconnect"
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (decision in the chat, entered by the assistant)",
+      "date": "2026-12-26",
+      "resolution": "Fixed in the RTL 2026-12-26, AxPROT ports chosen by the user (DEC-077); tb_axi, tb_top_if, tb_top_rev test 18"
     },
     {
       "id": "F-56",

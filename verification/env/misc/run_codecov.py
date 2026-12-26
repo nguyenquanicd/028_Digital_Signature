@@ -82,7 +82,7 @@ BUILDS = {
     'top_cfg': ('top_cfg', [], {'s1': [], 's2': ['+SEED=2']}),
     'top_if': ('top_if', [], {'s1': [], 's2': ['+SEED=2']}),
     'top_sys': ('top_sys', [], {'r': ['+DIR=' + S + '/sys']}),
-    'top_rev': ('top_rev', [], {'t%d' % t: ['+T=%d' % t] for t in (1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16)}),
+    'top_rev': ('top_rev', [], {'t%d' % t: ['+T=%d' % t] for t in (1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18)}),
     'top_rev_ed': ('top_rev', ['-DCFG_ED'], {'t17': ['+T=17']}),
     'top_rev_acsr': ('top_rev', ['-DCFG_ACSR'], {'t12': ['+T=12'], 't16': ['+T=16']}),
     'top_rev_nowin': ('top_rev', ['-DCFG_NOWIN'], {'t13': ['+T=13']}),

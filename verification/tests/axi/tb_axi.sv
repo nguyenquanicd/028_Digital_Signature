@@ -20,10 +20,10 @@ module tb_axi;
   reg rst_n = 0;
   reg busy = 0, ctrl_en = 0, resvld = 0, dma_in_ack = 0, dma_out_ack = 0;
   // AXI master side
-  reg awvalid = 0; wire awready; reg [3:0] awid = 0; reg [AW-1:0] awaddr = 0; reg [7:0] awlen = 0; reg [2:0] awsize = 0; reg [1:0] awburst = 1;
+  reg awvalid = 0; wire awready; reg [3:0] awid = 0; reg [AW-1:0] awaddr = 0; reg [7:0] awlen = 0; reg [2:0] awsize = 0; reg [1:0] awburst = 1; reg [2:0] awprot = 0;
   reg wvalid = 0; wire wready; reg [63:0] wdata = 0; reg [7:0] wstrb = 0; reg wlast = 0;
   wire bvalid; reg bready = 0; wire [3:0] bid; wire [1:0] bresp;
-  reg arvalid = 0; wire arready; reg [3:0] arid = 0; reg [AW-1:0] araddr = 0; reg [7:0] arlen = 0; reg [2:0] arsize = 0; reg [1:0] arburst = 1;
+  reg arvalid = 0; wire arready; reg [3:0] arid = 0; reg [AW-1:0] araddr = 0; reg [7:0] arlen = 0; reg [2:0] arsize = 0; reg [1:0] arburst = 1; reg [2:0] arprot = 0; reg pen = 0; reg [2:0] wpr = 0, rpr = 0; reg fixp = 0;
   wire rvalid; reg rready = 0; wire [3:0] rid; wire [63:0] rdata; wire [1:0] rresp; wire rlast;
   // buffer port
   wire b_wr_en; wire [WA-1:0] b_wr_addr; wire [63:0] b_wr_data; wire [7:0] b_wr_strb; wire b_wr_rej;
@@ -34,14 +34,14 @@ module tb_axi;
 
   m_vlsit_dsig_axi #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64), .PARA_AXI_IDW(4), .PARA_AXI_AW(AW)) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n),
-    .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(awid), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(awsize), .i_axi_awburst(awburst),
+    .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(awid), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(awsize), .i_axi_awburst(awburst), .i_axi_awprot(awprot),
     .i_axi_wvalid(wvalid), .o_axi_wready(wready), .i_axi_wdata(wdata), .i_axi_wstrb(wstrb), .i_axi_wlast(wlast),
     .o_axi_bvalid(bvalid), .i_axi_bready(bready), .o_axi_bid(bid), .o_axi_bresp(bresp),
-    .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(arid), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(arsize), .i_axi_arburst(arburst),
+    .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(arid), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(arsize), .i_axi_arburst(arburst), .i_axi_arprot(arprot),
     .o_axi_rvalid(rvalid), .i_axi_rready(rready), .o_axi_rid(rid), .o_axi_rdata(rdata), .o_axi_rresp(rresp), .o_axi_rlast(rlast),
     .o_buf_wr_en(b_wr_en), .o_buf_wr_addr(b_wr_addr), .o_buf_wr_data(b_wr_data), .o_buf_wr_strb(b_wr_strb), .i_buf_wr_rej(b_wr_rej), .i_buf_wr_rdy(b_wr_rdy),
     .o_buf_rd_en(b_rd_en), .o_buf_rd_addr(b_rd_addr), .i_buf_rd_data(d_rd[63:0]), .i_buf_rd_valid(d_rd[65]), .i_buf_rd_rej(d_rd[64]),
-    .i_busy(busy), .i_ctrl_en(ctrl_en), .i_resvld(resvld),
+    .i_protect_en(pen), .i_busy(busy), .i_ctrl_en(ctrl_en), .i_resvld(resvld),
     .o_dma_in_req(dma_in_req), .i_dma_in_ack(dma_in_ack), .o_dma_out_req(dma_out_req), .i_dma_out_ack(dma_out_ack), .o_err_buserr(err_buserr));
 
   m_vlsit_dsig_buf #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64)) ubuf (
@@ -79,12 +79,12 @@ module tb_axi;
     integer beat, sb, a, lo, hi, lane, exp_bad, wdelay;
     reg [63:0] d; reg [7:0] s; reg [7:0] smask;
     begin
-      sb = 1 << size; exp_bad = !legal(addr, len, size, burst, busy);
+      sb = 1 << size; if (!fixp) wpr = $urandom; exp_bad = !legal(addr, len, size, burst, busy) || (pen && wpr[1]);
       wdelay = (mode & 2) ? 3 : 0;
       if (!(mode & 2)) begin
-        @(posedge clk); #1 awvalid = 1; awid = id; awaddr = addr; awlen = len; awsize = size; awburst = burst;
+        @(posedge clk); #1 awvalid = 1; awid = id; awaddr = addr; awlen = len; awsize = size; awburst = burst; awprot = wpr;
         t = 0; while (!awready && t < 100) begin @(posedge clk); #1 t = t + 1; end
-        @(posedge clk); #1 awvalid = 0;
+        @(posedge clk); #1 awvalid = 0; awprot = ~wpr;
       end
       for (beat = 0; beat <= len; beat = beat + 1) begin
         a = ((beat == 0) ? addr : ((addr / sb) * sb + beat * sb)) & 32'h7FFFFFFF;
@@ -97,9 +97,9 @@ module tb_axi;
         if (beat == 0 && (mode & 2)) begin
           @(posedge clk); #1 wvalid = 1; wdata = d; wstrb = s; wlast = (len == 0);
           repeat (wdelay) begin @(posedge clk); #1; end
-          awvalid = 1; awid = id; awaddr = addr; awlen = len; awsize = size; awburst = burst;
+          awvalid = 1; awid = id; awaddr = addr; awlen = len; awsize = size; awburst = burst; awprot = wpr;
           t = 0; while (!awready && t < 100) begin @(posedge clk); #1 t = t + 1; end
-          @(posedge clk); #1 awvalid = 0;
+          @(posedge clk); #1 awvalid = 0; awprot = ~wpr;
           t = 0; while (!wready && t < 100) begin @(posedge clk); #1 t = t + 1; end
           @(posedge clk); #1 wvalid = 0; wlast = 0;
         end else begin
@@ -122,10 +122,10 @@ module tb_axi;
   task automatic axi_read(input integer addr, input integer len, input integer size, input integer burst, input integer id, input integer slow);
     integer beat, sb, a, lo, hi, lane, exp_bad, ok;
     begin
-      sb = 1 << size; exp_bad = !legal(addr, len, size, burst, busy);
-      @(posedge clk); #1 arvalid = 1; arid = id; araddr = addr; arlen = len; arsize = size; arburst = burst;
+      sb = 1 << size; if (!fixp) rpr = $urandom; exp_bad = !legal(addr, len, size, burst, busy) || (pen && rpr[1]);
+      @(posedge clk); #1 arvalid = 1; arid = id; araddr = addr; arlen = len; arsize = size; arburst = burst; arprot = rpr;
       t = 0; while (!arready && t < 100) begin @(posedge clk); #1 t = t + 1; end
-      @(posedge clk); #1 arvalid = 0;
+      @(posedge clk); #1 arvalid = 0; arprot = ~rpr;
       for (beat = 0; beat <= len; beat = beat + 1) begin
         a = ((beat == 0) ? addr : ((addr / sb) * sb + beat * sb)) & 32'h7FFFFFFF;
         lo = a % 8; hi = (((a / sb) + 1) * sb - 1) % 8;
@@ -354,6 +354,18 @@ module tb_axi;
     // PB-14: too many beats, too few beats, more than 256 beats (260: an 8-bit beat count equals AWLEN again at WLAST), at the window end (the address would wrap to 0), and a refused burst
     axi_write_n(0, 0, 3); axi_write_n(64, 3, 1); axi_write_n(64, 3, 3); axi_write_n(64, 3, 4); axi_write_n(64, 3, 5); axi_write_n(BUFB - 8, 0, 4); axi_write_n(BUFB - 32, 3, 9);
     axi_write_n(128, 3, 262); axi_write_n(128, 3, 260); axi_write_n(BUFB - 8, 1, 2); axi_write_n(BUFB - 8, 1, 1); axi_write_n(64, 3, 4); compare_all;
+    // F-53 (REQ-IF-006): with the protection check on a non-secure burst (AxPROT[1] = 1) writes no byte, reads zero data and gets SLVERR; the other
+    // bits have no effect; with the check off no value has an effect. The pins change after the address handshake: only the handshake counts.
+    fixp = 1;
+    for (i = 0; i < 32; i = i + 1) begin
+      pen = i[4]; wpr = i[2:0]; rpr = i[2:0]; repeat (2) @(posedge clk); #1;
+      axi_write(192 + 8 * i[2:0], i[3] ? 3 : 0, 3, 1, i[3:0], 0); axi_read(192 + 8 * i[2:0], i[3] ? 3 : 0, 3, 1, i[3:0], 0);
+    end
+    // a secure and a non-secure burst at the same time on the two channels
+    pen = 1; for (i = 0; i < 4; i = i + 1) begin wpr = {1'b0, i[0], 1'b0}; rpr = {1'b0, ~i[0], 1'b0};
+      fork axi_write(320, 7, 3, 1, 2, 0); axi_read(64, 7, 3, 1, 3, 0); join end
+    fixp = 0; for (i = 0; i < 40; i = i + 1) begin axi_write(8 * rnd(64), rnd(16), 3, 1, i[3:0], rnd(8)); axi_read(8 * rnd(64), rnd(16), 3, 1, i[3:0], rnd(3)); end
+    pen = 0; compare_all;
     // PB-13: a window write in the cycle of an AXI4 beat
     for (i = 0; i < 40; i = i + 1) fork axi_write_n(8 * rnd(16), 31, 32); win_writes(6); join
     check(nmeet >= 10, "window writes meet AXI beats"); compare_all;

@@ -156,6 +156,12 @@ MUT['M74'] = ('m_vlsit_dsig_ctl.sv', "!= ENUM_ST_IDLE) | w_clr_req) & i_cmd_star
 MUT['M75'] = ('m_vlsit_dsig_ctl.sv', "if (((w_alg32 <= LPARA_ALG_ED25519CTX) | (w_alg32 == LPARA_ALG_ED448)) & (w_is_sign | w_is_vrfy) &", "if ((w_alg32 == LPARA_ALG_ED448) & (w_is_sign | w_is_vrfy) &", None, 'cov:top_rev/t15')
 MUT['M76'] = ('m_vlsit_dsig_ctl.sv', "(w_alg32 == LPARA_ALG_ED448)) & (w_is_sign | w_is_vrfy) &", "(w_alg32 == LPARA_ALG_ED448)) &", None, 'cov:top_rev/t15')
 MUT['M77'] = ('m_vlsit_dsig_top.sv', ".PARA_EN_KECCAK    (LPARA_EN_KECCAK),", ".PARA_EN_KECCAK    (1),", None, 'cov:top_rev_ed/t17')
+# faults in the protection check of the AXI4 port (F-53, DEC-077); M78 and M79 are the RTL before the change for one channel
+MUT['M78'] = ('m_vlsit_dsig_axi.sv', "assign w_wprot_bad = i_protect_en & i_axi_awprot[1];", "assign w_wprot_bad = 1'b0;", None, 'cov:axi/r')
+MUT['M79'] = ('m_vlsit_dsig_axi.sv', "assign w_rprot_bad = i_protect_en & i_axi_arprot[1];", "assign w_rprot_bad = 1'b0;", None, 'cov:axi/r')
+MUT['M80'] = ('m_vlsit_dsig_axi.sv', "assign w_rprot_bad = i_protect_en & i_axi_arprot[1];", "assign w_rprot_bad = i_protect_en & i_axi_awprot[1];", None, 'cov:axi/r')
+MUT['M81'] = ('m_vlsit_dsig_axi.sv', "assign w_wprot_bad = i_protect_en & i_axi_awprot[1];", "assign w_wprot_bad = i_axi_awprot[1];", None, 'cov:axi/r')
+MUT['M82'] = ('m_vlsit_dsig_top.sv', "    .i_protect_en      (i_protect_en),\n    .i_busy", "    .i_protect_en      (1'b0),\n    .i_busy", None, 'cov:top_rev/t18')
 
 
 def mutate(m):

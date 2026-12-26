@@ -1,6 +1,6 @@
 # Injected faults for the tests written for code coverage
 
-`verification/env/misc/run_mutants.py M25 ... M77`: each fault is put into a copy of the RTL; its test must fail. Runs of 2026-12-23, 2026-12-24 and 2026-12-26.
+`verification/env/misc/run_mutants.py M25 ... M82`: each fault is put into a copy of the RTL; its test must fail. Runs of 2026-12-23, 2026-12-24 and 2026-12-26.
 
 | Fault | File | Test | Result | First failing check |
 |---|---|---|---|---|
@@ -57,5 +57,10 @@
 | M75 | m_vlsit_dsig_ctl.sv | top_rev/t15 | caught | REQUIRE FAIL: signing in the prehash form gives opuns |
 | M76 | m_vlsit_dsig_ctl.sv | top_rev/t15 | caught | CONTROL FAIL: key generation has no message and works with either form |
 | M77 | m_vlsit_dsig_top.sv | top_rev_ed/t17 | caught | REQUIRE FAIL: only the SHA-512 core is built |
+| M78 | m_vlsit_dsig_axi.sv | axi/r | caught | FAIL: write: bresp (time 123146000) |
+| M79 | m_vlsit_dsig_axi.sv | axi/r | caught | FAIL: read: rresp (time 123206000) |
+| M80 | m_vlsit_dsig_axi.sv | axi/r | caught | FAIL: read: rresp (time 122826000) |
+| M81 | m_vlsit_dsig_axi.sv | axi/r | caught | FAIL: write: bresp (time 586000) |
+| M82 | m_vlsit_dsig_top.sv | top_rev/t18 | caught | REQUIRE FAIL: a non-secure read gives SLVERR and zero data |
 
-53 of 53 caught. M66 to M77 put single faults into the corrections of PB-12 to PB-15, F-07 and of a start with a clear. Two first forms were not caught: M67 (a late WLAST without an error) needs a burst of AWLEN + 257 beats, which `tb_axi` now has; M72 (AXI4 before the window in the buffer) has no effect on any output, because `WREADY` is 0 in the cycle of a window write, and was replaced by a missing ready connection in the top. M10 of the earlier list was adapted to the new RTL and is caught. M58 to M65 put single faults into the corrections of F-01, PB-11 and F-02. The first form of M64 (window read event not masked) was not caught and was replaced: with the window address held at 0 this event has no effect on any output. M54 to M57 put single faults into the corrections of PB-07 and PB-08. M51 to M53 are the RTL before the corrections of PB-16 to PB-18; M25 to M50 ran on the RTL before these corrections. The parity test `tb_par` and the illegal state tests inject their faults themselves.
+58 of 58 caught. M78 to M82 concern the protection check of the AXI4 port (DEC-077); M78 and M79 restore the RTL without the check on one channel. M66 to M77 put single faults into the corrections of PB-12 to PB-15, F-07 and of a start with a clear. Two first forms were not caught: M67 (a late WLAST without an error) needs a burst of AWLEN + 257 beats, which `tb_axi` now has; M72 (AXI4 before the window in the buffer) has no effect on any output, because `WREADY` is 0 in the cycle of a window write, and was replaced by a missing ready connection in the top. M10 of the earlier list was adapted to the new RTL and is caught. M58 to M65 put single faults into the corrections of F-01, PB-11 and F-02. The first form of M64 (window read event not masked) was not caught and was replaced: with the window address held at 0 this event has no effect on any output. M54 to M57 put single faults into the corrections of PB-07 and PB-08. M51 to M53 are the RTL before the corrections of PB-16 to PB-18; M25 to M50 ran on the RTL before these corrections. The parity test `tb_par` and the illegal state tests inject their faults themselves.

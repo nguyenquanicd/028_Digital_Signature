@@ -46,9 +46,9 @@ set_input_delay  $IN_APB  -clock $APB_CLK [get_ports {i_apb_psel i_apb_penable i
 set_output_delay $OUT_APB -clock $APB_CLK [get_ports {o_apb_pready o_apb_pslverr o_apb_prdata*}]
 
 # AXI4 subordinate (CLK-CORE)
-set_input_delay  $IN_CORE  -clock CLK_CORE [get_ports {i_axi_awvalid i_axi_awid* i_axi_awaddr* i_axi_awlen* i_axi_awsize* i_axi_awburst*}]
+set_input_delay  $IN_CORE  -clock CLK_CORE [get_ports {i_axi_awvalid i_axi_awid* i_axi_awaddr* i_axi_awlen* i_axi_awsize* i_axi_awburst* i_axi_awprot*}]
 set_input_delay  $IN_CORE  -clock CLK_CORE [get_ports {i_axi_wvalid i_axi_wdata* i_axi_wstrb* i_axi_wlast i_axi_bready}]
-set_input_delay  $IN_CORE  -clock CLK_CORE [get_ports {i_axi_arvalid i_axi_arid* i_axi_araddr* i_axi_arlen* i_axi_arsize* i_axi_arburst* i_axi_rready}]
+set_input_delay  $IN_CORE  -clock CLK_CORE [get_ports {i_axi_arvalid i_axi_arid* i_axi_araddr* i_axi_arlen* i_axi_arsize* i_axi_arburst* i_axi_arprot* i_axi_rready}]
 set_output_delay $OUT_CORE -clock CLK_CORE [get_ports {o_axi_awready o_axi_wready o_axi_bvalid o_axi_bid* o_axi_bresp*}]
 set_output_delay $OUT_CORE -clock CLK_CORE [get_ports {o_axi_arready o_axi_rvalid o_axi_rid* o_axi_rdata* o_axi_rresp* o_axi_rlast}]
 

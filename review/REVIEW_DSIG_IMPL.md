@@ -53,7 +53,7 @@ Details, triggers and fixes are in `vlsit_impl_2026-12-23.md` and `vlsit_spec_20
 | F-09 | Observation | Stale comments in the RTL | rtl/m_vlsit_dsig_ec.sv header; rtl/csr/CSR_GENERATED.md line 7 | fix | Fix RTL | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Fixed: CSR_GENERATED.md path in 7372fd9; header of m_vlsit_dsig_ec.sv 2026-12-26 |
 | F-51 | Major | The 100-cycle clearing requirement contradicts the lattice engine | REQ-SEC-005 (line 215) against section 14.2.2 (line 3019) | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
 | F-52 | Minor | PARA_AXI_DW allows 32 and 128, but only 64 can be built | section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018) | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet: limit the parameter to 64 and correct CFG-FULL |
-| F-53 | Major | Buffer secrets are outside the access protection | section 6.2 port table (line 801) and section 18 (line 3222) | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. Choice needed: AxPROT ports in the RTL, or an integration requirement on the interconnect |
+| F-53 | Major | Buffer secrets are outside the access protection | section 6.2 port table (line 801) and section 18 (line 3222) | fix | Fix RTL | Nguyen Quan (decision in the chat, entered by the assistant) | 2026-12-26 | Fixed in the RTL 2026-12-26, AxPROT ports chosen by the user (DEC-077); tb_axi, tb_top_if, tb_top_rev test 18 |
 | F-54 | Observation | LMS and LM-OTS codes are now assigned, so TBD-009 can close | section 10.2.2 (line 1218), TBD-009 (line 3332) | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
 | F-55 | Minor | The reset of the CSR status is described differently from the RTL | section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641 | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
 | F-56 | Minor | Constant-time requirement does not exclude the rejection loops | REQ-SEC-002 (line 212) | fix | Update document | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
@@ -251,9 +251,9 @@ Details, triggers and fixes are in `vlsit_impl_2026-12-23.md` and `vlsit_spec_20
 
 ## 18. Integration effort and bring-up / Công sức tích hợp và bring-up
 
-**EN.** F-01 is fixed (2026-12-26): the resets are synchronized inside the IP. Until F-53 is settled, the SoC must restrict the AXI port.
+**EN.** F-01 is fixed (2026-12-26): the resets are synchronized inside the IP. F-53 is fixed (2026-12-26): the SoC connects AWPROT and ARPROT and ties `i_protect_en` and `i_slverr_en` to 1.
 
-**VI.** F-01 đã sửa (2026-12-26): reset được đồng bộ bên trong IP. Khi F-53 chưa xử lý, SoC phải giới hạn truy cập port AXI.
+**VI.** F-01 đã sửa (2026-12-26): reset được đồng bộ bên trong IP. F-53 đã sửa (2026-12-26): SoC nối AWPROT, ARPROT và đặt `i_protect_en`, `i_slverr_en` bằng 1.
 
 ## 19. Market position / Vị thế thị trường
 
@@ -270,8 +270,8 @@ Details, triggers and fixes are in `vlsit_impl_2026-12-23.md` and `vlsit_spec_20
 | Priority | Action | Owner |
 |---|---|---|
 | P0 | Settle PB-51 to PB-54 before the RTL fixes, because they define the expected result | specification |
-| P0 | Settle PB-55, F-51 to F-53 and F-55 | specification |
-| P1 | Close TBD-009 with RFC 9858; decide TBD-015, TBD-016 and TBD-012 | specification |
+| P0 | Settle PB-55, F-51, F-52 and F-55 (F-53 is fixed in the RTL, DEC-077) | specification |
+| P1 | Close TBD-009 with RFC 9858; decide TBD-012 (TBD-015 and TBD-016 are closed, DEC-072 and DEC-078) | specification |
 | P1 | Correct F-56 to F-58 | specification |
 | P0 | Confirm and commit the fixes of PB-01 to PB-06 (in the working tree) | RTL |
 | P0 | Keep `tests/top/tb_top_rev.sv` (the six directed tests) in the regression | verification |

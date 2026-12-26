@@ -28,11 +28,9 @@ specification at fault), and what is still open. The first RTL (before the testb
 
 After these changes all runs pass (see `README.md`).
 
-## 3a. Still open (the specification does not decide; the testbench avoids these cases)
+## 3a. Cases that the specification did not decide
 
-| Item | Question |
-|---|---|
-| TBD-016 | Do Ed25519ctx and Ed25519ph verifications latch `edok`? (the RTL latches Ed25519 only) |
+None open. TBD-016 (do Ed25519ctx and Ed25519ph verifications latch `edok`?) is closed by DEC-078: no, only pure Ed25519 does; see section 3h.
 
 ## 3b. Bugs found by the review of 2026-12-23 and fixed (`review/vlsit_impl_2026-12-23.md`)
 
@@ -130,6 +128,25 @@ and `tb_top_sys`. The engine model gives the same values. The code coverage was 
 
 The generators find the texts in the folder of the environment variable `DSIG_STD_DIR` (files `vlsit_eddsa_rfc8032.md`,
 `vlsit_ecdsa_rfc6979.md`, `vlsit_lms_rfc8554.md`: the plain text of each RFC under these names).
+
+## 3h. Protection of the AXI4 port and the hybrid flags (2026-12-26, decisions of the user)
+
+| Item | Requirement | Before | Now | Test |
+|---|---|---|---|---|
+| F-53 | REQ-IF-006 (new) | `i_protect_en` covered the CSR only; the AXI4 port had no AxPROT, so a non-secure manager that reaches it could read the shared secret of a key agreement | `i_axi_awprot`, `i_axi_arprot`; a non-secure burst gets SLVERR, writes no byte and reads zero data when `i_protect_en` is 1 (DEC-077) | `tb_axi`; `tb_top_if`; `tb_top_rev` 18 |
+| TBD-016 | REQ-FUNC-012 | The text did not say which Ed25519 forms write `edok` | No RTL change; pure Ed25519 only, and every ML-DSA set writes `mlok` (DEC-078) | phase 1 T07: Ed25519ctx and Ed25519ph keep `edok`, ML-DSA-65 and ML-DSA-87 write `mlok` |
+
+The RTL before the change has no AxPROT ports, so the new tests cannot be built with it. The faults M78 and M79 remove the check of one channel,
+which is the old behavior, and the tests fail; M80 to M82 (wrong channel, check not switched by `i_protect_en`, pin not connected in the top) are
+caught too.
+
+Limits of the protection check. The CSR refuses a non-secure access only when `i_slverr_en` is 1 as well: with `i_protect_en` 1 and
+`i_slverr_en` 0 a non-secure manager still reaches the registers and the data window. This is the behavior of the generated CSR block (section 11.4)
+and is not changed; the specification now says it, and the SoC ties both pins to 1. A refused AXI4 burst sets `dsig_err.buserr`, so a non-secure
+manager can raise the error interrupt.
+
+Lint: two new warnings, `UNUSEDSIGNAL` for bits 2 and 0 of `i_axi_awprot` and of `i_axi_arprot`. They are the privilege and instruction bits of the
+AXI4 signal; the check needs bit 1 only, and the ports keep the 3 bits of the standard. The generated CSR gives the same warning for `i_apb_pprot`.
 
 ## 4. Not verified in this phase
 

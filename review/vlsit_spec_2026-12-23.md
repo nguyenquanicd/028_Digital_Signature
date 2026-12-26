@@ -236,7 +236,7 @@ The severity rows count the findings only; the potential bugs carry their own se
 | PB-55 | Medium | The reseed sequence waits for something no block is told to do | steps S06 and IN06, OP-007 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-066): seeding is deferred. The register text of dsig_rng.ready is still to be aligned |
 | F-51 | High | The 100-cycle clearing requirement contradicts the lattice engine | REQ-SEC-005 (line 215) against section 14.2.2 (line 3019) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
 | F-52 | Medium | PARA_AXI_DW allows 32 and 128, but only 64 can be built | section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet: limit the parameter to 64 and correct CFG-FULL |
-| F-53 | High | Buffer secrets are outside the access protection | section 6.2 port table (line 801) and section 18 (line 3222) | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. Choice needed: AxPROT ports in the RTL, or an integration requirement on the interconnect |
+| F-53 | High | Buffer secrets are outside the access protection | section 6.2 port table (line 801) and section 18 (line 3222) | fix | Fix RTL | Nguyen Quan (decision in the chat, entered by the assistant) | 2026-12-26 | Fixed in the RTL 2026-12-26, AxPROT ports chosen by the user (DEC-077); tb_axi, tb_top_if, tb_top_rev test 18 |
 | F-54 | Low | LMS and LM-OTS codes are now assigned, so TBD-009 can close | section 10.2.2 (line 1218), TBD-009 (line 3332) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
 | F-55 | Medium | The reset of the CSR status is described differently from the RTL | section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
 | F-56 | Medium | Constant-time requirement does not exclude the rejection loops | REQ-SEC-002 (line 212) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
@@ -348,8 +348,8 @@ The severity rows count the findings only; the potential bugs carry their own se
 | Action | Owner | Blocks sign-off |
 |---|---|---|
 | Settle PB-51 to PB-54 before the RTL fixes, because they define the expected result | specification | yes |
-| Settle PB-55, F-51 to F-53 and F-55 | specification | yes |
-| Close TBD-009 with RFC 9858; decide TBD-015, TBD-016 and TBD-012 | specification | TBD-012 only |
+| Settle PB-55, F-51, F-52 and F-55 (F-53 is fixed in the RTL, DEC-077) | specification | yes |
+| Close TBD-009 with RFC 9858; decide TBD-012 (TBD-015 and TBD-016 are closed, DEC-072 and DEC-078) | specification | TBD-012 only |
 | Correct F-56 to F-58 | specification | no |
 
 ## 6. Limits

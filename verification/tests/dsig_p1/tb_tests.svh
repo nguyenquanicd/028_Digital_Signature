@@ -706,6 +706,19 @@
       hyb_run(ALG_P256, 2'd0, 1'b1);
       hyb_run(ALG_P256, 2'd0, 1'b0);
       hyb_run(ALG_ED25519CTX, 2'd0, 1'b1);
+      // DEC-078: Ed25519ctx and Ed25519ph are not the Ed25519 part of a pair; they return their own result and keep
+      // both latched flags, also when these are 1 and their own signature is invalid
+      clr_all;
+      hyb_run(ALG_ED25519, 2'd0, 1'b1);
+      hyb_run(ALG_ED25519CTX, 2'd0, 1'b0);
+      for (e = 0; e <= 1; e = e + 1) begin
+        set_default_op; o_alg = ALG_ED25519PH; o_op = OP_VRFY; o_form = FORM_PREHASH; o_hash = 3'd2; o_len = 32'd64;
+        o_hybpol = 2'd0; o_clr_before = 1'b0; k_eng_sigok = e[0]; run_op;
+      end
+      ck(r_sts[10] === 1'b1, "edok is kept by Ed25519ctx and Ed25519ph (DEC-078)");
+      // every ML-DSA set is the ML-DSA part
+      hyb_run(ALG_MLDSA65, 2'd0, 1'b1); ck(r_sts[11:9] === 3'b111, "ML-DSA-65 writes mlok (DEC-078)");
+      hyb_run(ALG_MLDSA87, 2'd0, 1'b0); ck(r_sts[11:9] === 3'b010, "ML-DSA-87 writes mlok (DEC-078)");
       test_end;
     end
   endtask

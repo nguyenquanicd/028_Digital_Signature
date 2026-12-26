@@ -56,7 +56,9 @@ KEX_P1A = (S + 'regress/kex_sim_async1_seed1.log', KEX_P1[1])
 KEX_P1S = (S + 'regress/kex_syn_async0.log', KEX_P1[1])
 TOP_KC, TOP_KX = top('top_ec', '_fkc', 22), top('top_ec', '_fkx', 21)
 TOP_KCD, TOP_KXD = top('top_ec', '_fkcd', 22), top('top_ec', '_fkxd', 21)
-AXI = unit('axi', '_final', r'tb_axi: 8053 checks, 0 failed')
+AXI = unit('axi', '_final', r'tb_axi: 10562 checks, 0 failed')
+REV18 = (S + 'top_rev_fr18/run.log', r'check off: AxPROT has no effect\s+status 00000000 err 00000000[^\n]*\s+RESULT: PASS')
+REV18A = (S + 'top_rev_fr18a/run.log', r'check off: AxPROT has no effect\s+status 00000000 err 00000000[^\n]*\s+RESULT: PASS')
 KEY = unit('key_rng', '_final', r'tb_key_rng: 2211 checks, 0 failed')
 DRBG = unit('rng_drbg', '_final', r'tb_rng_drbg: 38 checks, 0 failed')
 KATF = unit('rng_drbg', '_katfail', r'tb_rng_drbg: 6 checks, 0 failed')
@@ -136,6 +138,8 @@ ROWS = [
     ('REQ-IF-004', 'DMA request lines', 'tb_top_sys', 'input and output request rise and drop with the acknowledge', 'ASM-019', [TOP_SYS]),
     ('REQ-IF-005', 'CSR data window', 'phase 1 T15 (numbered example 1), tb_top_sys', 'window read and write equal to the AXI4 view',
      'section 10.5', [P1, TOP_SYS]),
+    ('REQ-IF-006', 'Protection check of the AXI4 port', 'tb_axi (all AxPROT values, both channels), tb_top_if, tb_top_rev 18', 'SLVERR, no byte written, zero data; secret equal to RFC 7748',
+     'DEC-077', [AXI, REV18, REV18A]),
     ('REQ-PARAM-001/002', 'Illegal parameter combinations stop elaboration; PARA_MUL_W values', 'run_params.py (43 illegal, 13 legal, 46 hash core sets)',
      'the error module of each rule; no error for the legal builds', 'section 8', [PARAMS]),
     ('REQ-REG-001..003', 'Enable bits, lock, version', 'phase 1 T01, T04, T12; tb_top_err', 'register values, algdis, lockv',
@@ -188,7 +192,7 @@ ROWS = [
       ec('ed25519'), ec('ed448'), ec('edvar'), ec('det'), ec('p384full'), ec('p521full'), lat('all', 25), lat('prehash', 16), lat('hedged', 5),
       hbs('slh', 56), hbs('prehash', 12), hbs('lms', 50), hbs('xmss', 32), hbs('rfc8554', 3)]),
     ('Section 17 (SDC)', 'Timing constraints of the IP', 'sdc/m_vlsit_dsig_top.sdc, check_sdc.py', 'every port constrained, patterns match ports, no clock group over the bundled CSR data',
-     'section 17.1', [(S + 'final_sdc.txt', r'check_sdc: 58 ports, 58 constrained, 0 failures\s+RESULT: PASS')]),
+     'section 17.1', [(S + 'final_sdc.txt', r'check_sdc: 60 ports, 60 constrained, 0 failures\s+RESULT: PASS')]),
     ('Section 7.2, 7.3 (CDC, RDC)', 'CSR crossing and RST-APB alone', 'check_cdc.py (yosys netlist walk: no CDC tool is available), 3 mutants; cdc/CDC_RDC_NOTES.md; tb_top_err (asynchronous CSR, RST-APB in a write)',
      'every crossing is a synchronizer fed by one flip-flop or bundled data qualified by a synchronized handshake; every flip-flop reset by the reset of its clock; old or new value after RST-APB in a write', 'section 7.2, 7.3',
      [(S + 'final_cdc.txt', r'check_cdc: 98 flip-flop cells, 4 synchronizer cells, 7 crossing groups, 0 violations\s+mutant C1.*CAUGHT.*\s+mutant C2.*CAUGHT.*\s+mutant C3.*CAUGHT.*\s+check_cdc mutants: 3 of 3 caught\s+RESULT: PASS'), TOP_ERR, P1A]),
