@@ -2,12 +2,12 @@
  "gate": "G5",
  "decision": "approved",
  "engineer": "Nguyen Quan",
- "date": "2026-12-26",
- "rtl_lf_sha256": "ee67176c2c48a29c",
- "line": "2008 / 2015",
- "expr": "1713 / 1722",
- "toggle": "176164 / 185372",
+ "date": "2026-12-27",
+ "rtl_lf_sha256": "0d532777caccf30b",
+ "line": "2012 / 2019",
+ "expr": "1746 / 1755",
+ "toggle": "176424 / 185630",
  "fsm_state": "100 / 100",
  "fsm_arc": "151 / 151",
- "comment": "Coverage level accepted as measured on 2026-12-26 for the RTL of commit 5c8a157 (F-01, F-02, F-03 and PB-11 corrected), raw, with no exclusion. The engine and unit builds were measured on 2026-12-24; their RTL is unchanged except the date lines of the generated CSR files. The uncovered points stay open in uncovered.csv. Entered by the assistant on the instruction of the engineer (\"Approve G5\")."
+ "comment": "Coverage level accepted as measured on 2026-12-26 for the RTL of commit 95145f2 (PB-12 to PB-15, F-07, F-09, a start with a clear and the AxPROT check corrected), raw, with no exclusion. The top, AXI4 and phase 1 builds ran on this RTL; the runs of the engines alone are from the RTL before the AxPROT check (DEC-077), whose engine files are identical. The uncovered points stay open in uncovered.csv. Entered by the assistant on the instruction of the engineer (\"Duyệt G5\")."
 }
