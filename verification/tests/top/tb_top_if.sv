@@ -50,9 +50,9 @@ module tb_top_if;
     while (!pready) begin @(posedge clk); #2; end r = prdata; e = pslverr; @(posedge clk); #1 psel = 0; penable = 0; end endtask
   task w(input [15:0] ad, input [31:0] d); begin pstrb = 15; pprot = 0; apb(1, ad, d); chk(!e, "legal write: no PSLVERR"); end endtask
   task rdr(input [15:0] ad); begin pprot = 0; apb(0, ad, 0); chk(!e, "legal read: no PSLVERR"); end endtask
-  // burst of ln beats at byte a; bad: not INCR or past the end of the buffer
+  // burst of ln beats at byte a; bad: not INCR or past the end of the buffer (the end counts from the start aligned to the transfer size, DEC-074)
   task pick; begin a = $urandom % 65536; if ($urandom % 6 == 0) a = 65536 - ($urandom % 600); sz = $urandom % 4; ln = 1 + $urandom % 20; if ($urandom % 25 == 0) ln = 256; idv = $urandom % 16;
-    bu = ($urandom % 10 == 0) ? 2 * ($urandom % 2) : 1; bad = (bu != 1) || (a + (ln << sz) > 65536); end endtask
+    bu = ($urandom % 10 == 0) ? 2 * ($urandom % 2) : 1; bad = (bu != 1) || (((a >> sz) << sz) + (ln << sz) > 65536); end endtask
   task axiw; integer b, p; begin
     pick; @(posedge clk); #1 awvalid = 1; awid = idv; awaddr = a; awlen = ln - 1; awsize = sz; awburst = bu; #1 while (!awready) begin @(posedge clk); #2; end @(posedge clk); #1 awvalid = 0; awid = $urandom; awaddr = $urandom;
     for (b = 0; b < ln; b = b + 1) begin

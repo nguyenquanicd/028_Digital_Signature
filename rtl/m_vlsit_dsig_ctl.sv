@@ -421,8 +421,9 @@ module m_vlsit_dsig_ctl #(
 
   // Start acceptance: a start command is taken in IDLE; a disabled IP fails the first check of
   // ENUM_ST_CHECK like any other failing check (section 10.1, designer decision of 2026-11-24).
-  // In the cycle in which a waiting clear command is taken the IP is still busy and takes no start.
-  assign w_start_ok = (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_start & ~reg_clr_pend;
+  // A clear command goes first, a waiting one or one of the same register write: the start of that
+  // cycle is refused, so that a pending shared secret is always wiped (REQ-SEC-008).
+  assign w_start_ok = (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & i_cmd_start & ~w_clr_req;
 
   // Clear request: a clear command that arrives while the IP is busy waits in reg_clr_pend, because the
   // CSR bit can be overwritten by a later command, and is taken in the first cycle of ENUM_ST_IDLE.
@@ -528,6 +529,10 @@ module m_vlsit_dsig_ctl #(
       w_f_opuns = 1'b1;
     // Ed25519ph and Ed448ph take the digest PH(M) as the message: only the prehash form exists.
     if (((w_alg32 == LPARA_ALG_ED25519PH) | (w_alg32 == LPARA_ALG_ED448PH)) & ({30'd0, reg_run_form} != LPARA_FORM_PREHASH))
+      w_f_opuns = 1'b1;
+    // Ed25519, Ed25519ctx and Ed448 sign and verify the message itself: the prehash variants have their own codes.
+    if (((w_alg32 <= LPARA_ALG_ED25519CTX) | (w_alg32 == LPARA_ALG_ED448)) & (w_is_sign | w_is_vrfy) &
+        ({30'd0, reg_run_form} == LPARA_FORM_PREHASH))
       w_f_opuns = 1'b1;
   end
 
@@ -845,7 +850,7 @@ module m_vlsit_dsig_ctl #(
   // Scrub of the shared secret of a key agreement: the clear command in IDLE with a secret pending
   // runs the scrub program of the elliptic-curve engine on the saved algorithm and result offset,
   // and then clears like a normal clear command. The operation snapshot is not used or changed.
-  assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & w_clr_req & ~w_start_ok & reg_kex_pend;
+  assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & w_clr_req & reg_kex_pend;
   assign w_scr_sel   = reg_scrub | w_scrub_now;
   assign w_run_ent   = (w_fsm_ctl_nxt_state == ENUM_ST_RUN) & (reg_fsm_ctl_current_state != ENUM_ST_RUN);
   assign w_kex_set   = PARA_KEX_WIPE[0] & w_run_ent & w_is_kex & ~w_scr_sel;
@@ -1109,7 +1114,7 @@ module m_vlsit_dsig_ctl #(
   // Error and alarm pulses of the cycle: the flags of the error state, the immediate errors
   // (start while busy, buffer errors, refused AXI burst, lock violation).
   assign w_err_pulse = (((reg_fsm_ctl_current_state == ENUM_ST_ERR) ? reg_err_flags : 12'd0) |
-                        ((((reg_fsm_ctl_current_state != ENUM_ST_IDLE) | reg_clr_pend) & i_cmd_start) ? LPARA_ERRF_BUSYCMD[11:0] : 12'd0) |
+                        ((((reg_fsm_ctl_current_state != ENUM_ST_IDLE) | w_clr_req) & i_cmd_start) ? LPARA_ERRF_BUSYCMD[11:0] : 12'd0) |
                         (i_buf_err_busy ? LPARA_ERRF_BUSYCMD[11:0] : 12'd0) |
                         (i_buf_err_ovf ? LPARA_ERRF_BUFOVF[11:0] : 12'd0) |
                         (i_axi_err ? LPARA_ERRF_BUSERR[11:0] : 12'd0) |

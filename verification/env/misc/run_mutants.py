@@ -64,8 +64,8 @@ MUT = {
 MUT['M9'] = ('m_vlsit_dsig_lat.sv', "                default: reg_rf[w_rd] <= {31'd0, PARA_EN_DPA[0]};",
              "                default: reg_rf[w_rd] <= 32'd0;", None, 'lat_dpa')
 # M10, M11: a refusal of the buffer in the middle of a burst is ignored (write, read): the burst would end with OKAY
-MUT['M10'] = ('m_vlsit_dsig_axi.sv', "          if (i_buf_wr_rej)\n            reg_werr <= 1'b1;\n        end\n        ENUM_ST_W_WAIT: begin\n          if (i_buf_wr_rej)\n            reg_werr <= 1'b1;",
-              "          if (1'b0)\n            reg_werr <= 1'b1;\n        end\n        ENUM_ST_W_WAIT: begin\n          if (1'b0)\n            reg_werr <= 1'b1;", None, 'axi')
+MUT['M10'] = ('m_vlsit_dsig_axi.sv', "          if (i_buf_wr_rej | (w_wbeat & (i_axi_wlast != w_wlast_exp)))\n            reg_werr <= 1'b1;\n        end\n        ENUM_ST_W_WAIT: begin\n          if (i_buf_wr_rej)\n            reg_werr <= 1'b1;",
+              "          if (w_wbeat & (i_axi_wlast != w_wlast_exp))\n            reg_werr <= 1'b1;\n        end\n        ENUM_ST_W_WAIT: begin\n          if (1'b0)\n            reg_werr <= 1'b1;", None, 'axi')
 MUT['M11'] = ('m_vlsit_dsig_axi.sv', "            if (i_buf_rd_rej)\n              reg_rerr <= 1'b1;",
               "            if (1'b0)\n              reg_rerr <= 1'b1;", None, 'axi')
 # M12: PARA_KEY_SRC 0 (port) takes the registers instead
@@ -143,6 +143,19 @@ MUT['M62'] = ('m_vlsit_dsig_axi.sv', "(w_rend > {1'b0, PARA_BUF_BYTES})", "(w_re
 MUT['M63'] = ('m_vlsit_dsig_buf.sv', "assign w_win_wr_ev = PARA_EN_WIN[0] & i_reg_wr_en &", "assign w_win_wr_ev = i_reg_wr_en &", None, 'cov:top_rev_nowin/t13')
 MUT['M64'] = ('m_vlsit_dsig_buf.sv', "reg_win_sel    <= PARA_EN_WIN[0] & ~(", "reg_win_sel    <= ~(", None, 'cov:top_rev_nowin/t13')
 MUT['M65'] = ('m_vlsit_dsig_buf.sv', "assign o_win_addr_we    = ~PARA_EN_WIN[0] | reg_win_wr_pend", "assign o_win_addr_we    = reg_win_wr_pend", None, 'cov:top_rev_nowin/t13')
+# faults in the corrections of PB-12 to PB-15, F-07 and of a start and a clear in one write (2026-12-26)
+MUT['M66'] = ('m_vlsit_dsig_axi.sv', "assign o_buf_wr_en   = w_wbeat & ~reg_wbad & ~reg_wfull;", "assign o_buf_wr_en   = w_wbeat & ~reg_wbad;", None, 'cov:axi/r')
+MUT['M67'] = ('m_vlsit_dsig_axi.sv', "(w_wbeat & (i_axi_wlast != w_wlast_exp))", "(w_wbeat & i_axi_wlast & ~w_wlast_exp)", None, 'cov:axi/r')
+MUT['M68'] = ('m_vlsit_dsig_axi.sv', "(w_wbeat & (i_axi_wlast != w_wlast_exp))", "(w_wbeat & ~i_axi_wlast & w_wlast_exp)", None, 'cov:axi/r')
+MUT['M69'] = ('m_vlsit_dsig_axi.sv', "assign w_wstart = ($bits(w_wstart)'(i_axi_awaddr) >> i_axi_awsize) << i_axi_awsize;", "assign w_wstart = $bits(w_wstart)'(i_axi_awaddr);", None, 'cov:axi/r')
+MUT['M70'] = ('m_vlsit_dsig_axi.sv', "assign w_rstart = ($bits(w_rstart)'(i_axi_araddr) >> i_axi_arsize) << i_axi_arsize;", "assign w_rstart = $bits(w_rstart)'(i_axi_araddr);", None, 'cov:axi/r')
+MUT['M71'] = ('m_vlsit_dsig_buf.sv', "assign o_axi_wr_rdy = ~reg_win_wr_pend;", "assign o_axi_wr_rdy = 1'b1;", None, 'cov:axi/r')
+MUT['M72'] = ('m_vlsit_dsig_top.sv', ".i_buf_wr_rdy      (w_axb_wr_rdy)", ".i_buf_wr_rdy      (1'b1)", None, 'cov:top_rev/t14')
+MUT['M73'] = ('m_vlsit_dsig_ctl.sv', "i_cmd_start & ~w_clr_req;", "i_cmd_start & ~reg_clr_pend;", None, 'cov:top_rev/t16')
+MUT['M74'] = ('m_vlsit_dsig_ctl.sv', "!= ENUM_ST_IDLE) | w_clr_req) & i_cmd_start)", "!= ENUM_ST_IDLE) | reg_clr_pend) & i_cmd_start)", None, 'cov:top_rev/t16')
+MUT['M75'] = ('m_vlsit_dsig_ctl.sv', "if (((w_alg32 <= LPARA_ALG_ED25519CTX) | (w_alg32 == LPARA_ALG_ED448)) & (w_is_sign | w_is_vrfy) &", "if ((w_alg32 == LPARA_ALG_ED448) & (w_is_sign | w_is_vrfy) &", None, 'cov:top_rev/t15')
+MUT['M76'] = ('m_vlsit_dsig_ctl.sv', "(w_alg32 == LPARA_ALG_ED448)) & (w_is_sign | w_is_vrfy) &", "(w_alg32 == LPARA_ALG_ED448)) &", None, 'cov:top_rev/t15')
+MUT['M77'] = ('m_vlsit_dsig_top.sv', ".PARA_EN_KECCAK    (LPARA_EN_KECCAK),", ".PARA_EN_KECCAK    (1),", None, 'cov:top_rev_ed/t17')
 
 
 def mutate(m):

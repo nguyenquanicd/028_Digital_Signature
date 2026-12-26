@@ -101,6 +101,53 @@ ILLEGAL = [
 ]
 
 
+# F-07 (DEC-073): which hash cores a build has. The expected cores come from the standards: the parameter-set tables of the reference
+# models of SLH-DSA (FIPS 205), LMS (SP 800-208) and XMSS, FIPS 204 (SHAKE), RFC 8032 (SHA-512, SHAKE256), the hash codes of dsig_op.hash.
+sys.path.insert(0, IP + '/verification/models/hbs')
+import slh_ref
+import xmss_ref
+
+A, B, K = 'core256', 'core512', 'keccak'
+
+
+def hbs(alg, **prm):
+    return dict(prm, PARA_OP_VRFY=1 << alg, PARA_BUF_BYTES=65536)
+
+
+def ecdsa(curve, bit, **prm):
+    return dict({'PARA_EN_ECDSA_' + curve: 1, 'PARA_EN_KEYREG': 1}, **{k: v << bit for k, v in prm.items()})
+
+
+CORES = [('no algorithm', {}, ''), ('no algorithm, Hash_DRBG', dict(PARA_RNG_SRC=1), B),
+         ('Ed25519 verification', dict(PARA_EN_ED25519=1, PARA_OP_VRFY=1), B),
+         ('Ed25519 key generation', dict(PARA_EN_ED25519=1, PARA_OP_KGEN=1, PARA_EN_KEYREG=1), B),
+         ('X25519 only', dict(PARA_EN_ED25519=1, PARA_OP_KEX=1, PARA_EN_KEYREG=1), ''),
+         ('X25519 only, Hash_DRBG', dict(PARA_EN_ED25519=1, PARA_OP_KEX=1, PARA_EN_KEYREG=1, PARA_RNG_SRC=1, PARA_EN_DPA_EC=1), B),
+         ('Ed25519ph signing', dict(PARA_EN_ED25519=1, PARA_EN_ED25519PH=1, PARA_OP_SIGN=4, PARA_EN_KEYREG=1), B),
+         ('Ed448 verification', dict(PARA_EN_ED448=1, PARA_OP_VRFY=8), K), ('Ed448ph verification', dict(PARA_EN_ED448=1, PARA_EN_ED448PH=1, PARA_OP_VRFY=16), K),
+         ('P-256 verification', ecdsa('P256', 5, PARA_OP_VRFY=1), (A, B, K)), ('secp256k1 signing', ecdsa('K256', 8, PARA_OP_SIGN=1), (A, B, K)),
+         ('P-384 signing', ecdsa('P384', 6, PARA_OP_SIGN=1), (B, K)), ('P-521 verification', ecdsa('P521', 7, PARA_OP_VRFY=1), (B, K)),
+         ('P-256 key generation and agreement', ecdsa('P256', 5, PARA_OP_KGEN=1, PARA_OP_KEX=1), ''),
+         ('ML-DSA-65 verification', dict(PARA_EN_MLDSA65=1, PARA_OP_VRFY=0x400, PARA_BUF_BYTES=8192), K),
+         ('CFG-BOOT', dict(PARA_EN_ED25519=1, PARA_EN_ECDSA_P256=1, PARA_EN_MLDSA65=1, PARA_OP_VRFY=0x421, PARA_BUF_BYTES=8192), (A, B, K))]
+for _i, _p in enumerate(slh_ref.SETS):
+    CORES.append((_p['name'], hbs(12, PARA_EN_SLHDSA=1, PARA_SLHDSA_SETS=1 << _i), K if _p['fam'] == 'SHAKE' else ((A, B) if _p['n'] > 16 else A)))
+for _i in (0, 4, 5, 9, 10, 14, 15, 19):     # types 0 to 9 are SHA-256, 10 to 19 SHAKE256; LM-OTS types 0 to 7 and 8 to 15
+    CORES.append(('LMS type %d' % _i, hbs(13, PARA_EN_LMS=1, PARA_LMS_SETS=1 << _i, PARA_LMOTS_SETS=0xFF00 if _i > 9 else 0xFF), K if _i > 9 else A))
+for _i in (0, 5, 6, 11, 12, 27, 28, 31, 32, 43):
+    _p = xmss_ref.SETS[_i]
+    CORES.append((_p['name'], hbs(14, PARA_EN_XMSS=1, PARA_XMSS_SETS_LO=(1 << _i) & 0xFFFFFFFF, PARA_XMSS_SETS_HI=(1 << _i) >> 32), A if _p['fam'] == 'SHA2' else K))
+
+
+def cores(params):
+    """The hash cores that the top instantiates: elaboration with a file list without the three core files names them as missing."""
+    fl = [x for x in open(IP + '/rtl/filelist.f', encoding='utf-8').read().split() if x.endswith('.sv') and not re.search(r'sha_(core256|core512|keccak)', x)]
+    cmd = [VBIN, '--lint-only', '-Wno-fatal', '-Wno-lint', '-Wno-style', '--top-module', 'm_vlsit_dsig_top'] + ["-G%s=32'h%x" % x for x in params.items()] + fl
+    r = subprocess.run(cmd, cwd=IP + '/rtl', env=ENV, capture_output=True, text=True)
+    out = r.stdout + r.stderr
+    return sorted(set(re.findall(r"module: '?m_vlsit_sha_(core256|core512|keccak)", out))), [l for l in out.splitlines() if l.startswith('%Error') and 'm_vlsit_sha_' not in l and 'Exiting' not in l]
+
+
 def elab(params):
     cmd = [VBIN, '--lint-only', '-Wno-fatal', '-Wno-lint', '-Wno-style', '-f', 'filelist.f', '--top-module', 'm_vlsit_dsig_top']
     cmd += ['-G%s=%d' % (k, v) for k, v in params.items()]
@@ -112,6 +159,7 @@ def main():
     nfail = 0
     with ThreadPoolExecutor(4) as ex:                           # the elaborations are independent of each other
         res = list(ex.map(elab, [x[1] for x in LEGAL + ILLEGAL]))
+        got = list(ex.map(cores, [x[1] for x in CORES]))
     for (name, prm), (rc, out) in zip(LEGAL, res):
         errs = [l for l in out.splitlines() if l.startswith('%Error')]
         ok = rc == 0 and not errs
@@ -123,7 +171,12 @@ def main():
         ok = rc != 0 and missing and all(reason in m for m in missing)
         nfail += not ok
         print('%-5s illegal %-45s %s' % ('PASS' if ok else 'FAIL', name, sorted(set(missing)) if not ok else reason))
-    print('run_params: %d legal, %d illegal, %d failed' % (len(LEGAL), len(ILLEGAL), nfail))
+    for (name, prm, exp), (have, errs) in zip(CORES, got):
+        exp = sorted([exp] if isinstance(exp, str) and exp else exp)
+        ok = have == exp and not errs
+        nfail += not ok
+        print('%-5s cores   %-45s %s%s' % ('PASS' if ok else 'FAIL', name, ' '.join(have) or 'none', '' if ok else ', expected %s %s' % (' '.join(exp) or 'none', errs[:1])))
+    print('run_params: %d legal, %d illegal, %d hash core sets, %d failed' % (len(LEGAL), len(ILLEGAL), len(CORES), nfail))
     print('RESULT: %s' % ('PASS' if nfail == 0 else 'FAIL'))
     return nfail
 

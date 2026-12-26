@@ -255,6 +255,23 @@ module m_vlsit_dsig_top #(
                                           PARA_SLHDSA_SETS[8] ? 32'd16272 :
                                           PARA_SLHDSA_SETS[0] ? 32'd7888 :
                                           PARA_SLHDSA_SETS[6] ? 32'd7888 : 32'd0) : 32'd0,
+  // Hash cores that the built operations need (section 8). SHA-256: ECDSA with a 256-bit curve and the SHA2 sets of the
+  // hash-based algorithms. SHA-512: Ed25519, ECDSA, the SHA2 sets of SLH-DSA with n above 16 and the Hash_DRBG. Keccak: Ed448,
+  // ECDSA (SHA3), ML-DSA and the SHAKE sets. A key agreement and an ECDSA key generation use no hash.
+  localparam logic [31:0] LPARA_CAP_ANY = LPARA_CAP_KGEN | LPARA_CAP_SIGN | LPARA_CAP_VRFY,
+  localparam logic [31:0] LPARA_CAP_SV = LPARA_CAP_SIGN | LPARA_CAP_VRFY,
+  localparam logic [31:0] LPARA_SLH_ON = LPARA_CAP_VRFY[12] ? PARA_SLHDSA_SETS : 32'd0,
+  localparam logic [31:0] LPARA_LMS_ON = LPARA_CAP_VRFY[13] ? {(PARA_LMOTS_SETS[15:8] != 8'd0), (PARA_LMOTS_SETS[7:0] != 8'd0),
+                                                          10'd0, PARA_LMS_SETS[19:0]} : 32'd0,
+  localparam logic [31:0] LPARA_XMSS_LO_ON = LPARA_CAP_VRFY[14] ? PARA_XMSS_SETS_LO : 32'd0,
+  localparam logic [31:0] LPARA_XMSS_HI_ON = LPARA_CAP_VRFY[14] ? PARA_XMSS_SETS_HI : 32'd0,
+  localparam logic [31:0] LPARA_EN_S256 = {31'd0, ((LPARA_CAP_SV & 32'h0000_0120) != 32'd0) | ((LPARA_SLH_ON & 32'h0000_003F) != 32'd0) |
+                                           ((LPARA_LMS_ON & 32'h4000_03FF) != 32'd0) | ((LPARA_XMSS_LO_ON & 32'h0FFF_F03F) != 32'd0)},
+  localparam logic [31:0] LPARA_EN_S512 = {31'd0, ((LPARA_CAP_ANY & 32'h0000_0007) != 32'd0) | ((LPARA_CAP_SV & 32'h0000_01E0) != 32'd0) |
+                                           ((LPARA_SLH_ON & 32'h0000_003C) != 32'd0) | (PARA_RNG_SRC == 32'd1)},
+  localparam logic [31:0] LPARA_EN_KECCAK = {31'd0, ((LPARA_CAP_ANY & 32'h0000_0E18) != 32'd0) | ((LPARA_CAP_SV & 32'h0000_01E0) != 32'd0) |
+                                             ((LPARA_SLH_ON & 32'h0000_0FC0) != 32'd0) | ((LPARA_LMS_ON & 32'h800F_FC00) != 32'd0) |
+                                             ((LPARA_XMSS_LO_ON & 32'hF000_0FC0) != 32'd0) | (LPARA_XMSS_HI_ON != 32'd0)},
   localparam logic [31:0] LPARA_MULW_CODE = (PARA_MUL_W == 32'd128) ? 32'd2 : ((PARA_MUL_W == 32'd64) ? 32'd1 : 32'd0)
 ) (
   // Clocks and resets
@@ -580,6 +597,7 @@ module m_vlsit_dsig_top #(
   logic [LPARA_WA-1:0] w_axb_wr_addr;
   logic [63:0]  w_axb_wr_data;
   logic [7:0]   w_axb_wr_strb;
+  logic         w_axb_wr_rdy;
   logic         w_axb_wr_rej;
   logic         w_axb_rd_en;
   logic [LPARA_WA-1:0] w_axb_rd_addr;
@@ -1165,6 +1183,7 @@ module m_vlsit_dsig_top #(
     .i_axi_wr_addr     (w_axb_wr_addr),
     .i_axi_wr_data     (w_axb_wr_data),
     .i_axi_wr_strb     (w_axb_wr_strb),
+    .o_axi_wr_rdy      (w_axb_wr_rdy),
     .o_axi_wr_rej      (w_axb_wr_rej),
     .i_axi_rd_en       (w_axb_rd_en),
     .i_axi_rd_addr     (w_axb_rd_addr),
@@ -1256,6 +1275,7 @@ module m_vlsit_dsig_top #(
     .o_buf_wr_addr     (w_axb_wr_addr),
     .o_buf_wr_data     (w_axb_wr_data),
     .o_buf_wr_strb     (w_axb_wr_strb),
+    .i_buf_wr_rdy      (w_axb_wr_rdy),
     .i_buf_wr_rej      (w_axb_wr_rej),
     .o_buf_rd_en       (w_axb_rd_en),
     .o_buf_rd_addr     (w_axb_rd_addr),
@@ -1648,9 +1668,9 @@ module m_vlsit_dsig_top #(
   );
 
   m_vlsit_dsig_hseq #(
-    .PARA_EN_S256      (1),
-    .PARA_EN_S512      (1),
-    .PARA_EN_KECCAK    (1),
+    .PARA_EN_S256      (LPARA_EN_S256),
+    .PARA_EN_S512      (LPARA_EN_S512),
+    .PARA_EN_KECCAK    (LPARA_EN_KECCAK),
     .PARA_S256_UNR     (PARA_S256_UNR),
     .PARA_S512_UNR     (PARA_S512_UNR),
     .PARA_KEC_UNR      (PARA_KEC_UNR)

@@ -28,6 +28,7 @@ module tb_axi;
   // buffer port
   wire b_wr_en; wire [WA-1:0] b_wr_addr; wire [63:0] b_wr_data; wire [7:0] b_wr_strb; wire b_wr_rej;
   wire b_rd_en; wire [WA-1:0] b_rd_addr; wire [63:0] b_rd_data; wire b_rd_valid, b_rd_rej; wire [65:0] d_rd;
+  wire b_wr_rdy; reg win_wr = 0; reg [31:0] win_data = 0; reg [16:0] win_addr = 0; integer nmeet = 0;
   wire dma_in_req, dma_out_req, err_buserr;
   wire win_addr_we; wire [16:0] win_addr_wdata; wire [31:0] win_rd_data; wire err_ovf, err_busy;
 
@@ -38,16 +39,16 @@ module tb_axi;
     .o_axi_bvalid(bvalid), .i_axi_bready(bready), .o_axi_bid(bid), .o_axi_bresp(bresp),
     .i_axi_arvalid(arvalid), .o_axi_arready(arready), .i_axi_arid(arid), .i_axi_araddr(araddr), .i_axi_arlen(arlen), .i_axi_arsize(arsize), .i_axi_arburst(arburst),
     .o_axi_rvalid(rvalid), .i_axi_rready(rready), .o_axi_rid(rid), .o_axi_rdata(rdata), .o_axi_rresp(rresp), .o_axi_rlast(rlast),
-    .o_buf_wr_en(b_wr_en), .o_buf_wr_addr(b_wr_addr), .o_buf_wr_data(b_wr_data), .o_buf_wr_strb(b_wr_strb), .i_buf_wr_rej(b_wr_rej),
+    .o_buf_wr_en(b_wr_en), .o_buf_wr_addr(b_wr_addr), .o_buf_wr_data(b_wr_data), .o_buf_wr_strb(b_wr_strb), .i_buf_wr_rej(b_wr_rej), .i_buf_wr_rdy(b_wr_rdy),
     .o_buf_rd_en(b_rd_en), .o_buf_rd_addr(b_rd_addr), .i_buf_rd_data(d_rd[63:0]), .i_buf_rd_valid(d_rd[65]), .i_buf_rd_rej(d_rd[64]),
     .i_busy(busy), .i_ctrl_en(ctrl_en), .i_resvld(resvld),
     .o_dma_in_req(dma_in_req), .i_dma_in_ack(dma_in_ack), .o_dma_out_req(dma_out_req), .i_dma_out_ack(dma_out_ack), .o_err_buserr(err_buserr));
 
   m_vlsit_dsig_buf #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64)) ubuf (
     .i_clk_core(clk), .i_rst_n_core(rst_n),
-    .i_axi_wr_en(b_wr_en), .i_axi_wr_addr(b_wr_addr), .i_axi_wr_data(b_wr_data), .i_axi_wr_strb(b_wr_strb), .o_axi_wr_rej(b_wr_rej),
+    .i_axi_wr_en(b_wr_en), .i_axi_wr_addr(b_wr_addr), .i_axi_wr_data(b_wr_data), .i_axi_wr_strb(b_wr_strb), .o_axi_wr_rej(b_wr_rej), .o_axi_wr_rdy(b_wr_rdy),
     .i_axi_rd_en(b_rd_en), .i_axi_rd_addr(b_rd_addr), .o_axi_rd_data(b_rd_data), .o_axi_rd_valid(b_rd_valid), .o_axi_rd_rej(b_rd_rej),
-    .i_reg_wr_en(1'b0), .i_reg_wr_addr(16'd0), .i_reg_rd_en(1'b0), .i_reg_rd_addr(16'd0), .i_win_wr_data(32'd0), .i_win_addr(17'd0),
+    .i_reg_wr_en(win_wr), .i_reg_wr_addr(16'h94), .i_reg_rd_en(1'b0), .i_reg_rd_addr(16'd0), .i_win_wr_data(win_data), .i_win_addr(win_addr),
     .o_win_addr_we(win_addr_we), .o_win_addr_wdata(win_addr_wdata), .o_win_rd_data(win_rd_data),
     .i_eng_rd_en(1'b0), .i_eng_rd_addr('0), .o_eng_rd_data(), .o_eng_rd_valid(),
     .i_eng_wr_en(1'b0), .i_eng_wr_addr('0), .i_eng_wr_data(64'd0), .i_eng_wr_strb(8'd0),
@@ -70,7 +71,7 @@ module tb_axi;
   function integer rnd(input integer m); begin seed = seed * 1103515245 + 12345; rnd = ((seed >>> 8) & 32'h7fffff) % m; end endfunction
 
   function integer legal(input integer addr, input integer len, input integer size, input integer burst, input integer isbusy);
-    begin legal = (burst == 1) && (size <= 3) && (({32'd0, addr} + ((64'd0 + len + 1) << size)) <= BUFB) && !isbusy; end
+    begin legal = (burst == 1) && (size <= 3) && ((({32'd0, addr} >> size << size) + ((64'd0 + len + 1) << size)) <= BUFB) && !isbusy; end
   endfunction
 
   // Write burst. mode bit 0: strobes randomly thinned; bit 1: send W before AW; bit 2: delay bready.
@@ -199,6 +200,42 @@ module tb_axi;
     end
   endtask
 
+  // PB-14: a write burst whose WLAST does not match AWLEN. Only the beats of the announced burst reach the buffer, the answer is SLVERR.
+  task automatic axi_write_n(input integer addr, input integer len, input integer beats);
+    integer beat, lane; reg [63:0] d;
+    begin
+      @(posedge clk); #1 awvalid = 1; awid = 3; awaddr = addr; awlen = len; awsize = 3; awburst = 1;
+      t = 0; while (!awready && t < 100) begin @(posedge clk); #1 t = t + 1; end
+      @(posedge clk); #1 awvalid = 0;
+      for (beat = 0; beat < beats; beat = beat + 1) begin
+        for (lane = 0; lane < 8; lane = lane + 1) d[8*lane +: 8] = rnd(256);
+        if (beat <= len && legal(addr, len, 3, 1, 0)) for (lane = 0; lane < 8; lane = lane + 1) shadow[addr + 8 * beat + lane] = d[8*lane +: 8];
+        wvalid = 1; wdata = d; wstrb = 8'hFF; wlast = (beat == beats - 1);
+        t = 0; while (!wready && t < 100) begin @(posedge clk); #1 t = t + 1; end
+        @(posedge clk); #1 wvalid = 0; wlast = 0;
+      end
+      bready = 1; t = 0; while (!bvalid && t < 100) begin @(posedge clk); #1 t = t + 1; end
+      check(bvalid && bid == 3, "burst length mismatch: one response");
+      check(bresp == ((beats == len + 1 && legal(addr, len, 3, 1, 0)) ? 2'b00 : 2'b10), "burst length mismatch: SLVERR");
+      if (!(beats == len + 1 && legal(addr, len, 3, 1, 0))) nbad = nbad + 1;
+      @(posedge clk); #1 bready = 0;
+    end
+  endtask
+
+  // PB-13: window writes (upper half of the buffer) at random cycles during AXI4 write bursts (lower half).
+  task automatic win_writes(input integer n);
+    integer j, a; reg [31:0] d;
+    begin
+      for (j = 0; j < n; j = j + 1) begin
+        repeat (1 + rnd(4)) begin @(posedge clk); #1; end
+        a = BUFB / 2 + 4 * rnd(BUFB / 8); d = {$urandom} ^ (j * 32'h01010101); win_addr = a; win_wr = 1;
+        @(posedge clk); #1 win_wr = 0; win_data = d; {shadow[a+3], shadow[a+2], shadow[a+1], shadow[a]} = d;
+        if (wvalid && dut.reg_fsm_axiw_current_state == 1) nmeet = nmeet + 1;
+        @(posedge clk); #1;
+      end
+    end
+  endtask
+
   task automatic compare_all;
     integer n, mism;
     begin
@@ -307,6 +344,19 @@ module tb_axi;
       axi_write(ra, rl, rs, rb, rnd(16), rnd(8));
       axi_read(ra, rl, rs, rb, rnd(16), rnd(3));
     end
+    // PB-15 (REQ-IF-002): the end of a burst counts from the aligned address, so an unaligned burst whose last byte is in the window is legal
+    for (i = 1; i < 8; i = i + 1) begin
+      axi_write(BUFB - 8 + i, 0, 3, 1, i, 0); axi_read(BUFB - 8 + i, 0, 3, 1, i, 0);
+      axi_write(BUFB - 32 + i, 3, 3, 1, i, 0); axi_read(BUFB - 32 + i, 3, 3, 1, i, 0);
+      axi_write(BUFB - 24 + i, 3, 3, 1, i, 0); axi_read(BUFB - 24 + i, 3, 3, 1, i, 0);
+    end
+    axi_write(BUFB - 1, 0, 1, 1, 1, 0); axi_read(BUFB - 1, 0, 1, 1, 1, 0); axi_write(BUFB - 3, 0, 2, 1, 1, 0); axi_read(BUFB - 3, 0, 2, 1, 1, 0); axi_write(BUFB - 3, 1, 1, 1, 1, 0); axi_read(BUFB - 3, 1, 1, 1, 1, 0);
+    // PB-14: too many beats, too few beats, more than 256 beats (260: an 8-bit beat count equals AWLEN again at WLAST), at the window end (the address would wrap to 0), and a refused burst
+    axi_write_n(0, 0, 3); axi_write_n(64, 3, 1); axi_write_n(64, 3, 3); axi_write_n(64, 3, 4); axi_write_n(64, 3, 5); axi_write_n(BUFB - 8, 0, 4); axi_write_n(BUFB - 32, 3, 9);
+    axi_write_n(128, 3, 262); axi_write_n(128, 3, 260); axi_write_n(BUFB - 8, 1, 2); axi_write_n(BUFB - 8, 1, 1); axi_write_n(64, 3, 4); compare_all;
+    // PB-13: a window write in the cycle of an AXI4 beat
+    for (i = 0; i < 40; i = i + 1) fork axi_write_n(8 * rnd(16), 31, 32); win_writes(6); join
+    check(nmeet >= 10, "window writes meet AXI beats"); compare_all;
     // Reset in the middle of a write burst and of a read burst: the channels are idle at once and the next burst works
     for (i = 0; i < 2; i = i + 1) begin
       @(posedge clk); #1;

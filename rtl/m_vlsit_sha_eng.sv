@@ -63,9 +63,6 @@ module m_vlsit_sha_eng #(
 );
 
   // Internal signal declarations
-  logic          w_start_c256;
-  logic          w_start_c512;
-  logic          w_start_kec;
   logic          w_done_c256;
   logic          w_done_c512;
   logic          w_done_kec;
@@ -74,13 +71,13 @@ module m_vlsit_sha_eng #(
   logic [1599:0] w_res_kec;
   logic [1:0]    reg_fam;
 
-  // Start routing: one core runs, chosen by the family code of the request.
-  assign w_start_c256 = i_start & (i_fam == LPARA_FAM_S256[1:0]);
-  assign w_start_c512 = i_start & (i_fam == LPARA_FAM_S512[1:0]);
-  assign w_start_kec  = i_start & (i_fam == LPARA_FAM_KEC[1:0]);
+  // Start routing: one core runs, chosen by the family code of the request. The self-test input of the
+  // parity check of a core (i_tst) is tied off: the parity check is not built here (PARA_PAR 0).
 
   // SHA-256 core of the SHA2/SHA3 IP 019.
   if (PARA_EN_S256 != 32'd0) begin : gen_c256
+    logic w_start_c256;
+    assign w_start_c256 = i_start & (i_fam == LPARA_FAM_S256[1:0]);
     m_vlsit_sha_core256 #(
       .PARA_UNR (PARA_S256_UNR),
       .PARA_PAR (32'd0)
@@ -88,6 +85,7 @@ module m_vlsit_sha_eng #(
       .i_clk_core   (i_clk_core),
       .i_rst_n_core (i_rst_n_core),
       .i_start      (w_start_c256),
+      .i_tst        (1'b0),
       .i_clr        (i_clr),
       .o_done       (w_done_c256),
       .i_block      (i_block[511:0]),
@@ -102,6 +100,8 @@ module m_vlsit_sha_eng #(
 
   // SHA-512 core of the SHA2/SHA3 IP 019.
   if (PARA_EN_S512 != 32'd0) begin : gen_c512
+    logic w_start_c512;
+    assign w_start_c512 = i_start & (i_fam == LPARA_FAM_S512[1:0]);
     m_vlsit_sha_core512 #(
       .PARA_UNR (PARA_S512_UNR),
       .PARA_PAR (32'd0)
@@ -109,6 +109,7 @@ module m_vlsit_sha_eng #(
       .i_clk_core   (i_clk_core),
       .i_rst_n_core (i_rst_n_core),
       .i_start      (w_start_c512),
+      .i_tst        (1'b0),
       .i_clr        (i_clr),
       .o_done       (w_done_c512),
       .i_block      (i_block[1023:0]),
@@ -123,6 +124,8 @@ module m_vlsit_sha_eng #(
 
   // Keccak core of the SHA2/SHA3 IP 019.
   if (PARA_EN_KECCAK != 32'd0) begin : gen_kec
+    logic w_start_kec;
+    assign w_start_kec = i_start & (i_fam == LPARA_FAM_KEC[1:0]);
     m_vlsit_sha_keccak #(
       .PARA_UNR (PARA_KEC_UNR),
       .PARA_PAR (32'd0)
@@ -130,6 +133,7 @@ module m_vlsit_sha_eng #(
       .i_clk_core   (i_clk_core),
       .i_rst_n_core (i_rst_n_core),
       .i_start      (w_start_kec),
+      .i_tst        (1'b0),
       .i_clr        (i_clr),
       .o_done       (w_done_kec),
       .i_block      (i_block),

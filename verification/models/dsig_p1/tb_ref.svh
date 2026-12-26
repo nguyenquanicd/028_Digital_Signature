@@ -183,6 +183,8 @@
               (P_ECDSA_NONCE == 1 || (P_ECDSA_NONCE == 2 && nonce == 2'd1))) bad = 1'b1;
           // ASM-023: Ed25519ph and Ed448ph take the digest PH(M): prehash form only
           if ((alg == ALG_ED25519PH || alg == ALG_ED448PH) && form != FORM_PREHASH) bad = 1'b1;
+          // DEC-072: Ed25519, Ed25519ctx and Ed448 sign and verify in the pure form only
+          if ((alg == ALG_ED25519 || alg == ALG_ED25519CTX || alg == ALG_ED448) && form == FORM_PREHASH && (op == OP_SIGN || op == OP_VRFY)) bad = 1'b1;
           if (P_EN_HYBRID[0] && op == OP_VRFY && (alg == ALG_ED25519 || f_is_mldsa(alg)) &&
               hybpol == 2'd3) bad = 1'b1;
           if (alg == ALG_SLHDSA && (slh >= 4'd12 || !P_SLH_SETS[slh])) bad = 1'b1;

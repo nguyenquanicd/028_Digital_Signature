@@ -56,13 +56,13 @@ KEX_P1A = (S + 'regress/kex_sim_async1_seed1.log', KEX_P1[1])
 KEX_P1S = (S + 'regress/kex_syn_async0.log', KEX_P1[1])
 TOP_KC, TOP_KX = top('top_ec', '_fkc', 22), top('top_ec', '_fkx', 21)
 TOP_KCD, TOP_KXD = top('top_ec', '_fkcd', 22), top('top_ec', '_fkxd', 21)
-AXI = unit('axi', '_final', r'tb_axi: 566 checks, 0 failed')
-KEY = unit('key_rng', '_final', r'tb_key_rng: 247 checks, 0 failed')
+AXI = unit('axi', '_final', r'tb_axi: 8053 checks, 0 failed')
+KEY = unit('key_rng', '_final', r'tb_key_rng: 2211 checks, 0 failed')
 DRBG = unit('rng_drbg', '_final', r'tb_rng_drbg: 38 checks, 0 failed')
 KATF = unit('rng_drbg', '_katfail', r'tb_rng_drbg: 6 checks, 0 failed')
 HFEED = unit('hfeed', '_final', r'hfeed: 500 vectors, 0 failed')
 HSEQ = unit('hseq', '_final', r'hseq: \d+ vectors, 0 failed')
-PARAMS = (S + 'final_params.txt', r'run_params: 13 legal, 43 illegal, 0 failed\s+RESULT: PASS')
+PARAMS = (S + 'final_params.txt', r'run_params: 13 legal, 43 illegal, 46 hash core sets, 0 failed\s+RESULT: PASS')
 
 
 ROWS = [
@@ -136,13 +136,13 @@ ROWS = [
     ('REQ-IF-004', 'DMA request lines', 'tb_top_sys', 'input and output request rise and drop with the acknowledge', 'ASM-019', [TOP_SYS]),
     ('REQ-IF-005', 'CSR data window', 'phase 1 T15 (numbered example 1), tb_top_sys', 'window read and write equal to the AXI4 view',
      'section 10.5', [P1, TOP_SYS]),
-    ('REQ-PARAM-001/002', 'Illegal parameter combinations stop elaboration; PARA_MUL_W values', 'run_params.py (43 illegal, 13 legal)',
+    ('REQ-PARAM-001/002', 'Illegal parameter combinations stop elaboration; PARA_MUL_W values', 'run_params.py (43 illegal, 13 legal, 46 hash core sets)',
      'the error module of each rule; no error for the legal builds', 'section 8', [PARAMS]),
     ('REQ-REG-001..003', 'Enable bits, lock, version', 'phase 1 T01, T04, T12; tb_top_err', 'register values, algdis, lockv',
      'section 11, DEC-034', [P1, TOP_ERR]),
     ('REQ-RESET-001/002', 'Reset values; reset during an operation', 'phase 1 T10 (models), tb_top_sys (real Ed25519 signing)',
      'idle, no result, key store and engine registers zero, counters 0', 'section 10.1', [P1, TOP_SYS]),
-    ('REQ-SEC-001', 'Key port and write-only key registers', 'tb_key_rng (247, with PARA_KEY_SRC 0, 1 and 2), tb_top_ec (key port and registers in turn)',
+    ('REQ-SEC-001', 'Key port and write-only key registers', 'tb_key_rng (2211, with PARA_KEY_SRC 0, 1 and 2), tb_top_ec (key port and registers in turn)',
      'key words, time-out, registers read 0', 'section 10.2, ASM-017', [KEY, TOP_EC_Q]),
     ('REQ-SEC-002', 'Time independent of secrets; invalid points rejected', 'tb_ec ct (30, +CT) plain and blinded; rejection vectors',
      'equal cycle count per curve and operation for d = 1, n - 1, random and k = 1, n - 1, random; results by textbook group law',
@@ -167,16 +167,16 @@ ROWS = [
     ('REQ-SEC-007', 'Entropy port; Hash_DRBG (PARA_RNG_SRC 1) with its known-answer health test', 'tb_key_rng, tb_rng_drbg (38, incl. reseed with a clear) and +KATFAIL (6), tb_top_err, tb_top_ec det',
      'pool bytes, seed and reseed decisions, health test before first use and its error state, time-outs, one seed for the whole run', 'SP 800-90A model written from the text (sections 10.1.1, 10.3.1, 11.3)',
      [KEY, DRBG, KATF, TOP_ERR, TOP_EC_D]),
-    ('REQ-PARAM-002, REQ-PERF', 'Montgomery multiplier of PARA_MUL_W 32, 64, 128', 'tb_mmul (132 vectors per width)',
+    ('REQ-PARAM-002, REQ-PERF', 'Montgomery multiplier of PARA_MUL_W 32, 64, 128', 'tb_mmul (252 vectors per width)',
      'result a b R^-1 mod m and nd + 1 cycles for the moduli p and n of every curve, edge operands', 'Python integers',
-     [unit('mmul', '_w32', r'tb_mmul: w 32, 132 vectors, 0 failed'), unit('mmul', '_w64', r'tb_mmul: w 64, 132 vectors, 0 failed'),
-      unit('mmul', '_w128', r'tb_mmul: w 128, 132 vectors, 0 failed')]),
+     [unit('mmul', '_w32', r'tb_mmul: w 32, 252 vectors, 0 failed'), unit('mmul', '_w64', r'tb_mmul: w 64, 252 vectors, 0 failed'),
+      unit('mmul', '_w128', r'tb_mmul: w 128, 252 vectors, 0 failed')]),
     ('Hash stack', 'hseq, hfeed (head, tails, mid)', 'tb_hseq (493 vectors and a SHAKE job of length 0), tb_hfeed (500)', 'digest bytes', 'Python hashlib', [HSEQ, HFEED]),
-    ('Checker strength', 'Defects put back into RTL copies and into the programs of the engine', 'run_mutants.py (24 mutants: M1-M11, M12-M15, M16-M24 in three runs); phase 1 run_mutation.py (48 mutants of the control block and buffer, M41-M48 of the key agreement)', 'each mutant makes its test fail',
+    ('Checker strength', 'Defects put back into RTL copies and into the programs of the engine', 'run_mutants.py (24 mutants: M1-M11, M12-M15, M16-M24 in three runs); phase 1 run_mutation.py (55 faults of the control block and buffer)', 'each mutant makes its test fail',
      'the defects found during the work', [(S + 'mutants.txt', r'run_mutants: 11 of 11 mutants killed\s+RESULT: PASS'),
       (S + 'mutants_extra.txt', r'run_mutants: 4 of 4 mutants killed\s+RESULT: PASS'),
       (S + 'mutants_kex.txt', r'run_mutants: 9 of 9 mutants killed\s+RESULT: PASS'),
-      (V + '/docs/mutation_report.md', r'Caught 48 of 48\.')]),
+      (V + '/docs/mutation_report.md', r'Caught 55 of 55\.')]),
     ('SVA-002, OP-008 (formal)', 'Hash arbiter: one owner, grant to a requester only, owner keeps the grant, fixed priority, stream isolation',
      'formal/harb.sby (SymbiYosys, k-induction) and a mutant', '28 assertions proven; the re-arbitrating mutant fails',
      'section 10.4', [(S + 'final_formal.txt', r'harb proof: PASS \(k-induction\); mutant: FAIL as required\s+RESULT: PASS')]),

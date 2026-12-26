@@ -13,7 +13,8 @@
  *                end and any access while the control block is busy are answered with SLVERR: a
  *                write writes no byte, a read returns zero data; every beat of the burst is
  *                still taken or given so that the channel stays in step. A reject of the buffer
- *                in the middle of a burst also gives SLVERR. The pulse o_err_buserr is raised
+ *                in the middle of a burst also gives SLVERR, and so does a WLAST that does not match
+ *                AWLEN: only the beats of the announced burst reach the buffer. The pulse o_err_buserr is raised
  *                once per burst that ends with SLVERR (dsig_err.buserr). DMA (assumption
  *                ASM-019, the figure WF-017 only sketches it): o_dma_in_req rises when the IP is
  *                enabled, idle and has no result, and stays until i_dma_in_ack; o_dma_out_req
@@ -91,6 +92,7 @@ module m_vlsit_dsig_axi #(
   output logic [LPARA_WA-1:0]     o_buf_wr_addr,
   output logic [PARA_AXI_DW-1:0]  o_buf_wr_data,
   output logic [LPARA_LANES-1:0]  o_buf_wr_strb,
+  input  wire                     i_buf_wr_rdy,
   input  wire                     i_buf_wr_rej,
   output logic                    o_buf_rd_en,
   output logic [LPARA_WA-1:0]     o_buf_rd_addr,
@@ -137,6 +139,9 @@ module m_vlsit_dsig_axi #(
   logic [PARA_AXI_IDW-1:0] reg_wid;
   logic [PARA_AXI_AW-1:0]  reg_waddr;
   logic [2:0]              reg_wsize;
+  logic [7:0]              reg_wlen;
+  logic [7:0]              reg_wbeat;
+  logic                    reg_wfull;
   logic                    reg_wbad;
   logic                    reg_werr;
   logic [PARA_AXI_IDW-1:0] reg_rid;
@@ -158,14 +163,20 @@ module m_vlsit_dsig_axi #(
   logic [32:0]             w_wend;
   logic [32:0]             w_rend;
   logic                    w_wbeat;
+  logic                    w_wlast_exp;
+  logic [32:0]             w_wstart;
+  logic [32:0]             w_rstart;
   logic [PARA_AXI_AW-1:0]  w_waddr_nxt;
   logic [PARA_AXI_AW-1:0]  w_raddr_nxt;
 
   // Legality of a new burst: INCR, a transfer not larger than the data width, inside the window and
-  // the control block idle. The end address is the start plus the whole burst; it has 33 bits, so
+  // the control block idle. The end address is the start, aligned to the transfer size, plus the whole
+  // burst: the first beat of an unaligned burst ends at the next aligned address. It has 33 bits, so
   // that a burst that passes the end of a 32-bit address space does not wrap into the window.
-  assign w_wend = $bits(w_wend)'(i_axi_awaddr) + (({25'd0, i_axi_awlen} + 33'd1) << i_axi_awsize);
-  assign w_rend = $bits(w_rend)'(i_axi_araddr) + (({25'd0, i_axi_arlen} + 33'd1) << i_axi_arsize);
+  assign w_wstart = ($bits(w_wstart)'(i_axi_awaddr) >> i_axi_awsize) << i_axi_awsize;
+  assign w_rstart = ($bits(w_rstart)'(i_axi_araddr) >> i_axi_arsize) << i_axi_arsize;
+  assign w_wend = w_wstart + (({25'd0, i_axi_awlen} + 33'd1) << i_axi_awsize);
+  assign w_rend = w_rstart + (({25'd0, i_axi_arlen} + 33'd1) << i_axi_arsize);
   assign w_wbad_nxt = (i_axi_awburst != LPARA_BURST_INCR) | ({29'd0, i_axi_awsize} > LPARA_LSIZE) |
                       (w_wend > {1'b0, PARA_BUF_BYTES}) | i_busy;
   assign w_rbad_nxt = (i_axi_arburst != LPARA_BURST_INCR) | ({29'd0, i_axi_arsize} > LPARA_LSIZE) |
@@ -175,11 +186,14 @@ module m_vlsit_dsig_axi #(
   assign w_waddr_nxt = ((reg_waddr >> reg_wsize) + 1'b1) << reg_wsize;
   assign w_raddr_nxt = ((reg_raddr >> reg_rsize) + 1'b1) << reg_rsize;
 
-  // Write data channel: a beat is taken in W_DATA and goes to the buffer when the burst is legal.
+  // Write data channel: a beat is taken in W_DATA, when the buffer is not taking a window write, and
+  // goes to the buffer when the burst is legal and the beat belongs to the announced length. Beats
+  // after that length are taken and dropped until WLAST, so that the range check bounds every write.
   assign o_axi_awready = (reg_fsm_axiw_current_state == ENUM_ST_W_IDLE);
-  assign o_axi_wready  = (reg_fsm_axiw_current_state == ENUM_ST_W_DATA);
+  assign o_axi_wready  = (reg_fsm_axiw_current_state == ENUM_ST_W_DATA) & i_buf_wr_rdy;
   assign w_wbeat       = i_axi_wvalid & o_axi_wready;
-  assign o_buf_wr_en   = w_wbeat & ~reg_wbad;
+  assign w_wlast_exp   = (reg_wbeat == reg_wlen);
+  assign o_buf_wr_en   = w_wbeat & ~reg_wbad & ~reg_wfull;
   assign o_buf_wr_addr = reg_waddr[LPARA_LSIZE +: LPARA_WA];
   assign o_buf_wr_data = i_axi_wdata;
   assign o_buf_wr_strb = i_axi_wstrb;
@@ -275,6 +289,9 @@ module m_vlsit_dsig_axi #(
       reg_wid   <= '0;
       reg_waddr <= '0;
       reg_wsize <= 3'd0;
+      reg_wlen  <= 8'd0;
+      reg_wbeat <= 8'd0;
+      reg_wfull <= 1'b0;
       reg_wbad  <= 1'b0;
       reg_werr  <= 1'b0;
     end
@@ -285,14 +302,21 @@ module m_vlsit_dsig_axi #(
             reg_wid   <= i_axi_awid;
             reg_waddr <= i_axi_awaddr;
             reg_wsize <= i_axi_awsize;
+            reg_wlen  <= i_axi_awlen;
+            reg_wbeat <= 8'd0;
+            reg_wfull <= 1'b0;
             reg_wbad  <= w_wbad_nxt;
             reg_werr  <= 1'b0;
           end
         end
         ENUM_ST_W_DATA: begin
-          if (w_wbeat)
+          if (w_wbeat) begin
             reg_waddr <= w_waddr_nxt;
-          if (i_buf_wr_rej)
+            reg_wbeat <= reg_wbeat + 8'd1;
+            if (w_wlast_exp)
+              reg_wfull <= 1'b1;
+          end
+          if (i_buf_wr_rej | (w_wbeat & (i_axi_wlast != w_wlast_exp)))
             reg_werr <= 1'b1;
         end
         ENUM_ST_W_WAIT: begin

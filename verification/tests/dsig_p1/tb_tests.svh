@@ -452,6 +452,15 @@
       cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd6, 32'd32, 17'd0);
       cs(ALG_P256, OP_VRFY, FORM_PURE, 3'd7, 32'd32, 17'd0);
       cs(ALG_MLDSA44, OP_VRFY, FORM_PREHASH, 3'd6, 32'd32, 17'd0);
+      cs(ALG_ED25519, OP_SIGN, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED25519, OP_VRFY, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED25519, OP_KGEN, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED25519CTX, OP_SIGN, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED25519CTX, OP_VRFY, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED25519CTX, OP_KGEN, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED448, OP_SIGN, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED448, OP_VRFY, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
+      cs(ALG_ED448, OP_KGEN, FORM_PREHASH, 3'd2, 32'd64, 17'd0);
       // ERR-002: parameter sets
       set_default_op; o_alg = ALG_SLHDSA; o_slh = 4'd12; run_op;
       set_default_op; o_alg = ALG_SLHDSA; o_slh = 4'd15; run_op;

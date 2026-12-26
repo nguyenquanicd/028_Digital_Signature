@@ -64,6 +64,7 @@ module m_vlsit_dsig_buf #(
   input  wire  [LPARA_ADDR_W-1:0] i_axi_wr_addr,
   input  wire  [PARA_AXI_DW-1:0]  i_axi_wr_data,
   input  wire  [LPARA_LANES-1:0]  i_axi_wr_strb,
+  output logic                    o_axi_wr_rdy,
   output logic                    o_axi_wr_rej,
 
   // Read port of the AXI4 block (word address)
@@ -171,19 +172,21 @@ module m_vlsit_dsig_buf #(
       w_win_strb[idx] = ($bits(w_win_grp)'(idx / LPARA_GRP_LANES) == w_win_grp);
   end
 
-  // Write source selection: the engines while busy, then the AXI4 block, then the window.
+  // Write source selection: the engines while busy, then the window, then the AXI4 block. A window
+  // write lasts one cycle and cannot wait; the AXI4 block sees ready 0 in that cycle and holds its beat.
+  assign o_axi_wr_rdy = ~reg_win_wr_pend;
   assign w_sel_eng_wr = i_busy & i_eng_wr_en;
   assign w_sel_axi_wr = ~i_busy & i_axi_wr_en;
 
-  // Write multiplexer: gives the write port to the engines first, then the AXI4 block, then the
-  // window (the delayed window write); with no source the port is idle and every output holds a
+  // Write multiplexer: gives the write port to the engines first, then the window (the delayed
+  // window write), then the AXI4 block; with no source the port is idle and every output holds a
   // defined zero.
   always_comb begin : p_com_wr_mux
     w_wr_en   = 1'b0;
     w_wr_addr = '0;
     w_wr_data = '0;
     w_wr_strb = '0;
-    casez ({w_sel_eng_wr, w_sel_axi_wr, reg_win_wr_pend})
+    casez ({w_sel_eng_wr, reg_win_wr_pend, w_sel_axi_wr})
       3'b1??: begin
         w_wr_en   = 1'b1;
         w_wr_addr = i_eng_wr_addr;
@@ -192,15 +195,15 @@ module m_vlsit_dsig_buf #(
       end
       3'b01?: begin
         w_wr_en   = 1'b1;
-        w_wr_addr = i_axi_wr_addr;
-        w_wr_data = i_axi_wr_data;
-        w_wr_strb = i_axi_wr_strb;
-      end
-      3'b001: begin
-        w_wr_en   = 1'b1;
         w_wr_addr = w_win_waddr;
         w_wr_data = w_win_wdata;
         w_wr_strb = w_win_strb;
+      end
+      3'b001: begin
+        w_wr_en   = 1'b1;
+        w_wr_addr = i_axi_wr_addr;
+        w_wr_data = i_axi_wr_data;
+        w_wr_strb = i_axi_wr_strb;
       end
       default: begin
         w_wr_en   = 1'b0;

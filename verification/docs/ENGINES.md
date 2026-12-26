@@ -10,6 +10,8 @@ entropy are behavioral. Every test has an expected value that does not come from
 
 ## Algorithms: what the expected values are
 
+The generators read the RFC vectors from the text of the standards, in the folder of the environment variable `DSIG_STD_DIR`: `FINDINGS.md` section 3g.
+
 | Block | Test | Reference of the expected values | Independence |
 |---|---|---|---|
 | Hash stack | `tests/hash/tb_hseq.sv`, `tb_hfeed.sv` | Python `hashlib` (SHA-256/384/512, SHA3, SHAKE) | independent |

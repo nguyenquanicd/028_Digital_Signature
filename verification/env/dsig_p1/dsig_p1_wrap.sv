@@ -611,6 +611,7 @@ module dsig_p1_wrap #(
     .i_axi_wr_addr    (i_axi_wr_addr),
     .i_axi_wr_data    (i_axi_wr_data),
     .i_axi_wr_strb    (i_axi_wr_strb),
+    .o_axi_wr_rdy     (),
     .o_axi_wr_rej     (o_axi_wr_rej),
     .i_axi_rd_en      (i_axi_rd_en),
     .i_axi_rd_addr    (i_axi_rd_addr),

@@ -15,7 +15,7 @@ specification at fault), and what is still open. The first RTL (before the testb
 
 - The check "resvld stays 0 after a failing check" ignored that the result flag of an earlier operation stays until `dsig_cmd.clr` (random runs without a clear).
 - The reference model applied the hybrid policy to ML-DSA-44 only; the specification says every ML-DSA verification (DEC-030). The RTL was right.
-- The reference model applied the prehash length rule and the buffer rule to every algorithm and to key generation. Where the specification does not say (TBD-015) the stimulus avoids the case.
+- The reference model applied the prehash length rule and the buffer rule to every algorithm and to key generation. Where the specification did not say (TBD-015, closed by DEC-072 on 2026-12-26) the stimulus avoided the case.
 - A test used a stale counter value (`c0_ops`) and an engine latency shorter than the test itself (the operation had ended before the "while busy" checks).
 - Assertions 9 and 38 assumed that the error flag is raised in ENUM_ST_CHECK; the flag is raised in ENUM_ST_ERR (section 10.1: ENUM_ST_ERR holds the error flags).
 
@@ -32,7 +32,6 @@ After these changes all runs pass (see `README.md`).
 
 | Item | Question |
 |---|---|
-| TBD-015 | Prehash form and digest length of Ed25519, Ed25519ctx, Ed448, Ed25519ph, Ed448ph, SLH-DSA, LMS, XMSS (the RTL accepts the form without a length check for the first group and needs 64 bytes for the `ph` algorithms) |
 | TBD-016 | Do Ed25519ctx and Ed25519ph verifications latch `edok`? (the RTL latches Ed25519 only) |
 
 ## 3b. Bugs found by the review of 2026-12-23 and fixed (`review/vlsit_impl_2026-12-23.md`)
@@ -74,7 +73,7 @@ Both tests of `tests/top/tb_top_rev.sv` fail on the RTL before the correction an
 | PB-07 | REQ-SEC-008: the clear command wipes the shared secret | A clear written while busy was consumed without effect and without an error; the secret stayed in the buffer | `m_vlsit_dsig_ctl` keeps the request in `reg_clr_pend` and takes it when the operation has ended; busy stays 1, the result is discarded without a done event (DEC-067) | test 10, also with the asynchronous CSR |
 | PB-08 | ERR-007: SLVERR sets `dsig_err.buserr` and `dsig_irq_raw.err` | Only the flag was set | The AXI4 error pulse goes through the error path of the control block (DEC-068) | test 11 |
 
-Known limit: a start and a clear in the same write at busy 0 start the operation; the clear then resets the flags but does not wipe a pending shared secret.
+The limit noted here on 2026-12-25 (a start and a clear in one write at busy 0 did not wipe a pending shared secret) is corrected, see 3f.
 
 ## 3e. PB-11, F-01, F-02 and F-03 of the review (corrected 2026-12-26)
 
@@ -93,6 +92,44 @@ did not set `VERILATOR_ROOT` and every case failed when the variable was not set
 Lint: the synchronizer cell of the library (`000_Common`) brings 8 warnings of its simulation model (blocking assignments, unused parameters)
 and, with `VLSIT_SYNTHESIS`, two SYNCASYNCNET notes, which are the nature of a reset synchronizer (the last flip-flop drives asynchronous
 resets). The files of this IP have no new warning.
+
+## 3f. PB-12 to PB-15, F-07, F-09 and a start with a clear (corrected 2026-12-26)
+
+Every test below fails on the RTL before the correction and passes after it; `run_mutants.py` M66 to M77 put single faults back.
+
+| No. | Specification says | RTL did | Fix | Tests |
+|---|---|---|---|---|
+| PB-12 | Section 14.2.2: the `ph` algorithms are the prehash variants | Ed25519, Ed25519ctx and Ed448 with form 1 ran the pure form on the digest | `opuns` for signing and verification (DEC-072, closes TBD-015) | `tb_top_rev` 15; phase 1 |
+| PB-13 | REQ-IF-005: a window write is stored | A window write in the cycle of an AXI4 beat was lost and the address moved on (24 of 24 in the sweep) | The window goes first, `WREADY` is 0 for that cycle (DEC-073) | `tb_top_rev` 14; `tb_axi` |
+| PB-14 | REQ-IF-002: no byte outside a legal burst | Beats after AWLEN + 1 were written, past the range that was checked; an early WLAST gave OKAY | Beat counter; extra beats dropped, SLVERR (DEC-074) | `tb_axi` |
+| PB-15 | REQ-IF-002: a burst inside the window is accepted | An unaligned burst that ends at the window end got SLVERR | End address from the aligned start (DEC-074) | `tb_axi` |
+| - | REQ-SEC-008: the clear command wipes the shared secret | A start in the same write as the clear ran and the secret stayed | The clear goes first, the start gives `busycmd` (DEC-075) | `tb_top_rev` 16 |
+| F-07 | DEC-012: the hash cores follow from the masks | All three cores in every build | Derived parameters in the top (DEC-076) | `run_params.py`; `tb_top_rev` 17 |
+| F-09 | - | The header of `m_vlsit_dsig_ec.sv` said that Ed25519ctx, Ed25519ph and Ed448ph are not implemented | Comment corrected | - |
+
+`tb_axi` and `tb_top_if` counted the end of a burst from the unaligned address, the same mistake as the RTL, so they could not show PB-15; their
+rule is corrected (`tb_top_if` passes with both seeds and fails with both on the RTL before the correction). The first form of the late WLAST
+test did not catch M67: the late WLAST came after 262 beats, and the fault needs AWLEN + 257 beats, where the 8-bit beat count equals AWLEN
+again; a burst of 260 beats is added.
+The hash cores of 019 have a new input `i_tst` (test of their parity check). This IP does not build the parity check and ties the input to 0;
+`m_vlsit_sha_eng` therefore needs a version of 019 that has the input. These cores also check the parity while the result is offered, and no
+longer only while they run; `tb_par` follows this rule and now also flips bits of the chaining state.
+
+Lint: no new warning in four configurations against the RTL before these changes.
+
+## 3g. Standard vectors missing from 2026-12-23 to 2026-12-26 (closed 2026-12-26)
+
+The generators read the test vectors of RFC 8032, RFC 6979 and RFC 8554 from the text of these standards. The texts were not on the machine
+of the runs from 2026-12-23 on. Those runs used replacement vectors (random keys, expected values from the formulas of the standards with the
+textbook group law) for the Ed25519, Ed448 and ECDSA sets, with 33 vectors in place of 49 for Ed448, and later did not run the set `rfc8554`.
+
+On 2026-12-26 the texts were downloaded from rfc-editor.org, the vectors were made again and run on the RTL with the corrections of section 3f:
+21 of 21 jobs pass. They are all nine `tb_ec` sets made from the texts; `ed448`, `det`, `p256` and `ed25519` with blinding; `p256` and
+`ed25519` with `PARA_PIPE_ROM` 1; `rfc8554`; `tb_top_ec` with `quick`, `edvar`, `det` (Hash_DRBG, blinding) and 20 vectors of `edvar` (the same);
+and `tb_top_sys`. The engine model gives the same values. The code coverage was measured with the replacement vectors.
+
+The generators find the texts in the folder of the environment variable `DSIG_STD_DIR` (files `vlsit_eddsa_rfc8032.md`,
+`vlsit_ecdsa_rfc6979.md`, `vlsit_lms_rfc8554.md`: the plain text of each RFC under these names).
 
 ## 4. Not verified in this phase
 

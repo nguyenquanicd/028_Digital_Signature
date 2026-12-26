@@ -197,7 +197,7 @@
       "engineer_confirmation": "Fix RTL",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, not fixed"
+      "resolution": "Fixed in the RTL 2026-12-26 (DEC-076); run_params.py, tb_top_rev test 17"
     },
     {
       "id": "F-08",
@@ -287,7 +287,7 @@
       "engineer_confirmation": "Fix RTL",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Partly done: CSR_GENERATED.md path in 7372fd9; the header of m_vlsit_dsig_ec.sv is open"
+      "resolution": "Fixed: CSR_GENERATED.md path in 7372fd9; header of m_vlsit_dsig_ec.sv 2026-12-26"
     },
     {
       "id": "F-54",

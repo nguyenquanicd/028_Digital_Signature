@@ -1,6 +1,6 @@
 // tb_top_rev.sv - regression of the defects PB-01 to PB-06 (and PB-10) of the review of 2026-12-23 on the complete top
 // module: DEC-058 to DEC-063. The expected values are in tb_top_rev_vec.svh (RFC 6979, RFC 8032, RFC 7748 and an independent
-// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7 to 11>; T=2 needs the build define CFG_RNG
+// Python model). Every test fails on the RTL before the fix. Plusargs: +T=<1 to 5, 7 to 17>; T=2 needs the build define CFG_RNG
 // (+K0 +K1 range of abort points, +LONG), test 6 the build define CFG_LAT. Test 9 runs the software
 // sequences of section 11.2; it is also run with CFG_ACSR (separate APB clock, PARA_CSR_ASYNC 1) and with CFG_RNG.
 `timescale 1ns/1ps
@@ -36,6 +36,8 @@ module tb_top_rev;
   always @(posedge clk) lfsr <= {lfsr[30:0], lfsr[31]^lfsr[21]^lfsr[1]^lfsr[0]};
 `ifdef CFG_LAT
   localparam int BUF = 8192; localparam logic [31:0] AM = 32'h200;
+`elsif CFG_ED
+  localparam int BUF = 1024; localparam logic [31:0] AM = 32'h001;
 `else
   localparam int BUF = 1024; localparam logic [31:0] AM = 32'h021;
 `endif
@@ -47,6 +49,8 @@ module tb_top_rev;
   m_vlsit_dsig_top #(
 `ifdef CFG_LAT
     .PARA_EN_ED25519(0), .PARA_EN_ECDSA_P256(0), .PARA_EN_MLDSA44(1), .PARA_EN_MLDSA65(0), .PARA_ECDSA_NONCE(0), .PARA_EN_VAS(0), .PARA_OP_KEX(0),
+`elsif CFG_ED
+    .PARA_EN_ED25519(1), .PARA_EN_ECDSA_P256(0), .PARA_EN_MLDSA44(0), .PARA_EN_MLDSA65(0), .PARA_ECDSA_NONCE(0), .PARA_EN_VAS(0), .PARA_OP_KEX(1),
 `else
     .PARA_EN_ED25519(1), .PARA_EN_ECDSA_P256(1), .PARA_EN_MLDSA44(0), .PARA_EN_MLDSA65(0), .PARA_ECDSA_NONCE(2), .PARA_EN_VAS(`VASP), .PARA_OP_KEX(32'h021),
 `endif
@@ -319,6 +323,52 @@ module tb_top_rev;
     apb_w(16'h090, 32'h1FFFF); apb_r(16'h090, r); req(r == 0, "the window address ignores a write"); apb_w(16'h090, BUF); apb_w(16'h094, 1); apb_r(16'h098, r); apb_r(16'h078, err); req(err == 0, "no buffer overflow flag from the window"); clr;
     key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768); apb_w(16'h094, 1); apb_r(16'h078, err); req(err == 0, "no busy flag from the window");
     fin(900000); rdx(768, 8, x); ctl(sts[8] && x[511:0] == V_ES, "signature through the AXI port equals RFC 8032"); end endtask
+  // PB-13 (REQ-IF-005). Risk: medium, a message word that is silently not stored. Flow: window writes swept over a running AXI4 write
+  // burst, then window reads swept over a running AXI4 read burst. Oracle: every accepted write is in the buffer, the window address
+  // moves by 4 for each, a window read gives the addressed word. Replay: +T=14.
+  integer hits; reg hot = 0; reg [1023:0] bw, sh;
+  always @(posedge clk) if (hot && dut.u_buf.reg_win_wr_pend && wvalid && dut.u_axi.reg_fsm_axiw_current_state == 1) hits <= hits + 1;
+  task t14; begin
+    $display("PB-13 window access that meets an AXI access"); reset; hits = 0; sh = 0; wr(512, 16, 0); ok_a = 1; ok_r = 1;
+    for (k = 0; k < 24; k = k+1) begin
+      for (cyc = 0; cyc < 16; cyc = cyc+1) bw[64*cyc +: 64] = {8'd1 + k[7:0], 24'hA0A0A0, 24'd0, cyc[7:0]};
+      apb_w(16'h090, 512 + 4 * k); hot = 1;
+      fork wr(0, 16, bw); begin repeat (k % 12) @(posedge clk); apb_w(16'h094, 32'hC0DE_0000 + k); end join
+      hot = 0; sh[32*k +: 32] = 32'hC0DE_0000 + k; apb_r(16'h090, r); if (r != 516 + 4 * k) ok_a = 0; rdx(0, 16, x); if (x != bw) ok_r = 0;
+    end
+    rdx(512, 16, x); $display("    window writes that met an AXI beat: %0d of 24", hits); ctl(hits >= 3, "the sweep has window writes in the cycle of an AXI beat");
+    req(x == sh, "every window write is in the buffer"); req(ok_r, "every AXI beat is in the buffer"); req(ok_a, "the window address moves by 4 for each write"); ok_a = 1;
+    for (k = 0; k < 48; k = k+1) begin
+      fork rdx(0, 16, x); begin repeat (k % 16) @(posedge clk); apb_w(16'h090, 512 + 4 * (k % 24)); apb_r(16'h098, r); apb_r(16'h098, sts); end join
+      if (r != sh[32*(k % 24) +: 32] || sts != sh[32*(k % 24) + 32 +: 32] || x != bw) ok_a = 0; end
+    req(ok_a, "window reads during an AXI read burst give the addressed words"); apb_r(16'h078, err); req(err == 0, "no error flag"); end endtask
+
+  // PB-12 (section 9, TBD-015 closed): Ed25519 has no prehash form. Risk: medium, a signature of another scheme than the caller asked
+  // for. Flow: signing and verification with form 1, key generation and key agreement with form 1. Oracle: opuns, no result, buffer
+  // unchanged; the operations without a message ignore the form. Replay: +T=15.
+  task t15; begin
+    $display("PB-12 prehash form of Ed25519"); reset; key_vec = V_SD; wr(0, 8, V_EM); wr(256, 8, V_ES); wr(512, 4, V_A); wr(768, 8, 0);
+    start(ED_S | 32'h1000, 64, 0, 256, 512, 768); fin(900000); req(err == 2 && !sts[8], "signing in the prehash form gives opuns"); rdx(768, 8, x); req(x[511:0] == 0, "and writes no signature"); clr;
+    start(ED_V | 32'h1000, 64, 0, 256, 512, 768); fin(900000); req(err == 2 && !sts[8] && !sts[9], "verification in the prehash form gives opuns"); clr;
+    key_vec = V_SD; start(32'h1000, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && err == 0 && x[255:0] == V_A, "key generation has no message and works with either form"); clr;
+    wr(512, 4, X_U); key_vec = X_K; start(X_OP | 32'h1000, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && err == 0 && x[255:0] == X_S, "key agreement works with either form"); clr;
+    key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768); fin(900000); rdx(768, 8, x); ctl(sts[8] && x[511:0] == V_ES, "the pure form equals RFC 8032"); end endtask
+
+  // REQ-SEC-008: a clear and a start in one write of dsig_cmd at busy 0. Risk: high, a shared secret that software believes to be wiped.
+  // Oracle: the clear runs, the start is refused with busycmd as a start during a clear. Replay: +T=16.
+  task t16; begin
+    $display("Start and clear in one write"); reset; wr(512, 4, X_U); key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && x[255:0] == X_S, "secret equals RFC 7748 5.2");
+    wr(0, 8, V_EM); wr(256, 8, V_ES); wr(512, 4, V_A); apb_w(16'h050, ED_V); apb_w(16'h058, 64); nacc = 0; apb_w(16'h070, 5); fin(900000); rdx(768, 4, x);
+    req(x[255:0] == 0, "the secret is wiped"); req(!sts[8] && !sts[9], "no result"); req(err == 32'h800, "the start is refused with busycmd"); req(nacc == 0, "and is not taken later"); clr; req(err == 0, "the next clear removes the flag");
+    apb_w(16'h070, 5); fin(900000); req(err == 32'h800 && !sts[8], "the same rule without a pending secret"); clr;
+    apb_w(16'h070, 1); fin(900000); ctl(sts[9] && err == 0, "the start alone runs"); clr; end endtask
+
+  // F-07 (section 8): a build with Ed25519 only has the SHA-512 core and no other. Oracle: RFC 8032. Replay: +T=17 with CFG_ED.
+  task t17; begin
+    $display("F-07 hash cores of an Ed25519 build"); reset; key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768); fin(900000); rdx(768, 8, x); ctl(sts[8] && err == 0 && x[511:0] == V_ES, "signature equals RFC 8032"); clr;
+    wr(256, 8, V_ES); wr(512, 4, V_A); start(ED_V, 64, 0, 256, 512, 768); fin(900000); ctl(sts[9] && err == 0, "reference signature verifies"); clr;
+    key_vec = V_SD; start(0, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && x[255:0] == V_A, "public key equals RFC 8032");
+    req(dut.u_hseq.PARA_EN_S256 == 0 && dut.u_hseq.PARA_EN_S512 == 1 && dut.u_hseq.PARA_EN_KECCAK == 0, "only the SHA-512 core is built"); end endtask
 `else
   integer lat_b, w;
   task t6; begin
@@ -339,7 +389,7 @@ module tb_top_rev;
 `ifdef CFG_LAT
     t6;
 `else
-    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; 12: t12; 13: t13; default: ; endcase
+    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; 12: t12; 13: t13; 14: t14; 15: t15; 16: t16; 17: t17; default: ; endcase
 `endif
     if (nctl != 0) $display("RESULT: FAIL (%0d control checks failed)", nctl); else if (nbug != 0) $display("RESULT: FAIL (%0d requirement checks failed)", nbug); else $display("RESULT: PASS");
     $finish; end

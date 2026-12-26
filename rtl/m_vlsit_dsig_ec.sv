@@ -16,8 +16,9 @@
  *                instruction set in the generated ROM m_vlsit_dsig_ec_rom
  *                (verification/models/ec/ec_isa.py describes the instruction word and gives the
  *                bit-exact model that the programs were tested with). Ed25519ctx, Ed25519ph and
- *                Ed448ph are not implemented: the engine ends with the operation-unsupported
- *                flag for them. Requirements: OP-001 to OP-008, ALG-001 to ALG-006, section
+ *                Ed448ph use the programs of Ed25519 and Ed448 with the domain prefix of RFC 8032;
+ *                the two prehash variants take the 64-byte digest from the message area.
+ *                Key agreement (X25519, X448, ECDH) is built with PARA_CAP_KEX. Requirements: OP-001 to OP-008, ALG-001 to ALG-006, section
  *                14.2. Deviation from MOD-02 (SHOULD, one function per module size): the engine
  *                is one processor; its datapath and its sequencer are not split because they
  *                share the registers.

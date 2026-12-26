@@ -5,7 +5,7 @@ concatenated in order. Page headers and footers of the RFC text are skipped."""
 import os
 import re
 
-MD = os.path.expanduser('~/.claude/skills/vlsit-asic-ip-microspec/reference/md_doc/vlsit_lms_rfc8554.md')
+MD = os.path.join(os.environ.get('DSIG_STD_DIR') or os.path.expanduser('~/.claude/skills/vlsit-asic-ip-microspec/reference/md_doc'), 'vlsit_lms_rfc8554.md')
 HEX = re.compile(r'^[0-9a-f]+$')
 
 

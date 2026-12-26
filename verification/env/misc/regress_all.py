@@ -125,6 +125,12 @@ def wave4():
             ('top_rev_12', [PY, t, 'top_rev', '+T=12'], {'UNIT_TAG': '_fr12'}),
             ('top_rev_12a', [PY, t, 'top_rev', '+T=12'], {'UNIT_TAG': '_fr12a', 'UNIT_DEFS': '-DCFG_ACSR'}),
             ('top_rev_13', [PY, t, 'top_rev', '+T=13'], {'UNIT_TAG': '_fr13', 'UNIT_DEFS': '-DCFG_NOWIN'}),
+            ('top_rev_14', [PY, t, 'top_rev', '+T=14'], {'UNIT_TAG': '_fr14'}),
+            ('top_rev_14a', [PY, t, 'top_rev', '+T=14'], {'UNIT_TAG': '_fr14a', 'UNIT_DEFS': '-DCFG_ACSR'}),
+            ('top_rev_15', [PY, t, 'top_rev', '+T=15'], {'UNIT_TAG': '_fr15'}),
+            ('top_rev_16', [PY, t, 'top_rev', '+T=16'], {'UNIT_TAG': '_fr16'}),
+            ('top_rev_16a', [PY, t, 'top_rev', '+T=16'], {'UNIT_TAG': '_fr16a', 'UNIT_DEFS': '-DCFG_ACSR'}),
+            ('top_rev_17', [PY, t, 'top_rev', '+T=17'], {'UNIT_TAG': '_fr17', 'UNIT_DEFS': '-DCFG_ED'}),
             ('axi_aw32', [PY, t, 'axi'], {'UNIT_TAG': '_aw32', 'UNIT_DEFS': '-DTB_AW=32'}),
             ('top_err', [PY, t, 'top_err'], {'UNIT_TAG': '_fr'}),
             ('top_sys', [PY, t, 'top_sys', '+DIR=' + S + '/sys'], {'UNIT_TAG': '_fs'})]

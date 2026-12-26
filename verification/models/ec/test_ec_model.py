@@ -11,7 +11,7 @@ from ec_curves import CURVES
 from ec_isa import *
 import ec_progs as P
 
-MD = os.path.expanduser('~/.claude/skills/vlsit-asic-ip-microspec/reference/md_doc')
+MD = os.environ.get('DSIG_STD_DIR') or os.path.expanduser('~/.claude/skills/vlsit-asic-ip-microspec/reference/md_doc')   # folder of the standards texts
 
 
 def machine(c, asm, buf, key=b'', pool=b'', msg_len=0, op_hash=0, offs=None):
