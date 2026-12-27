@@ -22,7 +22,8 @@ V = os.path.normpath(os.path.join(HERE, '..', '..')).replace(chr(92), '/')
 S = V + '/sim'
 FLAGS = ['--coverage-line', '--coverage-toggle', '--coverage-expr', '--coverage-fsm', '--coverage-max-width', '1200']
 ECF = U.HASHCORES + [U.R + f for f in ('m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv',
-       'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv', 'm_vlsit_dsig_mmul.sv', 'm_vlsit_dsig_ec_rom.sv', 'm_vlsit_dsig_ec.sv')]
+       'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv', 'm_vlsit_dsig_mmul.sv', 'm_vlsit_dsig_csadd.sv',
+       'm_vlsit_dsig_ppa.sv', 'm_vlsit_dsig_mmulp.sv', 'm_vlsit_dsig_ec_rom.sv', 'm_vlsit_dsig_ec.sv', 'm_vlsit_dsig_ecp.sv')]
 U.UNITS['ec'] = ('tb_ec', U.T + 'ec/tb_ec.sv', ECF)
 P1 = V + '/env/dsig_p1/'
 
@@ -69,10 +70,16 @@ BUILDS = {
     'lat': ('lat', [], {'abort': ['+DIR=%s/lat_all' % S, '+NVEC=3', '+ABORT=3'], 'place': dr('lat_place', 'lat', 9)}),
     'hbs': ('hbs', [], dict({'abort': ['+DIR=%s/hbs_quick' % S, '+NVEC=19', '+ABORT=19']},
             **{k: ['+DIR=%s/hbs_%s' % (S, k), '+NVEC=%d' % n] for k, n in (('place', 8), ('slh', 56), ('lms', 50), ('xmss', 32))})),
+    'isa_lat_pipe': ('isa_lat', ['-DISA_LAT', '-DTB_PIPE=1', '-DTB_NO_ILL'], {'r': ['+VEC=' + S + '/isa_lat.txt', '+ABORT=13']}),
     'isa_lat': ('isa_lat', ['-DISA_LAT'], {'r': ['+VEC=' + S + '/isa_lat.txt', '+ABORT=13']}),
     'isa_hbs': ('isa_hbs', ['-DISA_HBS'], {'r': ['+VEC=' + S + '/isa_hbs.txt', '+ABORT=13']}),
     'isa_ec': ('isa_ec', ['-DISA_EC'], {'r': ['+VEC=' + S + '/isa_ec.txt', '+ABORT=4'], 'pb18': ['+VEC=' + S + '/isa_ec_pb18.txt']}),
     'isa_ec_pipe': ('isa_ec', ['-DISA_EC', '-DTB_PIPE=1', '-DTB_NO_ILL'], {'r': ['+VEC=' + S + '/isa_ec2.txt', '+ABORT=4']}),
+    # PARA_PIPE 1 (DEC-083): the multi-cycle multiplier and engine
+    'mmulp': ('mmul', ['-DTB_PIPE=1'], {'r': ['+VEC=' + S + '/mmul_vec.txt']}),
+    'ecp': ('ec', ['-DTB_PIPE_2'], {k: hx(k) for k in ('p256', 'p521', 'sha3', 'prehash', 'ed448', 'ed25519')}),
+    'ecp_abort': ('ec', ['-DTB_PIPE_2'], {k: hx(k) + ['+ABORT=6'] for k in ('quick', 'xdh')}),
+    'isa_ecp': ('isa_ec', ['-DISA_EC', '-DTB_PIPE_2'], {'r': ['+VEC=' + S + '/isa_ec.txt', '+ABORT=4'], 'r2': ['+VEC=' + S + '/isa_ec2.txt', '+ABORT=4'], 'pb18': ['+VEC=' + S + '/isa_ec_pb18.txt']}),
     'top_ec': ('top_ec', [], {k: hx(k) for k in ('quick', 'edvar', 'ecdh', 'xdh', 'p521')}),
     'top_ec_dpa': ('top_ec', ['-DTB_RNG_SRC=1', '-DTB_DPA_EC=1'], {k: hx(k) for k in ('det', 'xdh')}),
     'top_ec_pipe': ('top_ec', ['-DTB_PIPE=1', '-DTB_NO_ILL'], {'quick': hx('quick')}),

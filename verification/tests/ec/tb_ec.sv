@@ -25,7 +25,15 @@ module tb_ec;
 `ifndef TB_PIPE
   `define TB_PIPE 0
 `endif
-  m_vlsit_dsig_ec #(.PARA_WA(7), .PARA_EN_DPA(`TB_DPA), .PARA_KEX_MASK(`TB_KEX), .PARA_PIPE_ROM(`TB_PIPE)) dut (
+  // TB_PIPE: 0 the default engine, 1 with PARA_PIPE_ROM 1, 2 the engine of PARA_PIPE 1 (m_vlsit_dsig_ecp)
+`ifndef TB_MULW
+  `define TB_MULW 64
+`endif
+`ifdef TB_PIPE_2
+  m_vlsit_dsig_ecp #(.PARA_WA(7), .PARA_EN_DPA(`TB_DPA), .PARA_KEX_MASK(`TB_KEX), .PARA_MUL_W(`TB_MULW)) dut (
+`else
+  m_vlsit_dsig_ec #(.PARA_WA(7), .PARA_EN_DPA(`TB_DPA), .PARA_KEX_MASK(`TB_KEX), .PARA_MUL_W(`TB_MULW), .PARA_PIPE_ROM(`TB_PIPE)) dut (
+`endif
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(start), .i_vas_start(vas_start),
     .i_run_alg(alg), .i_run_op(op_op), .i_run_hash(hsh), .i_run_len_msg(len_msg), .i_run_len_ctx(len_ctx), .i_run_det(det), .i_run_form(form),
     .i_run_off_msg(17'd0), .i_run_off_sig(17'd256), .i_run_off_pk(17'd512), .i_run_off_res(17'd768),
@@ -183,7 +191,13 @@ module tb_ec;
       pulse_clr;
       zf = 0;
       for (j = 0; j < 32; j = j + 1) if (dut.reg_rf[j] != 576'd0) zf = zf + 1;
+`ifdef TB_PIPE_2
+      if (dut.reg_head != 1024'd0 || dut.reg_mid != 2048'd0 || dut.reg_sm_sh != 2304'd0 || dut.reg_p != 580'd0 || dut.reg_q != 580'd0 || dut.reg_xa != 576'd0 || dut.reg_fw != 0 || dut.reg_xb != 576'd0 || dut.reg_wd != 576'd0 || dut.reg_k != 576'd0 || dut.reg_sh_mid != 0 ||
+          dut.u_mmul.reg_a != 0 || dut.u_mmul.reg_b != 0 || dut.u_mmul.reg_x != 0 || dut.u_mmul.reg_y != 0 || dut.u_mmul.reg_ts != 0 || dut.u_mmul.reg_tc != 0 || dut.u_mmul.reg_u != 0 || dut.u_mmul.reg_r != 0 ||
+          dut.w_s != 0 || dut.u_mmul.w_ps != 0 || dut.u_mmul.w_pc != 0 || dut.reg_pw_acc != 576'd0) zf = zf + 1;
+`else
       if (dut.reg_head != 1024'd0 || dut.reg_mid != 2048'd0 || dut.reg_sm_sh != 2304'd0 || dut.reg_acc != 576'd0 || dut.reg_ma != 576'd0 || dut.reg_mb != 576'd0 || dut.reg_pw_acc != 576'd0) zf = zf + 1;
+`endif
       if (zf != 0 || !cleared || busy) begin ok = 0; $display("VEC %0d: not zeroized after clear (%0d)", i, zf); end
       // +CT (REQ-SEC-002): the cycle count must be the same for every vector of one algorithm and operation
       if (ct_mode) begin

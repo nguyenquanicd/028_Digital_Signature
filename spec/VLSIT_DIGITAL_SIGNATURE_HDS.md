@@ -116,7 +116,7 @@ Applications come from the user answers of 2026-11-24 (answer 3C, applications o
 | FEAT-016 | Any signing device exposed to timing measurement | Operation time independent of secret values; reject invalid points | 0 cycles of spread between runs with different key values | Key recovery by timing | REQ-SEC-002 | research report (REF-016) section 5 |
 | FEAT-017 | Drone flight controller or secure element where an attacker can induce a fault | Check a signature before releasing it | 1 extra verification per signature | A faulty signature leaks the key | REQ-SEC-003 | user answer 4A |
 | FEAT-018 | Secure element or drone controller exposed to power-analysis measurement | Resistance to power-analysis attacks on the secret-key operations, with the elliptic-curve scope and the lattice/hash scope separately selectable | masking order 1 (1 random share) in the first version (ASM-008) | Key recovery by power analysis | REQ-SEC-004 | user answer 3 (E and F) 2026-11-24 |
-| FEAT-019 | Flight controller of a delivery drone after a failed or interrupted signing | Secret intermediates erased after use or error | key registers of up to 66 bytes cleared within 100 clock cycles of completion or error (ASM-002) | Secrets stay in registers after an error | REQ-SEC-005 | user answer 4A |
+| FEAT-019 | Flight controller of a delivery drone after a failed or interrupted signing | Secret intermediates erased after use or error | key registers of up to 66 bytes cleared within 100 clock cycles of completion or error (ASM-002); the memory of the lattice engine within 33,000 (DEC-080) | Secrets stay in registers after an error | REQ-SEC-005 | user answer 4A |
 | FEAT-020 | Secure boot during the quantum transition | Accept an image under a policy chosen by software: both an Ed25519 and an ML-DSA signature verify, or one of them | 2 signatures per image (Ed25519 64 bytes plus ML-DSA up to 4627 bytes) | One broken scheme is enough to forge an image when only one signature is checked | REQ-FUNC-012 | user answer 3B 2026-11-24 |
 | FEAT-021 | Device that must keep an audit of signing and verification | Counters of operations and failures, with a locked log | 32-bit counters | A repeated or failing operation goes unnoticed | REQ-SEC-006 | user answer 3C (option C); ASM-002 |
 | FEAT-022 | Nested vectored interrupt controller of a Cortex-M class IoT microcontroller that runs the secure-boot handler | One interrupt for completion, error and security events | 1 level output line | Software must poll | REQ-IF-003 | user answer 2C |
@@ -149,6 +149,7 @@ The converted text of every standard is in the `md_doc` library of the skill `vl
 | REF-016 | Research report `research/digital_signature_feature_research_report.md` (2026-11-24) | Sections 5, 9, 10, 12 | Product-corpus evidence; not a standard |
 | REF-017 | NIST SP 800-56A Revision 3 (April 2018), sections 5.6.2.3.3 (full public key validation) and 5.7.1.2 (ECC CDH primitive); the text is not stored in the repository | Key agreement of ECDH on the four curves | Authority for REQ-FUNC-013 (curves); the values of the tests come from OpenSSL |
 | REF-018 | RFC 7748 (January 2016) sections 5 and 6, and RFC 8446 (August 2018) section 7.4.2; the texts are not stored in the repository | X25519 and X448 and the all-zero check of the shared secret | Authority for REQ-FUNC-013 (X25519, X448); the vectors of sections 5.2, 6.1 and 6.2 are confirmed by OpenSSL 3.6 (`kex_ref.py`) |
+| REF-019 | RFC 9858 (October 2025), additional parameter sets for LMS hash-based signatures; the text is not stored in the repository | Numeric codes of the LMS and LM-OTS types for SHA-256/192, SHAKE256/256 and SHAKE256/192 | Authority for the type codes that SP 800-208 leaves open |
 
 ### 2.2 Source-of-truth and conflict handling
 
@@ -181,7 +182,7 @@ Each requirement has one verification method. "Simulation" means a directed or r
 | ID | Requirement using shall/should/may | Source | Applies to | Verification method |
 |---|---|---|---|---|
 | REQ-FUNC-001 | When `PARA_EN_ED25519` is 1 the IP shall generate and verify Ed25519 signatures in the pure mode of RFC 8032 section 5.1, with a 32-byte public key and a 64-byte signature. | REF-001 5.1 | CFG with Ed25519 | Known-answer test |
-| REQ-FUNC-002 | When built, the IP shall support Ed25519ctx and Ed25519ph of RFC 8032 section 5.1; a context longer than 255 bytes shall be rejected with an error. | REF-001 5.1 | `PARA_EN_ED25519CTX`, `PARA_EN_ED25519PH` | Known-answer test |
+| REQ-FUNC-002 | When built, the IP shall support Ed25519ctx and Ed25519ph of RFC 8032 section 5.1; the context has 0 to 255 bytes; the length field has 8 bits, so a longer context cannot be programmed (DEC-044). | REF-001 5.1 | `PARA_EN_ED25519CTX`, `PARA_EN_ED25519PH` | Known-answer test |
 | REQ-FUNC-003 | When built, the IP shall support Ed448 and Ed448ph of RFC 8032 section 5.2, with a 57-byte public key and a 114-byte signature. | REF-001 5.2 | `PARA_EN_ED448`, `PARA_EN_ED448PH` | Known-answer test |
 | REQ-FUNC-004 | When built, the IP shall generate and verify ECDSA signatures on NIST P-256 and P-384 as defined in FIPS 186-5 section 6, with the hash function selected by a CSR field. | REF-002 6.4, REF-011 | `PARA_EN_ECDSA_P256`, `PARA_EN_ECDSA_P384` | Known-answer test |
 | REQ-FUNC-005 | When built, the IP shall generate and verify ECDSA signatures on NIST P-521 and on secp256k1 with the curve parameters of SP 800-186 and SEC 2. | REF-002 6.4, REF-011, REF-012 | `PARA_EN_ECDSA_P521`, `PARA_EN_ECDSA_K256` | Known-answer test |
@@ -210,15 +211,15 @@ Each requirement has one verification method. "Simulation" means a directed or r
 | REQ-ERR-001 | The IP shall report in a status field the first error of an operation: disabled algorithm, unsupported operation, bad length, bad key, invalid point or signature format, buffer overflow, bus error, entropy timeout, self-check mismatch. | Section 12 | All | Simulation |
 | REQ-ERR-002 | A verification that fails shall return an invalid result and shall not be reported as an error flag; an invalid input format shall be reported as an error. | REF-001 to REF-008 | All | Known-answer test |
 | REQ-SEC-001 | The IP shall take the private key from the key input port when `PARA_EN_KEYIF` is 1 and from a write-only CSR register when `PARA_EN_KEYREG` is 1; the private key shall never be readable through any interface; at least one shall be 1 when any signing or key-generation operation is built. | User answer 4 | Signing | Simulation, formal |
-| REQ-SEC-002 | The IP shall execute every operation that uses a secret value in a cycle count independent of the secret value, and shall reject invalid curve points. | REF-016 | All | Simulation, formal |
+| REQ-SEC-002 | Every step that uses a secret value shall take a cycle count independent of that value, and the IP shall reject invalid curve points. The number of repetitions of a rejection loop that the standard defines may vary and is not a secret by the standard: the signing loop of ML-DSA (FIPS 204 Algorithm 7), the rejection sampling of its key expansion and matrix, and the retry of an out-of-range nonce (FIPS 186-5, RFC 6979) (DEC-082). | REF-016 | All | Simulation, formal |
 | REQ-SEC-003 | When `PARA_EN_VAS` is 1 the IP shall verify every signature that it generates before releasing it, and shall suppress the signature and set an error flag when the check fails. | User answer 4A | `PARA_EN_VAS` | Fault-injection simulation |
 | REQ-SEC-004 | When `PARA_EN_DPA_EC` or `PARA_EN_DPA_PQ` is 1 the IP shall apply first-order masking or blinding to the secret-dependent operations of the elliptic-curve engine or of the lattice and hash-based engines respectively. | DEC-011, ASM-008 | `PARA_EN_DPA_EC`, `PARA_EN_DPA_PQ` | Leakage assessment, simulation |
-| REQ-SEC-005 | The IP shall clear every secret register within 100 core clock cycles after an operation completes, fails or is aborted. | ASM-002 | All | Simulation |
+| REQ-SEC-005 | After an operation completes, fails or is aborted, the IP shall clear every secret register within 100 core clock cycles and the word memory of the lattice engine (MEM-003) within 33,000 core clock cycles. `dsig_sts.busy` shall stay 1 until both are cleared. | ASM-002 | All | Simulation |
 | REQ-SEC-006 | When `PARA_EN_LOG` is 1 the IP shall count operations and failures in 32-bit counters, and a lock bit shall freeze the log until reset. | User answer 3C | `PARA_EN_LOG` | Simulation |
 | REQ-SEC-007 | The IP shall obtain random bytes from the entropy input when `PARA_RNG_SRC` is 0 and from a hash-based deterministic random generator over the shared hash engine, seeded from the entropy input, when `PARA_RNG_SRC` is 1; an entropy timeout shall be reported as an error. | DEC-014 | All with randomness | Simulation |
 | REQ-SEC-008 | When a key agreement is built (`PARA_OP_KEX` not 0) the shared secret shall be written only to the result area of the buffer, and the clear command shall overwrite it with zeros there, also after an abort or an error of the agreement, after an abort of the wipe itself, and after other operations that ran in between. | DEC-055 | `PARA_OP_KEX` | Simulation |
-| REQ-PERF-001 | With `PARA_MUL_W` 64 and a core clock of 100 MHz, a verification of an enabled algorithm shall complete within 50 ms for a firmware digest of at most 64 bytes. | ASM-001, ASM-002 | Boot verification | Performance simulation |
-| REQ-PERF-002 | With `PARA_MUL_W` 64 and a core clock of 100 MHz, the signing path shall deliver at least 100 signatures per second for the elliptic-curve algorithms that are built; the ML-DSA signing rate is reported from measurement (DEC-048, about 7 to 25 signatures per second with the 32-bit lattice processor and its rejection loop). | ASM-001, ASM-002 | Signing | Performance simulation |
+| REQ-PERF-001 | With `PARA_MUL_W` 64 and a core clock of 100 MHz, a verification of an enabled algorithm shall complete within 50 ms for a firmware digest of at most 64 bytes. With `PARA_PIPE` 1 the same time applies at a core clock of 800 MHz (40,000,000 cycles). | ASM-001, ASM-002 | Boot verification | Performance simulation |
+| REQ-PERF-002 | With `PARA_MUL_W` 64 and a core clock of 100 MHz, the signing path shall deliver at least 100 signatures per second for the elliptic-curve algorithms that are built; the ML-DSA signing rate is reported from measurement (DEC-048, about 7 to 25 signatures per second with the 32-bit lattice processor and its rejection loop). With `PARA_PIPE` 1 the same rate applies at a core clock of 800 MHz (8,000,000 cycles for each signature). | ASM-001, ASM-002 | Signing | Performance simulation |
 | REQ-PPA-001 | The area of each algorithm shall be reported by synthesis per configuration; no number is promised before section 13 is completed. | Section 13 | All | Synthesis report |
 | REQ-RTL-001 | The RTL shall follow REF-003; one module per file; module prefix `m_vlsit_dsig_`. | REF-003 | All | Rule check |
 | REQ-VER-001 | Each algorithm shall be verified against an independent reference model and the published vectors of its standard. | Section 15 | All | Regression |
@@ -230,7 +231,7 @@ Each requirement has one verification method. "Simulation" means a directed or r
 | CFG-BOOT | Verification of Ed25519 and ECDSA P-256 and ML-DSA-65; prehash; CSR window; no key | Signing, key generation, DPA, hybrid, internal random generator | APB4; `PARA_EN_WIN` only | Boot ROM of a small IoT microcontroller | Known-answer tests of verification, area report |
 | CFG-SIGNER | Signing and verification of Ed25519, ECDSA P-256 and ML-DSA-65; pure and prehash; AXI4 and DMA; key interface; verify-after-sign; DPA for the elliptic curve | SLH-DSA, LMS, XMSS, Ed448, hybrid | APB4, AXI4 (`PARA_AXI_DW` 64) | Drone flight controller or secure element | Full operation tests, fault-injection tests |
 | CFG-KEX | CFG-SIGNER plus key agreement for X25519 and ECDH on P-256 (`PARA_OP_KEX` bits 0 and 5) | SLH-DSA, LMS, XMSS, Ed448, hybrid | APB4, AXI4 (`PARA_AXI_DW` 64), key interface | Server or device of a TLS 1.3 handshake: ephemeral key agreement and the handshake signature | Key-agreement known-answer tests, wipe test, area report |
-| CFG-FULL | Every algorithm and option built, with the maximum parameter sets | None | APB4, AXI4 (`PARA_AXI_DW` 128), key interface and key register, DMA | Verification of the whole IP and of area upper bound | Full regression, CDC, timing |
+| CFG-FULL | Every algorithm and option built, with the maximum parameter sets | None | APB4, AXI4 (`PARA_AXI_DW` 64), key interface and key register, DMA | Verification of the whole IP and of area upper bound | Full regression, CDC, timing |
 
 For each optional feature the configuration states whether it is absent (the hardware is not built and its CSR bits read 0 and ignore writes) or present but disabled at run time by its CSR enable bit (reset 0). Illegal combinations are in section 8; the integration response is a stop of elaboration.
 
@@ -876,7 +877,7 @@ APB4 behavior of the CSR is that of the generated module and is stated in sectio
 
 | Domain | Clock port | Edge | Frequency range | Source | Relationship to other clocks | Gating policy |
 |---|---|---|---|---|---|---|
-| CLK-CORE | i_clk_core | Rising | 100 MHz nominal for the boot sizing, target up to 200 MHz (ASM-009) | SoC clock controller | Asynchronous to CLK-APB when `PARA_CSR_ASYNC` is 1, the same clock when 0 | None inside the IP; the SoC may gate the clock while idle |
+| CLK-CORE | i_clk_core | Rising | Target 800 MHz (DEC-079); 100 MHz is the reference of the performance limits (REQ-PERF-001, REQ-PERF-002) | SoC clock controller | Asynchronous to CLK-APB when `PARA_CSR_ASYNC` is 1, the same clock when 0 | None inside the IP; the SoC may gate the clock while idle |
 | CLK-APB | i_clk_apb | Rising | up to 50 MHz in the asynchronous build (ASM-009) | SoC clock controller | As above | None inside the IP |
 
 ### 7.2 CDC and RDC
@@ -892,10 +893,10 @@ No other crossing exists: every other block is in CLK-CORE.
 
 | Reset ID | Port | Polarity / assertion | Sync or async | Scope | Deassertion | Reset value |
 |---|---|---|---|---|---|---|
-| RST-CORE | i_rst_n_core | Active-low | Async assertion, synchronized release | Engines, hash engine, buffer control, key block, control block | Synchronized to CLK-CORE | Idle, enable bits 0, secrets cleared |
-| RST-APB | i_rst_n_apb | Active-low | Async assertion, synchronized release | CSR | Synchronized to CLK-APB | CSR reset values |
+| RST-CORE | i_rst_n_core | Active-low | Async assertion, synchronized release | Engines, hash engine, buffer control, key block, control block; the register bank of the CSR when `PARA_CSR_ASYNC` is 1 | Synchronized to CLK-CORE | Idle, secret registers cleared; CSR reset values (enable bits 0) |
+| RST-APB | i_rst_n_apb | Active-low | Async assertion, synchronized release | APB4 side of the CSR (bus interface); the register bank too when `PARA_CSR_ASYNC` is 0 | Synchronized to CLK-APB | No transfer in progress; CSR reset values |
 
-A reset of RST-CORE during an operation abandons the operation and clears the secret state (REQ-RESET-002); the CSR status is reset by RST-APB. When the clocks are the same (`PARA_CSR_ASYNC` is 0) the integrator shall assert both resets together. A software reset command is defined in the CSR workbook (section 11). Warm, partial and retention reset are not supported: state retention is excluded to avoid a retained secret.
+A reset of RST-CORE during an operation abandons the operation and clears the secret state (REQ-RESET-002). The register bank, with the status, follows the clock of the registers: with `PARA_CSR_ASYNC` 1 it is clocked by CLK-CORE and reset by RST-CORE, and RST-APB resets only the APB4 side and changes no register; with 0 it is clocked by CLK-APB and reset by RST-APB. When the clocks are the same (`PARA_CSR_ASYNC` is 0) the integrator shall assert both resets together. A software reset command is defined in the CSR workbook (section 11). Warm, partial and retention reset are not supported: state retention is excluded to avoid a retained secret.
 
 **Release of the resets (DEC-027, DEC-069).** `m_vlsit_dsig_rst` holds one library synchronizer `m_vlsit_rst_sync` (2 stages) per domain. The reset pins may be released at any time; the clock of the domain shall run, because the blocks leave reset only after a few edges of it. A bus access may start immediately after the release of the pins: the AXI4 address channels show ready 0 until the first core clock edge after the internal release, and an APB4 transfer that began earlier is taken with wait states when the CSR has left reset. No access is lost and no waiting time is needed in software.
 
@@ -937,7 +938,7 @@ Parameters use `parameter logic [31:0] PARA_NAME`; each has the three comment li
 | PARA_EN_PREHASH | Prehash message form | 1 | 0 or 1 | Same | Digest input |
 | PARA_BUF_BYTES | Size of the message buffer | 1024 | 64 to 65536 bytes | Multiple of 8; large enough for the largest signature and public key of a built algorithm (section 9) | Memory size |
 | PARA_EN_AXI | Build the AXI4 subordinate port | 0 | 0 or 1 | At least one of `PARA_EN_AXI`, `PARA_EN_WIN` shall be 1 | AXI4 ports present |
-| PARA_AXI_DW | AXI4 data width | 64 | 32, 64 or 128 | Needs `PARA_EN_AXI` = 1 | Data path width |
+| PARA_AXI_DW | AXI4 data width | 64 | 64 | The buffer word of the engines is 64 bits; any other value stops elaboration (DEC-081) | Data path width |
 | PARA_AXI_AW | AXI4 address width | 16 | 12 to 32 | Needs `PARA_EN_AXI` = 1; 2^`PARA_AXI_AW` shall be at least `PARA_BUF_BYTES` | Address width |
 | PARA_AXI_IDW | AXI4 id width | 4 | 1 to 16 | Needs `PARA_EN_AXI` = 1 | Id width |
 | PARA_EN_DMA | Build the DMA request and acknowledge lines | 0 | 0 or 1 | Needs `PARA_EN_AXI` = 1 | DMA ports present |
@@ -959,6 +960,7 @@ Parameters use `parameter logic [31:0] PARA_NAME`; each has the three comment li
 | PARA_S512_UNR | Rounds per cycle of the SHA-512 core | 1 | Divisors of 80 | Same as 019 | Hash speed |
 | PARA_KEC_UNR | Rounds per cycle of the Keccak core | 1 | Divisors of 24 | Same as 019 | Hash speed |
 | PARA_PIPE_ROM | Timing option of the elliptic-curve engine: register the program ROM output (DEC-057) | 0 | 0 or 1 | Needs an elliptic-curve algorithm built | One more cycle for every instruction, the same results; shortens the path program counter, ROM, instruction decode |
+| PARA_PIPE | Multi-cycle execution for a core clock of 800 MHz (DEC-083) | 0 | 0 or 1 | 1 only with `PARA_PIPE_ROM` 0 (the fetch cycle is then part of the execution) | The same results and register map; more cycles for each operation. In this revision it changes the lattice engine and the elliptic-curve engine; the other blocks follow (TBD-033) |
 
 | Configuration | Parameter overrides | Features/interfaces | Expected hierarchy | Elaboration/lint/synthesis target |
 |---|---|---|---|---|
@@ -966,7 +968,7 @@ Parameters use `parameter logic [31:0] PARA_NAME`; each has the three comment li
 | CFG-SIGNER | CFG-BOOT plus `PARA_OP_SIGN`, `PARA_EN_PURE` 1, `PARA_EN_AXI` 1, `PARA_EN_DMA` 1, `PARA_EN_KEYIF` 1, `PARA_EN_VAS` 1, `PARA_EN_DPA_EC` 1 | Signing, AXI4, key interface | CFG-BOOT plus AXI, key, random blocks | Lint, CDC, synthesis |
 | CFG-FULL | Every algorithm and every option set to 1 or to the full mask | All | All blocks | Lint, CDC, synthesis for the area bound |
 
-A value outside its range, a bit of a set mask that names no set, or an illegal combination (every row of the "Dependencies" column) stops elaboration with an error message that names the parameter (REQ-PARAM-001). No port width changes with a runtime value; a port exists only when its parameter builds it.
+A value outside its range, a bit of a set mask that names no set, or an illegal combination (every row of the "Dependencies" column) stops elaboration with an error message that names the parameter (REQ-PARAM-001). No port width changes with a runtime value. The ports of an interface that is not built stay on the module: its inputs are ignored and its outputs are inactive (section 14.2.2); the integrator ties the inputs to 0.
 
 ## 9. Data representation and arithmetic
 
@@ -1001,153 +1003,8 @@ Modular arithmetic: multiplication results are reduced fully before use as an op
 <!-- FSM-DIAGRAM:dsig_ctl -->
 ![FSM state diagram of dsig_ctl](figures/dsig_ctl_fsm.svg)
 
-```json
-{
-  "page_name": "FSM_DSIG_CTL",
-  "out_name": "dsig_ctl_fsm.drawio",
-  "function": "dsig_ctl",
-  "initial": "ENUM_ST_IDLE",
-  "state_pattern": "^ENUM_ST_[A-Z0-9_]+$",
-  "states": [
-    {
-      "name": "ENUM_ST_IDLE"
-    },
-    {
-      "name": "ENUM_ST_CHECK"
-    },
-    {
-      "name": "ENUM_ST_KEY"
-    },
-    {
-      "name": "ENUM_ST_RNG"
-    },
-    {
-      "name": "ENUM_ST_RUN"
-    },
-    {
-      "name": "ENUM_ST_VAS"
-    },
-    {
-      "name": "ENUM_ST_RESULT"
-    },
-    {
-      "name": "ENUM_ST_CLEAR"
-    },
-    {
-      "name": "ENUM_ST_ERR"
-    }
-  ],
-  "transitions": [
-    {
-      "src": "ENUM_ST_IDLE",
-      "dst": "ENUM_ST_CHECK",
-      "label": "cmd_start"
-    },
-    {
-      "src": "ENUM_ST_CHECK",
-      "dst": "ENUM_ST_ERR",
-      "label": "chk_fail"
-    },
-    {
-      "src": "ENUM_ST_CHECK",
-      "dst": "ENUM_ST_KEY",
-      "label": "ok & key_op"
-    },
-    {
-      "src": "ENUM_ST_CHECK",
-      "dst": "ENUM_ST_RNG",
-      "label": "ok & rng_only"
-    },
-    {
-      "src": "ENUM_ST_CHECK",
-      "dst": "ENUM_ST_RUN",
-      "label": "ok & verify"
-    },
-    {
-      "src": "ENUM_ST_KEY",
-      "dst": "ENUM_ST_RNG",
-      "label": "key_ok & rng"
-    },
-    {
-      "src": "ENUM_ST_KEY",
-      "dst": "ENUM_ST_RUN",
-      "label": "key_ok & !rng"
-    },
-    {
-      "src": "ENUM_ST_KEY",
-      "dst": "ENUM_ST_ERR",
-      "label": "key_tmo"
-    },
-    {
-      "src": "ENUM_ST_KEY",
-      "dst": "ENUM_ST_CLEAR",
-      "label": "abort"
-    },
-    {
-      "src": "ENUM_ST_RNG",
-      "dst": "ENUM_ST_RUN",
-      "label": "rng_ready"
-    },
-    {
-      "src": "ENUM_ST_RNG",
-      "dst": "ENUM_ST_ERR",
-      "label": "ent_tmo"
-    },
-    {
-      "src": "ENUM_ST_RNG",
-      "dst": "ENUM_ST_CLEAR",
-      "label": "abort"
-    },
-    {
-      "src": "ENUM_ST_RUN",
-      "dst": "ENUM_ST_VAS",
-      "label": "done & vas"
-    },
-    {
-      "src": "ENUM_ST_RUN",
-      "dst": "ENUM_ST_RESULT",
-      "label": "done & !vas"
-    },
-    {
-      "src": "ENUM_ST_RUN",
-      "dst": "ENUM_ST_ERR",
-      "label": "eng_error"
-    },
-    {
-      "src": "ENUM_ST_RUN",
-      "dst": "ENUM_ST_CLEAR",
-      "label": "abort"
-    },
-    {
-      "src": "ENUM_ST_VAS",
-      "dst": "ENUM_ST_RESULT",
-      "label": "vas_ok"
-    },
-    {
-      "src": "ENUM_ST_VAS",
-      "dst": "ENUM_ST_ERR",
-      "label": "vas_mismatch"
-    },
-    {
-      "src": "ENUM_ST_RESULT",
-      "dst": "ENUM_ST_CLEAR",
-      "label": "res_written"
-    },
-    {
-      "src": "ENUM_ST_ERR",
-      "dst": "ENUM_ST_CLEAR",
-      "label": "flags_set"
-    },
-    {
-      "src": "ENUM_ST_CLEAR",
-      "dst": "ENUM_ST_IDLE",
-      "label": "cleared"
-    }
-  ]
-}
-```
 
-*Figure 10-1. FSM state diagram of `dsig_ctl`. Source: `figures/dsig_ctl_fsm.drawio` (draw.io, VLSIT library, generated by `vlsit_fsm_diagram.py`).*
+*Figure 10-1. FSM state diagram of `dsig_ctl`, as the next-state logic of the RTL. Source: `figures/gen_dsig_ctl_fsm.py`, which writes `figures/dsig_ctl_fsm.drawio` (editable), the SVG and `figures/dsig_ctl_fsm.json` with the RTL condition of every arrow.*
 <!-- /FSM-DIAGRAM:dsig_ctl -->
 
 The control block is the only finite-state machine that this specification fixes; the engines have private sequencers whose states are an implementation choice and are constrained only by the operations of section 10.2. The state diagram of the control block is the figure at the top of this section (draw.io source and JSON in `figures/`); the table below is the source of truth for it. Transition labels in the figure are short names of the conditions of the table: `chk_fail` is a failing check of ENUM_ST_CHECK, `ok & key_op` is a passed check for signing or key generation, `ok & rng_only` needs random bytes but no key, `ok & verify` is a passed check for verification, `key_ok`, `rng_ready`, `done`, `vas_ok`, `res_written`, `flags_set`, `cleared` are the completion conditions of the states, and `abort` is the abort command.
@@ -1163,7 +1020,7 @@ State names follow the naming rule of section 2.2 (`ENUM_ST_` prefix for enumera
 | ENUM_ST_RUN | Key and random bytes ready (or not needed), or the clear command with a shared secret pending | The selected engine runs the algorithm and uses the hash engine through the arbiter | Engine done, engine error, abort; the wipe run ends in ENUM_ST_CLEAR without a result | `dsig_sts.busy` is 1 |
 | ENUM_ST_VAS | Signing finished and `PARA_EN_VAS` is 1 | The verification path of the same algorithm checks the new signature | Check done | Mismatch sets `dsig_err.vasmis` and `dsig_alarm.fault` and suppresses the signature: the result area is overwritten with zeros in ENUM_ST_CLEAR (DEC-058) |
 | ENUM_ST_RESULT | Engine or check finished without error | The result is in the buffer at `dsig_off_res.off`; the result flags and the done event are prepared and appear at the end of ENUM_ST_CLEAR (DEC-059) | Next cycle | `dsig_sts.resvld`, `dsig_sts.sigok`, `dsig_irq_raw.done` |
-| ENUM_ST_CLEAR | After ENUM_ST_RESULT, after an error, after abort, or after `dsig_cmd.clr` | Clears the key words, the working registers and the random state within 100 core clock cycles; erases an unverified signature, one 64-bit word per cycle (DEC-058) | Every block cleared and the erase finished | Key and working registers are zero; in the last cycle the result flags of ENUM_ST_RESULT and `dsig_irq_raw.done` are set (DEC-059) |
+| ENUM_ST_CLEAR | After ENUM_ST_RESULT, after an error, after abort, or after `dsig_cmd.clr` | Clears the key words, the working registers and the random state within 100 core clock cycles and the word memory of the lattice engine, one word per cycle (32769 cycles, DEC-080); erases an unverified signature, one 64-bit word per cycle (DEC-058) | Every block cleared and the erase finished | Key and working registers are zero; in the last cycle the result flags of ENUM_ST_RESULT and `dsig_irq_raw.done` are set (DEC-059) |
 | ENUM_ST_ERR | A check, key, random or engine error | Holds the error flags and goes to ENUM_ST_CLEAR | Flags set | `dsig_irq_raw.err` set |
 
 Encoding recovery: the state register is a binary-encoded enumeration; an unused encoding goes to ENUM_ST_CLEAR in the next cycle, sets the error flag `dsig_alarm.fault`, and then ENUM_ST_IDLE.
@@ -1179,7 +1036,7 @@ The operations apply to each algorithm that is built and enabled. Algorithm rule
 | OP-003 Sign | Algorithm and signing enabled; private key; message or digest; random bytes when the algorithm is hedged or ECDSA nonce is random | Signing as in REF-001 (deterministic), REF-002 (ECDSA with random or RFC 6979 nonce), REF-006 (ML-DSA hedged or deterministic) | Signature in the buffer at the result offset, then optional verify-after-sign | REQ-PERF-002 |
 | OP-004 Verify | Algorithm and verification enabled; public key, signature, message or digest in the buffer | Verification as in REF-001, REF-002, REF-006, REF-007, REF-008; an invalid signature gives `dsig_sts.sigok` = 0 without an error flag | `dsig_sts.sigok`; done event | REQ-PERF-001 |
 | OP-005 Hybrid verify | `PARA_EN_HYBRID`; two ordinary verifications (OP-004) of the same message, one Ed25519 and one ML-DSA, started one after the other after a `dsig_cmd.clr`; the signatures and public keys are in the buffer one set at a time | After each verification the control block latches the result in `dsig_sts.edok` (Ed25519) or `dsig_sts.mlok` (ML-DSA) and sets `dsig_sts.sigok` from the policy `dsig_op.hybpol` (numbered example 2) | `dsig_sts.sigok`, `dsig_sts.edok`, `dsig_sts.mlok` | Sum of the two verifications; software starts them in order |
-| OP-006 Secret clearing | End of any operation, error, abort, reset | Zeroes key words and working registers | Registers zero | Within 100 core clock cycles |
+| OP-006 Secret clearing | End of any operation, error, abort, reset | Zeroes key words, working registers and the word memory of the lattice engine | Registers and word memory zero | Registers within 100 core clock cycles; the word memory of the lattice engine, when it is built, within 33,000 (DEC-080) |
 | OP-007 Random request | An operation needs random bytes | The random block returns bytes from the entropy input or from the hash-based generator | Bytes delivered or timeout error | See REF-016 for the assumption; generator behavior is that of SP 800-90A Rev. 1 |
 | OP-008 Hash request | An engine needs a digest, XOF output or hash-based tree step | The arbiter grants the hash engine; the stream sequencer pads, absorbs and squeezes through `m_vlsit_sha_eng` | Digest bytes returned | Granted one engine at a time |
 | OP-009 Key agreement | Algorithm built in `PARA_OP_KEX` and enabled; private key (key interface or key register); the peer public key in the public-key area (curves: x then y, uncompressed, big endian; X25519 and X448: u, little endian) | ECDH as SP 800-56A 5.7.1.2 on P-256, P-384, P-521, secp256k1: the peer point is validated, the shared secret is x of d Q; X25519 and X448 as RFC 7748 section 5 (clamped scalar, Montgomery ladder, u reduced modulo p, bit 255 of the X25519 u ignored); the same operation with u = 9 (X25519) or 5 (X448) gives the public key of a key pair | Shared secret of 32, 48, 66, 32, 32 or 56 bytes at the result offset; done event; `dsig_sts.sigok` stays 0; an invalid peer value ends in ENUM_ST_ERR | 46,744 to 465,386 cycles at `PARA_MUL_W` 64 (section 13) |
@@ -1187,7 +1044,7 @@ The operations apply to each algorithm that is built and enabled. Algorithm rule
 
 Algorithm rules fixed by the IP:
 
-- **Ed25519 and Ed448 (OP-002 to OP-004).** Pure, context and prehash variants as RFC 8032 section 5.1 and 5.2; the key generation derives the key from a 32-byte (Ed25519) or 57-byte (Ed448) private key; a context of more than 255 bytes is rejected. Ed25519, Ed25519ctx and Ed448 sign and verify the message itself, so `dsig_op.form` = 1 with one of these three codes gives `dsig_err.opuns`; a caller that has only a digest uses Ed25519ph or Ed448ph. A build with `PARA_EN_PURE` 0 therefore signs and verifies only with the two prehash variants of this family (DEC-072).
+- **Ed25519 and Ed448 (OP-002 to OP-004).** Pure, context and prehash variants as RFC 8032 section 5.1 and 5.2; the key generation derives the key from a 32-byte (Ed25519) or 57-byte (Ed448) private key; a context has at most 255 bytes, the largest value of the 8-bit field `dsig_len_ctx.len` (DEC-044). Ed25519, Ed25519ctx and Ed448 sign and verify the message itself, so `dsig_op.form` = 1 with one of these three codes gives `dsig_err.opuns`; a caller that has only a digest uses Ed25519ph or Ed448ph. A build with `PARA_EN_PURE` 0 therefore signs and verifies only with the two prehash variants of this family (DEC-072).
 - **ECDSA.** Signing and verification as FIPS 186-5 section 6.4; the hash is chosen by `dsig_op.hash`; the nonce is random, deterministic as RFC 6979, or selected by `dsig_op.nonce` when `PARA_ECDSA_NONCE` is 2; the pairing of curve and hash is checked and an insufficient pairing gives the bad-length error.
 - **ML-DSA.** Key generation, signing and verification of FIPS 204 Algorithms 1 to 3 and the pre-hash forms; signing takes a 32-byte seed as the private key and expands it inside the IP (ASM-010).
 - **SLH-DSA, LMS/HSS, XMSS/XMSS^MT.** Verification only (DEC-009). The IP checks the type code in the signature against the type selected in `dsig_set` and returns invalid when they differ.
@@ -1232,7 +1089,7 @@ The 12 sets of FIPS 205 Table 2. Set number n is bit n of the mask and the code 
 
 #### 10.2.2 LMS and LM-OTS types (`PARA_LMS_SETS`, `PARA_LMOTS_SETS`, `dsig_set.lmstype`, `dsig_set.lmots`)
 
-SP 800-208 section 4 defines LMS and LM-OTS types for SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192. The numeric identifiers carried in a signature are assigned for SHA-256 with 32-byte output (LMS H5 to H25 are 0x00000005 to 0x00000009); the standard marks the other identifiers "TBD" because they had not yet been assigned (TBD-009), so the IP takes the expected identifiers from build parameters that the integrator updates when they are assigned. HSS uses `dsig_set.hsslvl` levels, 1 to 8.
+SP 800-208 section 4 defines LMS and LM-OTS types for SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192. The numeric identifiers carried in a signature are assigned by RFC 8554 for SHA-256 with 32-byte output and by RFC 9858 (REF-019) for the other families, which SP 800-208 still marks "TBD". The IP uses fixed codes: the LMS code is 5 + the LMS type number (0x00000005 to 0x00000018) and the LM-OTS code is 1 + the LM-OTS type number (0x00000001 to 0x00000010) of the tables below. No parameter changes them. HSS uses `dsig_set.hsslvl` levels, 1 to 8.
 
 | LMS type number | Hash family | Tree height |
 |---:|---|---|
@@ -2660,7 +2517,7 @@ The figures WF-003, 005, 007, 008, 009, 011, 012 and 016 are the waveforms of th
 
 ### 10.4 Arbitration, buffering, and throughput
 
-- **Hash engine.** One engine at a time; the arbiter serves the requester that holds a grant until its stream is complete, and the next request is served in fixed priority order: random block, then lattice engine, then hash-based engine, then elliptic-curve engine. A requester that holds a grant is never preempted, so no hash stream is interleaved; because at most one operation is active (section 5.4), the arbiter only serializes the random block against the active engine. Starvation is not possible for the same reason.
+- **Hash engine.** One engine at a time; the arbiter serves the requester that holds a grant until its stream is complete, and the next request is served in fixed priority order: elliptic-curve engine, then lattice engine, then hash-based engine, then random block. A requester that holds a grant is never preempted, so no hash stream is interleaved; because at most one operation is active (section 5.4), the arbiter only serializes the random block against the active engine. Starvation is not possible for the same reason.
 - **Buffer.** One buffer with one writer at a time: the AXI4 port or the window, never while the control block is not idle (a write while busy gets SLVERR on the AXI4 port and the buffer-busy error through the window).
 - **Backpressure.** The AXI4 write channel deasserts `o_axi_wready` when the buffer cannot accept; the DMA request stays asserted until the acknowledge.
 - **Outstanding.** One AXI4 burst in each direction.
@@ -2668,14 +2525,15 @@ The figures WF-003, 005, 007, 008, 009, 011, 012 and 016 are the waveforms of th
 
 ### 10.5 Memories and storage
 
-Sizes marked "section 13" are fixed after the first synthesis (TBD-011); the structure is fixed here.
+The sizes are those of the RTL (closes TBD-011).
 
 | Storage ID | Kind | Depth × width | Ports | Read latency | Write mask | Reset/init | ECC/parity | Implementation |
 |---|---|---|---|---|---|---|---|---|
 | MEM-001 | Message, signature and public-key buffer | `PARA_BUF_BYTES` / (`PARA_AXI_DW` / 8) × `PARA_AXI_DW` | One write port, one read port | 1 cycle | Byte strobes | Not reset; the content is invalid until written | Optional parity by `PARA_FAULT_PAR` is not in this version | Inferred memory in the memory wrapper |
-| MEM-002 | Elliptic-curve working registers | 16 to 32 × 521 bits (section 13) | Two read, one write | 1 cycle | None | Cleared by ENUM_ST_CLEAR | None | Registers or inferred memory |
-| MEM-003 | Polynomial memory for ML-DSA | Section 13 × 23 bits | Two read, two write | 1 cycle | None | Cleared by ENUM_ST_CLEAR | None | Inferred memory |
+| MEM-002 | Elliptic-curve working registers | 32 × 576 bits | Two read, one write | 0 cycles | None | Cleared by ENUM_ST_CLEAR | None | Flip-flops (`reg_rf` in `m_vlsit_dsig_ec`, or in `m_vlsit_dsig_ecp` with `PARA_PIPE` 1) |
+| MEM-003 | Word memory of the lattice engine (polynomials and strings) | 32768 × 32 bits (128 KiB) | One read, one write | 1 cycle; 2 cycles with `PARA_PIPE` 1 (second register of the read data) | None | Cleared in ENUM_ST_CLEAR, one word per cycle | None | Inferred memory (`reg_wram` in `m_vlsit_dsig_lat`) |
 | MEM-004 | Hash-engine state | 1600 bits | Internal | 0 cycles | None | Cleared by `i_clr` | Parity by the engine parameter | Registers inside `m_vlsit_sha_eng` |
+| MEM-005 | Working memory of the hash-based engine (public data only) | 2048 × 64 bits (16 KiB) | One read, one write | 1 cycle | Byte enables | Not reset | None | Inferred memory (`reg_ram` in `m_vlsit_dsig_hbs`) |
 
 Read during write of the same buffer word returns the old value (read-first).
 
@@ -2932,19 +2790,77 @@ Recovery: after any error the control block clears secrets (ENUM_ST_ERR to ENUM_
 
 ## 13. Performance, power, and area
 
-Hard requirements are REQ-PERF-001 and REQ-PERF-002. No area, frequency or power number exists yet: the IP has no RTL, so every PPA number below is "to be measured" and is tracked as TBD-012. The latency figures cannot be derived before the datapath microarchitecture is fixed.
+Hard requirements are REQ-PERF-001 and REQ-PERF-002. The cycle counts are measured on the RTL (`verification/docs/PERF.md`). The core frequency target is 800 MHz (DEC-079); the RTL of this revision is not expected to reach it, see "Frequency target and logic depth" below. No technology library is named, so area and power have no number in a unit of a process; the only sizes are generic gate counts (`verification/docs/SYNTH.md`).
 
 | Metric ID | Metric | Target / limit | Conditions | Measurement method | Hard / goal |
 |---|---|---|---|---|---|
-| PPA-001 | Maximum core frequency | 100 MHz nominal, goal 200 MHz | CFG-SIGNER, technology not selected | STA with the SDC of section 17 | Goal, TBD-012 |
-| PPA-002 | Area per algorithm and per configuration | To be measured | CFG-BOOT, CFG-SIGNER, CFG-FULL | Synthesis cell area | TBD-012 |
-| PPA-003 | Dynamic and leakage power | To be measured | Activity from simulation | Power tool | TBD-012 |
-| PERF-001 | Verification time of one signature | Under 50 ms | `PARA_MUL_W` 64, core clock 100 MHz, digest of at most 64 bytes | Cycle count from simulation | Hard (REQ-PERF-001) |
-| PERF-002 | Signatures per second | At least 100 for the elliptic-curve algorithms; ML-DSA reported (DEC-048) | `PARA_MUL_W` 64, core clock 100 MHz | Cycle count from simulation | Hard for EC (REQ-PERF-002) |
-| PERF-003 | Secret clearing time | At most 100 core clock cycles | All configurations | Simulation | Hard (REQ-SEC-005) |
-| PERF-004 | Time of one key agreement | At most 1,000,000 cycles (at least 100 per second, the limit of REQ-PERF-002 applied to the key agreement) | `PARA_MUL_W` 64, core clock 100 MHz, `PARA_PIPE_ROM` 0 | Cycle count from simulation (`tb_ec` sets ecdh and xdh, `verification/docs/PERF.md`) | Goal, met. Measured: P-256 134,885 cycles (1.3 ms), P-384 258,969 (2.6 ms), P-521 465,386 (4.7 ms), secp256k1 136,458 (1.4 ms), X25519 46,744 (0.5 ms), X448 113,922 (1.1 ms). With `PARA_PIPE_ROM` 1 every operation takes one cycle more for each instruction: +8,707 (X25519), +15,267 (X448), +24,357 (ECDH P-256), equal to the instruction counts of the model |
+| PPA-001 | Core frequency (CLK-CORE) | 800 MHz, period 1.25 ns | All configurations; technology-independent RTL, no library named | STA by the integrator with the SDC of section 17 | Target (DEC-079); not met by this RTL as far as the logic depth shows |
+| PPA-002 | Area per algorithm and per configuration | No limit is set; reported as generic gates | CFG-BOOT, CFG-SIGNER, CFG-FULL | yosys generic gates here; cell area by the integrator with the chosen library | Reported |
+| PPA-003 | Dynamic and leakage power | No limit is set | Activity from simulation | Power tool of the integrator with the chosen library | Not measured |
+| PERF-001 | Verification time of one signature | Under 50 ms | `PARA_MUL_W` 64, core clock 100 MHz (800 MHz with `PARA_PIPE` 1: 40,000,000 cycles), digest of at most 64 bytes | Cycle count from simulation | Hard (REQ-PERF-001) |
+| PERF-002 | Signatures per second | At least 100 for the elliptic-curve algorithms; ML-DSA reported (DEC-048) | `PARA_MUL_W` 64, core clock 100 MHz (800 MHz with `PARA_PIPE` 1: 8,000,000 cycles for each signature) | Cycle count from simulation | Hard for EC (REQ-PERF-002) |
+| PERF-003 | Secret clearing time | Registers: at most 100 core clock cycles. Word memory of the lattice engine: at most 33,000 (measured 32769) | All configurations; the second limit when an ML-DSA set is built | Simulation | Hard (REQ-SEC-005) |
+| PERF-004 | Time of one key agreement | At most 1,000,000 cycles (at least 100 per second, the limit of REQ-PERF-002 applied to the key agreement) | `PARA_MUL_W` 64, core clock 100 MHz, `PARA_PIPE_ROM` 0 | Cycle count from simulation (`tb_ec` sets ecdh and xdh, `verification/docs/PERF.md`) | Goal, met. Measured: P-256 134,885 cycles (1.3 ms), P-384 258,969 (2.6 ms), P-521 465,386 (4.7 ms), secp256k1 136,458 (1.4 ms), X25519 46,744 (0.5 ms), X448 113,922 (1.1 ms). With `PARA_PIPE_ROM` 1 every operation takes one cycle more for each instruction: +8,707 (X25519), +15,267 (X448), +24,357 (ECDH P-256), equal to the instruction counts of the model. With `PARA_PIPE` 1 the limit is 8,000,000 cycles at 800 MHz, met: P-256 995,422 cycles (1.2 ms), P-384 2,055,566 (2.6 ms), P-521 3,926,341 (4.9 ms), X25519 334,623 (0.4 ms), X448 907,326 (1.1 ms) |
 
 The research report (REF-016) gives the order of magnitude of published hardware: for example 6,200 signatures per second for a high-performance Ed25519 design on a Zynq-7020 (P2) and 327 signatures and 189 verifications per second for Ed448 on Artix-7 (P3). These numbers are context, not requirements of this IP. Timing closure is not claimed from RTL synthesis alone; the SDC contract is in section 17.
+
+**Frequency target and logic depth (2026-12-27).** At 800 MHz a path has 1.25 ns for all gates, wires, the flip-flop and the clock uncertainty. The table gives the gate levels of the longest path between flip-flops, inputs and outputs of each block, from yosys with two-input gates and multiplexers; each value is the lower of two synthesis recipes. It is not a timing result: there is no library, and the paths through the word memories are left out. As a rule of thumb (an estimate, not a measurement) 1.25 ns holds about 15 to 25 such levels in an advanced process.
+
+| Block | Gate levels | Likely cause (from reading the RTL; the path was not traced gate by gate) |
+|---|---:|---|
+| `m_vlsit_dsig_harb` | 4 | |
+| Keccak core of 019 | 10 | |
+| `m_vlsit_dsig_buf` | 10 | Memory macro delay not included |
+| `m_vlsit_dsig_rng` | 21 | |
+| `m_vlsit_dsig_key` | 22 | Time-out counter |
+| `m_vlsit_dsig_axi` | 33 | Address and range check in one cycle |
+| SHA-256 core of 019 | 41 | One round in one cycle |
+| `m_vlsit_dsig_hfeed` | 42 | Byte alignment |
+| SHA-512 core of 019 | 49 | One round in one cycle |
+| `m_vlsit_dsig_ctl` | 69 (77 with key agreement, `verification/docs/DEPTH.md`) | All checks of ENUM_ST_CHECK in one cycle |
+| `m_vlsit_dsig_hbs` | 113 (one recipe only) | Register read, arithmetic and register write in one cycle |
+| `m_vlsit_dsig_lat`, `PARA_PIPE` 0 | 157 | 32 x 32-bit product and reduction modulo q in one cycle |
+| `m_vlsit_dsig_lat`, `PARA_PIPE` 1 | 20 | Write of the general registers; first fold of the reduction modulo q |
+| `m_vlsit_dsig_ecp` (`PARA_PIPE` 1), without the multiplier and the hash feeder | 20 | Carry selection of the wide adder; register read |
+| `m_vlsit_dsig_mmulp` (`PARA_PIPE` 1), `PARA_MUL_W` 32, 64 or 128 | 20 | Final subtraction of the modulus |
+
+Source: `verification/docs/DEPTH_BLOCKS.md`. With `PARA_PIPE` 0 the elliptic-curve engine and its Montgomery multiplier have no number, because yosys did not finish; that multiplier computes three dependent products in one cycle (a digit times b, the quotient digit, the quotient digit times m), so its path is long by construction. `m_vlsit_dsig_hseq` has no number either, because this yosys version does not read its syntax. The engines and the control block therefore need pipeline registers before 800 MHz is realistic; this changes the cycle counts of section 13 and is tracked as TBD-033. With `PARA_PIPE` 1 the lattice engine and the elliptic-curve engine have them since 2026-12-27; their cycle counts are in the next two tables. The other blocks do not have them yet, so the whole IP does not reach the target with either value (plan: `review/pipeline_plan_800mhz_2026-12-27.md`). Until then the integrator can run CLK-CORE at the frequency that the timing analysis allows: every limit of REQ-PERF-001 and REQ-PERF-002 is met at 100 MHz already.
+
+**Lattice engine with `PARA_PIPE` 1 (measured with `tb_lat`, 2026-12-27).** The same vectors give the same bytes with both values. Every limit applies to the time, so the verification limit is 40,000,000 cycles at 800 MHz.
+
+| Operation (one vector each) | Cycles with 0 | ms at 100 MHz | Cycles with 1 | ms at 800 MHz | Limit |
+|---|---:|---:|---:|---:|---|
+| ML-DSA-44 verify | 612,591 | 6.1 | 2,333,209 | 2.9 | 50 ms |
+| ML-DSA-65 verify | 934,448 | 9.3 | 3,528,521 | 4.4 | 50 ms |
+| ML-DSA-87 verify | 1,414,030 | 14.1 | 5,292,395 | 6.6 | 50 ms |
+| ML-DSA-44 sign, deterministic | 4,019,946 | 40.2 | 15,601,929 | 19.5 | Reported (DEC-048) |
+| ML-DSA-65 sign, deterministic | 14,221,293 | 142.2 | 55,611,771 | 69.5 | Reported (DEC-048) |
+| ML-DSA-87 sign, deterministic | 7,172,254 | 71.7 | 27,696,668 | 34.6 | Reported (DEC-048) |
+
+**Elliptic-curve engine with `PARA_PIPE` 1 (measured with `tb_ec`, `PARA_MUL_W` 64, 2026-12-27).** The same vectors give the same results with both values. The limit is 40,000,000 cycles for a verification and 8,000,000 cycles for a signature or a key agreement at 800 MHz.
+
+| Operation (longest vector) | Cycles with 0 | ms at 100 MHz | Cycles with 1 | ms at 800 MHz | Limit |
+|---|---:|---:|---:|---:|---|
+| Ed25519 verify | 173,787 | 1.7 | 1,277,539 | 1.6 | 50 ms |
+| Ed25519 sign | 175,632 | 1.8 | 1,288,677 | 1.6 | 10 ms |
+| Ed448 verify | 434,591 | 4.3 | 3,537,132 | 4.4 | 50 ms |
+| Ed448 sign | 437,006 | 4.4 | 3,553,623 | 4.4 | 10 ms |
+| P-256 verify | 271,745 | 2.7 | 2,004,495 | 2.5 | 50 ms |
+| P-256 sign | 143,276 | 1.4 | 1,054,596 | 1.3 | 10 ms |
+| P-384 verify | 518,922 | 5.2 | 4,117,252 | 5.1 | 50 ms |
+| P-384 sign | 273,493 | 2.7 | 2,166,437 | 2.7 | 10 ms |
+| P-521 verify | 929,469 | 9.3 | 7,839,121 | 9.8 | 50 ms |
+| P-521 sign | 489,795 | 4.9 | 4,126,447 | 5.2 | 10 ms |
+| secp256k1 verify | 273,661 | 2.7 | 2,018,843 | 2.5 | 50 ms |
+| secp256k1 sign | 145,192 | 1.5 | 1,068,944 | 1.3 | 10 ms |
+| ECDH P-256 | 134,885 | 1.3 | 995,422 | 1.2 | 10 ms |
+| ECDH P-521 | 465,386 | 4.7 | 3,926,341 | 4.9 | 10 ms |
+| X25519 | 46,744 | 0.5 | 334,623 | 0.4 | 10 ms |
+| X448 | 113,922 | 1.1 | 907,326 | 1.1 | 10 ms |
+
+The counts grow 7 to 8.5 times, so the time is about the same as with 0 at 100 MHz, and up to 6 percent longer for P-521. A signature with verify-after-sign (`PARA_EN_VAS`) also contains a verification; the longest one is P-521 with 15,891,121 cycles (19.9 ms).
+
+The milliseconds at 800 MHz are the cycle count divided by the target frequency; no timing analysis shows yet that the clock can run at this frequency.
 
 ## 14. RTL implementation contract
 
@@ -2968,7 +2884,7 @@ Use statically bounded, zero-based generate loops and declare genvar in the gene
 | m_vlsit_dsig_axi | AXI4 subordinate, DMA lines | m_vlsit_dsig_top / u_axi | CLK-CORE | AXI4, buffer port |
 | m_vlsit_dsig_buf | Buffer memory and window path | m_vlsit_dsig_top / u_buf | CLK-CORE | Buffer port |
 | m_vlsit_dsig_key | Key intake and clearing | m_vlsit_dsig_top / u_key | CLK-CORE | Key port, key registers |
-| m_vlsit_dsig_ec | Elliptic-curve engine | m_vlsit_dsig_top / u_ec | CLK-CORE | Buffer, key, random, hash |
+| m_vlsit_dsig_ec, or m_vlsit_dsig_ecp with `PARA_PIPE` 1 | Elliptic-curve engine | m_vlsit_dsig_top / u_ec | CLK-CORE | Buffer, key, random, hash |
 | m_vlsit_dsig_lat | Lattice engine (ML-DSA) | m_vlsit_dsig_top / u_lat | CLK-CORE | Buffer, key, random, hash |
 | m_vlsit_dsig_hbs | Hash-based signature verifier | m_vlsit_dsig_top / u_hbs | CLK-CORE | Buffer, hash |
 | m_vlsit_dsig_rng | Random source and hash-based generator | m_vlsit_dsig_top / u_rng | CLK-CORE | Entropy port, hash |
@@ -3008,15 +2924,19 @@ The second RTL phase delivered the remaining modules of section 14.2. Every file
 |---|---|---|---|
 | m_vlsit_sha_eng | `rtl/m_vlsit_sha_eng.sv` | `PARA_EN_S256`, `PARA_EN_S512`, `PARA_EN_KECCAK`, `PARA_S256_UNR`, `PARA_S512_UNR`, `PARA_KEC_UNR` | Block-level wrapper of the 019 cores (DEC-020); the digest is taken from the core of the selected family only. The top builds only the cores that the enabled operations need (DEC-076). |
 | m_vlsit_dsig_hseq | `rtl/m_vlsit_dsig_hseq.sv` | as above | Stream sequencer: pads with the padder of 019, absorbs, squeezes; byte-granular input words (1 to 8 bytes), output length up to 65535 bytes. |
-| m_vlsit_dsig_harb | `rtl/m_vlsit_dsig_harb.sv` | `PARA_NREQ` | Fixed-priority arbiter, the owner keeps the grant while its request stays high. In the top: requester 0 elliptic curve, 1 lattice, 2 hash-based. |
+| m_vlsit_dsig_harb | `rtl/m_vlsit_dsig_harb.sv` | `PARA_NREQ` | Fixed-priority arbiter, the owner keeps the grant while its request stays high. In the top: requester 0 elliptic curve, 1 lattice, 2 hash-based, 3 random block. |
 | m_vlsit_dsig_hfeed | `rtl/m_vlsit_dsig_hfeed.sv` | `PARA_HEAD_BYTES`, `PARA_DIG_BYTES`, `PARA_TA_W`, `PARA_MID_BYTES` | One hash of head, first tail, mid segment (bytes held in a register) and second tail; the tails are read from any byte address of a 64-bit-word source. |
 | m_vlsit_dsig_key | `rtl/m_vlsit_dsig_key.sv` | `PARA_EN_KEYIF`, `PARA_EN_KEYREG`, `PARA_KEY_SRC` | Key intake from the port or the CSR registers, timeout, clearing (ASM-017). |
 | m_vlsit_dsig_rng | `rtl/m_vlsit_dsig_rng.sv` | `PARA_RNG_SRC`, `PARA_RESEED_INT` | 96-byte pool per operation: from the entropy port (`PARA_RNG_SRC` 0) or from the Hash_DRBG (1), which it seeds with 96 entropy bytes when it is not instantiated, when `dsig_rng.reseed` was written or when the reseed counter exceeds `PARA_RESEED_INT`; timeout, clearing (ASM-018). |
 | m_vlsit_dsig_drbg | `rtl/m_vlsit_dsig_drbg.sv` | `PARA_RESEED_INT` | Hash_DRBG of SP 800-90A Rev. 1 with SHA-512 (seedlen 888): instantiate (entropy_input 64 bytes, nonce 32 bytes), reseed, generate of 96 bytes; no personalization string, no additional input; requester 3 of the hash arbiter (DEC-014). |
 | m_vlsit_dsig_axi | `rtl/m_vlsit_dsig_axi.sv` | `PARA_BUF_BYTES`, `PARA_AXI_DW`, `PARA_AXI_IDW`, `PARA_AXI_AW` | AXI4 subordinate and DMA handshake (ASM-019). |
-| m_vlsit_dsig_mmul | `rtl/m_vlsit_dsig_mmul.sv` | `PARA_MUL_W` | Digit-serial Montgomery multiplier (CIOS, one digit per cycle, nd + 1 cycles, constant time): a b 2^(-w nd) mod m; MUL = MontMul(MontMul(a, b), R^2 mod m). The two w x 576 products are combinational; timing at 100 MHz is not claimed (section 17). |
+| m_vlsit_dsig_mmul | `rtl/m_vlsit_dsig_mmul.sv` | `PARA_MUL_W` | Digit-serial Montgomery multiplier (CIOS, one digit per cycle, nd + 1 cycles, constant time): a b 2^(-w nd) mod m; MUL = MontMul(MontMul(a, b), R^2 mod m). The two w x 576 products are combinational; timing at 100 MHz is not claimed (section 17). Used with `PARA_PIPE` 0. |
+| m_vlsit_dsig_ecp | `rtl/m_vlsit_dsig_ecp.sv` | `PARA_WA`, `PARA_EN_DPA`, `PARA_MUL_W`, `PARA_KEX_MASK` | The elliptic-curve engine for `PARA_PIPE` 1: the same ports, instruction set, program ROM and results as `m_vlsit_dsig_ec`, which the top builds with `PARA_PIPE` 0. An instruction takes 3 to 8 steps in ENUM_ST_EXEC (register `reg_ep`); the bit-serial multiply and reduce take 7 cycles for each bit. One two-step adder and one two-step shifter are shared by the instructions. The number of steps depends on the instruction only. A functional change must be made in both files. |
+| m_vlsit_dsig_mmulp | `rtl/m_vlsit_dsig_mmulp.sv` | `PARA_MUL_W` | The Montgomery multiplier for `PARA_PIPE` 1: one array computes the three products of a digit one after the other. 10 nd + 7 cycles for `PARA_MUL_W` 32 and 64, 12 nd + 8 cycles for 128, from start to done, whatever the operands. |
+| m_vlsit_dsig_ppa | `rtl/m_vlsit_dsig_ppa.sv` | `PARA_XW`, `PARA_PW` | Pipelined carry-save array of `PARA_XW` x 576 bits: 2 register stages for 32 and 64 bits, 3 for 128. |
+| m_vlsit_dsig_csadd | `rtl/m_vlsit_dsig_csadd.sv` | `PARA_W` | Wide adder in two steps: 32-bit segments with both carry cases into registers, then carry selection. |
 | m_vlsit_dsig_ec, m_vlsit_dsig_brd, m_vlsit_dsig_bwr, m_vlsit_dsig_ec_rom | `rtl/m_vlsit_dsig_ec*.sv`, `rtl/m_vlsit_dsig_brd.sv`, `rtl/m_vlsit_dsig_bwr.sv` | `PARA_WA`, `PARA_EN_DPA`, `PARA_MUL_W` | Elliptic-curve processor: 32 registers of 576 bits, modular multiply through m_vlsit_dsig_mmul for the odd moduli (bit-serial for n - 1 and 2^575), bit-serial reduce, scalar-multiply loop, byte reader and writer of the buffer; the ROM is generated from `verification/models/ec/ec_progs.py` (40 programs, 5983 instructions; each ECDSA signing program exists once more per SHA-2 hash for the RFC 6979 nonce, selected by the entry table). Ed25519, Ed25519ctx, Ed25519ph, Ed448 (with context), Ed448ph, ECDSA P-256, P-384, P-521, secp256k1: key generation, signing (ECDSA with a random nonce or the deterministic nonce of RFC 6979), verification, verify-after-sign. Ed25519ctx and Ed25519ph share curve number 6 (Ed25519 with the dom2 prefix); Ed448ph shares the Ed448 programs and differs by the flag read with `LDV`. |
-| m_vlsit_dsig_lat, m_vlsit_dsig_lat_rom | `rtl/m_vlsit_dsig_lat*.sv` | `PARA_WA`, `PARA_WORDS` | ML-DSA-44, 65, 87 (FIPS 204, pure form and pre-hash form HashML-DSA) on a 32-bit processor with a word RAM of 32768 words; the ROM is generated from `verification/models/lat/lat_prog*.py` (1274 instructions). |
+| m_vlsit_dsig_lat, m_vlsit_dsig_lat_rom, m_vlsit_dsig_mul32 | `rtl/m_vlsit_dsig_lat*.sv`, `rtl/m_vlsit_dsig_mul32.sv` | `PARA_WA`, `PARA_WORDS`, `PARA_PIPE` | ML-DSA-44, 65, 87 (FIPS 204, pure form and pre-hash form HashML-DSA) on a 32-bit processor with a word RAM of 32768 words; the ROM is generated from `verification/models/lat/lat_prog*.py` (1274 instructions). With `PARA_PIPE` 0 most instructions take 1 cycle. With 1 an instruction takes a fetch cycle, an operand cycle and 2 to 8 execution cycles, so 4 cycles for most instructions, 5 for `ADDQ`, `SUBQ`, `LW`, `BLB`, `BSB`, `LDK` and `LDR` (a read then waits for its data as before), 6 for `MULL` and 10 for `MULQ`; the product comes from `m_vlsit_dsig_mul32` with three register stages, and the divider takes 2 cycles for each of the 32 bits and one more for the result. The number of cycles of an instruction does not depend on its operand values. |
 | m_vlsit_dsig_hbs, m_vlsit_dsig_hbs_rom | `rtl/m_vlsit_dsig_hbs*.sv` | `PARA_WA`, `PARA_EN_SLHDSA`, `PARA_EN_LMS`, `PARA_EN_XMSS`, `PARA_RAM_BYTES` | Hash-tree processor: SLH-DSA (12 sets, pure form and pre-hash form HashSLH-DSA), LMS/HSS (20 types, 16 LM-OTS types), XMSS and XMSS^MT (44 sets), verification only; the ROM is generated from `verification/models/hbs/hbs_prog_*.py` (922 instructions). |
 | m_vlsit_dsig_rst | `rtl/m_vlsit_dsig_rst.sv` | None | One `m_vlsit_rst_sync` per clock domain; `o_core_rdy` and `o_apb_seen` hold off early bus accesses (DEC-069). |
 | m_vlsit_dsig_top | `rtl/m_vlsit_dsig_top.sv` | all of section 8 (`PARA_ECDSA_NONCE` 0, 1 or 2) | Structural top; the capability words of the CSR follow from the parameters. |
@@ -3030,12 +2950,12 @@ Deviations and limits of this revision (each is a decision or an assumption of s
 - ASM-020: the context string of Ed*, ML-DSA and SLH-DSA is stored in the buffer right after the message (`dsig_off_msg` + `dsig_len_msg`), and `dsig_len_ctx` gives its length; the message hash of the engines absorbs the context before the message.
 - ASM-023: Ed25519ph and Ed448ph take the digest PH(M) (SHA-512, or SHAKE256 with 64 bytes of output) as the message; software computes it and writes the 64 bytes to the buffer. Only the prehash form exists for these two algorithms; the pure form gives `dsig_err.opuns`, and a digest length other than 64 gives `dsig_err.badlen`. `dsig_len_ctx` is 8 bits wide, so a context longer than 255 bytes cannot be programmed (REQ-FUNC-002 and TEST-002 are met by the field width, not by an error).
 - ASM-021: the LMS public key and signature in the buffer are always in the HSS form (`u32 L` before the LMS public key, `u32 Nspk` before the signature); all levels use the LMS and LM-OTS types selected in `dsig_set`.
-- ASM-022: the numeric type codes of LMS, LM-OTS (families other than SHA-256 with 32-byte output) and the layout of the XMSS addresses are those of RFC 8554 and RFC 8391 as the author knows them; SP 800-208 gives the hash constructions, the padding and the XMSS identifiers of its tables, and the RFCs themselves are not among the converted standards (TBD-009).
+- ASM-022: the numeric type codes of LMS and LM-OTS are those of RFC 8554 and RFC 9858 (section 10.2.2); the layout of the XMSS addresses is that of RFC 8391; SP 800-208 gives the hash constructions, the padding and the XMSS identifiers of its tables.
 - ASM-024: the deterministic ECDSA nonce of RFC 6979 is built for the SHA-2 hashes (dsig_op.hash 0 to 2) with HMAC over the same hash; a deterministic nonce with a SHA3 hash gives `dsig_err.opuns`. The HMAC_DRBG loop of RFC 6979 section 3.2 step h retries until k lies in [1, q-1], so its time depends on the key and the message only through that (rare) retry.
 - ASM-025: the pre-hash forms HashML-DSA and HashSLH-DSA take the digest PH(M) from software (`dsig_len_msg` equal to the digest length of `dsig_op.hash`, else `dsig_err.badlen`) and build M' = 0x01 || len(ctx) || ctx || OID || PH(M). FIPS 204 gives the DER encodings of the OIDs of SHA-256, SHA-512 and SHAKE128; SHA-384 and SHA3-256/384/512 use the same NIST arc 2.16.840.1.101.3.4.2 with the last arc 2, 8, 9 and 10. SHAKE128/256 as PH are not selectable (`dsig_op.hash` has no code for them). LMS and XMSS have no pre-hash form in their standards: in the pre-hash form the digest in the buffer is verified as the message, without domain separation.
 - `PARA_EN_DPA_PQ` (DEC-049): after the key expansion of a signing, the secret polynomials s1, s2, t0 (NTT domain) are stored as shares s + M (M uniform modulo q from a mask seed of 32 random bytes of the pool and the index of the polynomial); every product of the rejection loop is c (s + M) - c M with M generated again. Not masked: the key expansion itself (sampling, NTT, t = A s1 + s2, Power2Round), the key generation operation, and the non-linear steps of signing (decomposition, norm checks, hint). The hash-based engine verifies public data only, so the parameter needs ML-DSA (elaboration error otherwise). `PARA_MUL_W` is the digit width of the Montgomery multiplier of the elliptic-curve engine (odd moduli p and n); the reductions modulo the even values n - 1 and 2^575 (nonce reduction, blinding) and the lattice engine keep their own arithmetic.
 - The ports of an absent interface (AXI4, DMA, key port) are always present and inactive; the buffer word of the engines is 64 bits, so `PARA_AXI_DW` is 64.
-- OP-006 (clearing within 100 core clocks) holds for the elliptic-curve engine and the key and random blocks. The lattice engine clears its word RAM one word per cycle (32769 cycles) and the control block waits for it; the hash-based engine holds only public data in its RAM and clears its registers in one cycle.
+- OP-006: the elliptic-curve engine and the key and random blocks are cleared within 100 core clocks. The lattice engine clears its word RAM one word per cycle (32769 cycles, the second limit of REQ-SEC-005, DEC-080) and the control block waits for it; the hash-based engine holds only public data in its RAM and clears its registers in one cycle.
 - Scalar multiplication is double-and-add-always (REQ-SEC-002): ADD runs for every scalar bit and the accumulator before ADD is put back when the bit is 0, so the cycle count does not depend on the secret scalar (measured: equal cycles for d = 1, n - 1 and random keys and nonces on every curve, `tb_ec` set `ct`).
 - A parameter combination of section 8 that is illegal stops elaboration: the top instantiates a module that does not exist and whose name starts with `m_vlsit_dsig_top_error_` and ends with the reason (the rule set does not allow system tasks in the RTL). Every constraint column of the parameter table is checked except the unroll factors of the 019 hash cores (checked by those cores) and the buffer size for LMS and XMSS, whose signature size depends on the run-time HSS level count (checked at run time by `dsig_err.bufovf`); `verification/env/misc/run_params.py` elaborates 43 illegal and 13 legal combinations and checks the hash cores of 46 builds (DEC-076).
 
@@ -3054,7 +2974,7 @@ Deviations and limits of this revision (each is a decision or an assumption of s
 | Top / source file list | `m_vlsit_dsig_top`; `rtl/filelist.f` lists every active source of this IP, `m_vlsit_sha_eng.sv`, and by relative path the cores and the padder of 019 (`../../019_SHA2_SHA3_Hash/rtl/m_vlsit_sha_core256.sv` and so on) |
 | Frontend version and options | Not selected; linting is run with Verilator through the RTL generator skill |
 | Parameters/configuration | CFG-BOOT, CFG-SIGNER, CFG-FULL of section 8 |
-| Libraries/corners | Not selected (TBD-012) |
+| Libraries/corners | Technology-independent; no library or corner is named (DEC-079). The integrator selects them |
 | Memory flow | Inferred memories behind the wrapper (ASM-007) |
 | Lint rule configuration | Rules of REF-003 and the lint set of the RTL generator skill |
 
@@ -3096,10 +3016,10 @@ Levels: block simulation of each engine against an independent reference model (
 | TEST-025 | REQ-SEC-002 | Cycle count of each operation for different key values | Equal cycle counts | Simulation, formal | CFG-SIGNER |
 | TEST-026 | REQ-SEC-003 | Inject faults into the engine result | Signature suppressed; alarm set | Fault-injection simulation | `PARA_EN_VAS` |
 | TEST-027 | REQ-SEC-004 | Leakage assessment of masked operations | No leakage above the threshold chosen in section 18 | Leakage assessment | `PARA_EN_DPA_EC`, `PARA_EN_DPA_PQ` |
-| TEST-028 | REQ-SEC-005 | Clearing time after completion, error, abort | At most 100 cycles; registers zero | Simulation | All |
+| TEST-028 | REQ-SEC-005 | Clearing time after completion, error, abort | Registers zero after at most 100 cycles; word memory of the lattice engine zero after at most 33,000 cycles; busy until then | Simulation | All |
 | TEST-029 | REQ-SEC-006 | Counters and log lock | Counts follow operations; frozen after lock | Directed | `PARA_EN_LOG` |
 | TEST-030 | REQ-SEC-007 | Random source with external and internal generator; entropy timeout | Bytes delivered; timeout reported | Directed | All with randomness |
-| TEST-031 | REQ-PERF-001, REQ-PERF-002 | Cycle counts at core clock 100 MHz and `PARA_MUL_W` 64 | Within 50 ms and at least 100 signatures per second | Performance simulation | CFG-SIGNER |
+| TEST-031 | REQ-PERF-001, REQ-PERF-002 | Cycle counts at core clock 100 MHz (800 MHz with `PARA_PIPE` 1) and `PARA_MUL_W` 64 | Within 50 ms and at least 100 signatures per second | Performance simulation | CFG-SIGNER |
 | TEST-032 | REQ-PPA-001, REQ-RTL-001, REQ-VER-001 | Synthesis report, rule check, regression summary | Reports exist; rule check passes | Report review | All |
 | TEST-040 | REQ-FUNC-013 | RFC 7748 sections 5.2, 6.1 and 6.2 (X25519 and X448), the iterated X25519 (1 iteration), the public key from the base point, a non-canonical u, bit 255 of u, values of small order (rejected); ECDH on the four curves with a valid pair (OpenSSL), a peer point off the curve, an x-coordinate written as x + p, a private key of 0 or n, and the key 1 and n - 1; every vector also with the masking | Shared secret equal to OpenSSL or to the RFC; BADPT and BADKEY as listed; the same cycle count for every valid key (constant time) | Known-answer test, `tb_ec` sets ecdh 22, xdh 21, ctkex 18, and `tb_top_ec` with the same vectors | `PARA_OP_KEX` |
 | TEST-041 | REQ-SEC-008 | `dsig_cmd.clr` after a key agreement, after another operation in between, after an abort of the agreement and of the wipe, after an engine error, while the IP is busy (DEC-067); a second clear with nothing pending | The wipe run starts with the saved algorithm and offset (phase 1 `t_kex`); the result area reads zero through the AXI4 port (`tb_top_ec`); a clear written while busy is swept over the end of the agreement (`tb_top_rev` test 10); no engine start when nothing is pending | Directed simulation | `PARA_OP_KEX` |
@@ -3128,7 +3048,7 @@ SVA and verification-only logic stay outside the synthesized RTL.
 | SVA-002 | At most one hash-engine owner | Section 5.4 | Verification | Grants are one-hot |
 | SVA-003 | A private key never leaves | REQ-SEC-001 | Verification, formal | No read data or port bit depends on key registers |
 | SVA-004 | Algorithm with enable 0 never starts | REQ-REG-001 | Verification | No engine start while the effective enable is 0 |
-| SVA-005 | Secrets cleared | REQ-SEC-005 | Verification | Key and working registers are zero within 100 cycles after idle entry |
+| SVA-005 | Secrets cleared | REQ-SEC-005 | Verification | Key and working registers are zero within 100 cycles after the entry of ENUM_ST_CLEAR; ENUM_ST_IDLE is entered only when the word memory of the lattice engine is zero too |
 | SVA-006 | AXI4 rules | REQ-IF-002 | Protocol checker | No violation of AXI4 stability and handshake rules |
 | SVA-007 | DMA request stable | REQ-IF-004 | Verification | Request does not drop before the acknowledge |
 | COV-001 | Every algorithm, operation and parameter set | REQ-FUNC-001 to 012 | Verification | Each built combination exercised |
@@ -3154,7 +3074,7 @@ Commands, references and limits: `verification/docs/ENGINES.md`. One script runs
 |---|---|---|
 | Phase 1: CSR, control block, buffer | 19 test groups, 28,013 to 30,554 checks per build (including the abort in ENUM_ST_RNG and ENUM_ST_VAS and the read-back of `dsig_irq_inj` added after the line-coverage review), 29 APB4 and 38 block assertions, 5 builds (synthesis branch, metastability model with 3 seeds, one-clock build) | reference model of the check written from section 10.1 and 12, including ASM-020, 023, 024, 025 and DEC-032 |
 | Hash sequencer, feeder | `tb_hseq` 493 and a SHAKE job of length 0, `tb_hfeed` 500 | Python hashlib |
-| Montgomery multiplier | `tb_mmul` 252 per digit width (32, 64, 128): result and nd + 1 cycles | Python integers |
+| Montgomery multiplier | `tb_mmul` 252 per digit width (32, 64, 128): result and nd + 1 cycles; with `PARA_PIPE` 1 the same vectors and 10 nd + 7 cycles (12 nd + 8 for 128) | Python integers |
 | Elliptic-curve engine | Ed25519 33, Ed448 49, Ed variants 68, P-256 32, P-384 16 + 32, P-521 12 + 32, secp256k1 12, ECDSA with the SHA3 hashes and the remaining curve and hash pairs 33 (DEC-018, DEC-032; every signature verified by OpenSSL when generated), RFC 6979 nonce 26, constant time 30 (equal cycle count per curve and operation for keys and nonces 1, n - 1, random); blinded build 6 sets | RFC 8032 7.1 to 7.5, RFC 6979 A.2.5 to A.2.7, textbook group law |
 | Key agreement | `tb_ec` ecdh 22 (4 curves: valid pair, key 1 and n - 1 on P-256, point off the curve, x + p, key 0 or n, wipe), xdh 21 (RFC 7748 sections 5.2, 6.1 and 6.2, iterated X25519, base-point public key, u of small order, non-canonical u, bit 255, wipe), ctkex 18 (constant time, +CT); the same with the masking; `PARA_PIPE_ROM` 1 with ecdh, xdh, p256, ed25519; `tb_top_ec` ecdh 22 and xdh 21 (also with Hash_DRBG and the masking), every agreement followed by the clear command and a read of the result area through the AXI4 port (zero); phase 1 T20 in three builds with key agreement for P-256, P-521 and secp256k1 | OpenSSL 3.6 (`pkeyutl -derive`, `pkey -pubout`) for every shared secret and public key; RFC 7748 vectors confirmed by OpenSSL (`kex_ref.py`); `test_kex_model.py` on the model |
 | Lattice engine | ML-DSA 25, HashML-DSA 16, hedged signing (pure and pre-hash, all three sets) 5; masked build (`PARA_EN_DPA_PQ` 1) 25 + 16 with a monitor of the masked products | OpenSSL 3.6 (pure, hedged, message-encoding 0 for the pre-hash form) |
@@ -3199,14 +3119,14 @@ Test-mode priority: reset over scan over functional control. Scan shift shall no
 
 ### 17.1 Timing constraints and budgets
 
-The IP owns the constraints of its clocks, its clock groups and the exceptions of section 17.1.3. The SoC integrator owns the clock sources, the input and output delays of the ports and the load and driver assumptions. The SDC file of this IP is written after the RTL exists; until then this section is the contract.
+The IP owns the constraints of its clocks, its clock groups and the exceptions of section 17.1.3. The SoC integrator owns the clock sources, the input and output delays of the ports and the load and driver assumptions. The SDC file of this IP is `sdc/m_vlsit_dsig_top.sdc`. With CLK-CORE at 800 MHz the build with `PARA_CSR_ASYNC` 1 is recommended: with 0 the APB4 bus runs at the core frequency.
 
 #### 17.1.1 Clock and analysis scenarios
 
 | Clock ID | Port / source object | Primary/generated and master | Period, waveform, phase / ratio | Latency / uncertainty / transition | Clock group / mode | Constraint source |
 |---|---|---|---|---|---|---|
-| CLK-CORE | i_clk_core | Primary | 10 ns (100 MHz nominal); goal 5 ns (ASM-009); 50 percent duty cycle | To be given by the integrator | Asynchronous to CLK-APB when `PARA_CSR_ASYNC` is 1 | `sdc/` of this IP, to be written |
-| CLK-APB | i_clk_apb | Primary | 20 ns (50 MHz) in the asynchronous build; the same clock as CLK-CORE when `PARA_CSR_ASYNC` is 0 | To be given by the integrator | As above | `sdc/` of this IP, to be written |
+| CLK-CORE | i_clk_core | Primary | 1.25 ns (800 MHz, DEC-079); 50 percent duty cycle | To be given by the integrator | Asynchronous to CLK-APB when `PARA_CSR_ASYNC` is 1 | `sdc/m_vlsit_dsig_top.sdc` |
+| CLK-APB | i_clk_apb | Primary | 20 ns (50 MHz) in the asynchronous build; the same clock as CLK-CORE when `PARA_CSR_ASYNC` is 0 | To be given by the integrator | As above | `sdc/m_vlsit_dsig_top.sdc` |
 
 #### 17.1.2 Interface timing budgets
 
@@ -3229,10 +3149,10 @@ Maximum transition, capacitance and fanout limits come from the technology libra
 Besides EXC-003 no false path and no multicycle path is used; the engines are single-clock logic and are timed as such. The constraint file is `sdc/m_vlsit_dsig_top.sdc` (variable `DSIG_CSR_ASYNC` selects the build); `verification/env/misc/check_sdc.py` checks that all 60 ports are constrained and that every pattern matches a port; no timing tool was run (no library, no STA tool in the environment). Illustrative SDC forms with the values of 17.1.1:
 
 ~~~tcl
-create_clock -name CLK_CORE -period 10.0 [get_ports i_clk_core]
+create_clock -name CLK_CORE -period 1.25 [get_ports i_clk_core]
 create_clock -name CLK_APB  -period 20.0 [get_ports i_clk_apb]
-set_max_delay -datapath_only 10.0 -from [get_clocks CLK_APB]  -to [get_clocks CLK_CORE]
-set_max_delay -datapath_only 10.0 -from [get_clocks CLK_CORE] -to [get_clocks CLK_APB]
+set_max_delay -datapath_only 1.25 -from [get_clocks CLK_APB]  -to [get_clocks CLK_CORE]
+set_max_delay -datapath_only 1.25 -from [get_clocks CLK_CORE] -to [get_clocks CLK_APB]
 ~~~
 
 ### 17.2 Physical assumptions
@@ -3241,7 +3161,7 @@ set_max_delay -datapath_only 10.0 -from [get_clocks CLK_CORE] -to [get_clocks CL
 |---|---|
 | Hard/memory macros and views | The memory wrapper may hold macros; none is assumed |
 | Floorplan, placement region, pin placement | Not specified; the key block and key registers should be placed together |
-| Utilization/congestion target | Not specified (TBD-012) |
+| Utilization/congestion target | Not specified; depends on the library of the integrator |
 | Power intent, clock/reset trees | None of its own (ASM-011); the SoC provides the trees |
 | High-fanout controls, physical-only cells | The algorithm enable and clear signals have a large fanout; buffering is left to the flow |
 | ECO/spare cells | Not specified |
@@ -3256,7 +3176,7 @@ For soft RTL the table states SoC requirements only where the IP depends on them
 |---|---|---|
 | Security boundary and threat assumptions | Required. The boundary is the IP. Assets: the private key and the secret intermediates. Threats considered: bus reads of the key, timing, power analysis, fault injection, entropy failure, misuse of a weak algorithm. Not covered: physical probing and laser fault injection beyond the checks below, and attacks on the SoC key store | Review; TEST-024 to TEST-027 |
 | Access control / privilege | Required. `i_protect_en` 1 makes the AXI4 port refuse non-secure bursts (REQ-IF-006) and, together with `i_slverr_en` 1, the CSR refuse non-secure accesses, so the shared secret in the buffer has the same protection on both ports; key registers are `wo`; the SoC should set both pins to 1. The algorithm enable lock freezes the algorithm set | TEST-014, TEST-016, TEST-058 |
-| Secure clearing / zeroization | Required (REQ-SEC-005). Key words, working registers and random state are cleared within 100 core clock cycles after completion, error, abort and on reset | TEST-028, SVA-005 |
+| Secure clearing / zeroization | Required (REQ-SEC-005). Key words, working registers and random state are cleared within 100 core clock cycles after completion, error and abort, the word memory of the lattice engine within 33,000 | TEST-028, SVA-005 |
 | Information leakage / side channels | Required for timing: the operation time is independent of secret values (REQ-SEC-002). Optional first-order masking or blinding of the elliptic-curve engine (`PARA_EN_DPA_EC`) and of the lattice and hash-based engines (`PARA_EN_DPA_PQ`), order 1 (ASM-008). The research report shows that published first-order masked lattice designs have been attacked, so first-order masking is not a claim of resistance | TEST-025, TEST-027 |
 | ECC/parity and fault detection | Optional. Verify-after-sign (REQ-SEC-003); the parity and duplicate options of the hash engine (019) are available through `PARA_FAULT_PAR` and `PARA_FAULT_DUP` of `m_vlsit_sha_eng`; no buffer ECC in this version. The fault attacks on lattice signatures of P9 to P11 of the research report apply to ML-DSA signing; verify-after-sign alone does not cover all fault models | TEST-026, SVA-005 |
 | Safety goal / integrity level | N/A: the user stated no safety goal and none of the researched sources documents a safety level for a signature block (research report, finding 6); no ISO 26262 claim is made | Not applicable |
@@ -3343,11 +3263,11 @@ Record technical assumptions, external dependencies, and unresolved decisions he
 | DEC-014 | Decision | The internal random generator is a hash-based deterministic random bit generator on the shared hash engine, seeded from the entropy input | Sections 5, 6, 18 | Resolved, user answer 3A of 2026-11-24 (was TBD-005) |
 | DEC-016 | Decision | A set-only lock (the lock of the algorithm enables and the lock of the counters) is realized by a `wo` request bit that hardware clears after latching and a `ro` lock state bit; the CSR generator has no set-only field type | Section 11, REQ-REG-002 | Recorded under rule R-049; confirmed by user 2026-11-24 |
 | DEC-017 | Decision | The data window uses three registers (`dsig_win_addr`, `dsig_win_wr`, `dsig_win_rd`) and the register-event sideband of the generator (generator 3.0 or newer); the key words are a FIXED repeated register of 17 `wo` words | Section 11 | Follows user answers 1A and 2A of 2026-11-24 |
-| DEC-018 | Decision | The CSR plan of section 11 (41 registers) and six hash selections for ECDSA and prehash (SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512) with a check of the curve and hash pairing | Section 11, section 10 | Confirmed by user, answers 1A and 3A of 2026-11-24 |
+| DEC-018 | Decision | The CSR plan of section 11 (41 registers at that time; 42 since `dsig_cap_kex` was added, DEC-054) and six hash selections for ECDSA and prehash (SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512) with a check of the curve and hash pairing | Section 11, section 10 | Confirmed by user, answers 1A and 3A of 2026-11-24 |
 | DEC-019 | Decision | NIST SP 800-90A Rev. 1 (June 2015) is the authority of the hash-based random generator and is now in md_doc (`vlsit_drbg_sp800_90ar1.md`) | Section 10, REQ-SEC-007 | Approved and downloaded 2026-11-24 (was TBD-008) |
-| DEC-013 | Decision | AXI4 subordinate with parameter data width 32, 64 or 128, INCR bursts only, a window that is the message buffer (default 1 KiB), SLVERR on overflow or a write while busy | Section 6, REQ-IF-002 | Resolved, user answer 2A of 2026-11-24 (was TBD-006) |
+| DEC-013 | Decision | AXI4 subordinate with parameter data width 32, 64 or 128 (only 64 is built, DEC-081), INCR bursts only, a window that is the message buffer (default 1 KiB), SLVERR on overflow or a write while busy | Section 6, REQ-IF-002 | Resolved, user answer 2A of 2026-11-24 (was TBD-006) |
 | DEC-015 | Decision | The field multiplier digit width is the parameter `PARA_MUL_W`, legal values 32, 64, 128, default 64 | Sections 8, 13 | Resolved, user answer 4A of 2026-11-24 |
-| ASM-009 | Assumption | The AXI4 subordinate has write and read channels, DMA request and acknowledge lines are optional (`PARA_EN_DMA`), clocks are 100 MHz nominal and up to 200 MHz core and up to 50 MHz APB; the user did not state these | Sections 6 and 7 | Open |
+| ASM-009 | Assumption | The AXI4 subordinate has write and read channels, DMA request and acknowledge lines are optional (`PARA_EN_DMA`), CLK-APB is up to 50 MHz in the asynchronous build; the user did not state these. The core clock part is replaced by DEC-079 | Sections 6 and 7 | Open |
 | ASM-010 | Assumption | ML-DSA signing takes a 32-byte seed as the private key and expands it inside the IP; a 2560 to 4896 byte expanded private key is not accepted; the user did not state this | Sections 6 and 10, REQ-SEC-001 | Open |
 | ASM-011 | Assumption | The IP has no power-domain, isolation or retention behavior of its own; the user was not asked about power intent | Section 7.4 | Open |
 | ASM-012 | Assumption | The ECDSA signature in the buffer is the raw concatenation of r and s, each big-endian of the length of the group order, and the public key is the uncompressed point (X, Y); FIPS 186-5 fixes no wire format | Sections 9, 10; software interoperability | Open: user may require DER |
@@ -3365,11 +3285,11 @@ Record technical assumptions, external dependencies, and unresolved decisions he
 | ASM-023 | Assumption | Ed25519ph and Ed448ph take the 64-byte digest PH(M) computed by software, in the prehash form only; the pure form is `opuns`; the context length field is 8 bits wide, so a context above 255 bytes cannot be programmed | Sections 9, 12 and 14.2.2, `m_vlsit_dsig_ctl` | Confirmed by user 2026-11-26, now DEC-044 |
 | ASM-020 | Assumption | The context string of the context forms is stored in the buffer right after the message; `dsig_len_ctx` gives its length and the engines absorb it before the message | Sections 9 and 10.2, engines | Open |
 | ASM-021 | Assumption | The LMS public key and signature in the buffer are always in the HSS form (L before the key, Nspk before the signature, L = 1 for LMS); every level uses the types of `dsig_set` | Section 10.2.2, `m_vlsit_dsig_hbs` | Open |
-| ASM-022 | Assumption | The numeric type codes of LMS and LM-OTS other than SHA-256 with 32-byte output (SP 800-208 marks them TBD) and the address layout of XMSS follow RFC 8554 and RFC 8391 as the author knows them; the RFCs are not among the converted standards, so the LMS and XMSS paths are checked only against a signer written for the test | Sections 10.2.2 and 10.2.3, `m_vlsit_dsig_hbs` | Partly closed 2026-11-26: RFC 8554 and RFC 8391 obtained (md_doc); the RTL accepts RFC 8554 test case 1 (HSS L = 2, LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8) and rejects its corrupted forms; the XMSS model matches RFC 8391 section 2.5 and 5.1 (19 checks; RFC 8391 has no test vectors); RFC 8554 test case 2 uses different types per level, which ASM-021 does not support |
-| TBD-009 | Unresolved decision | SP 800-208 lists the numeric identifiers of LMS and LM-OTS types as "TBD" for every type except SHA-256 with 32-byte output; the IP needs them to check the type code in a signature. Impact: type check for the other families | Section 10.2.2, `PARA_LMS_SETS` | Identifiers to be given by the integrator through parameters until the standard assigns them |
+| ASM-022 | Assumption | The numeric type codes of LMS and LM-OTS other than SHA-256 with 32-byte output (SP 800-208 marks them TBD) are those of RFC 9858 and the address layout of XMSS is that of RFC 8391; apart from RFC 8554 test case 1 the LMS and XMSS paths are checked only against a signer written for the test | Sections 10.2.2 and 10.2.3, `m_vlsit_dsig_hbs` | Partly closed 2026-11-26: RFC 8554 and RFC 8391 obtained (md_doc); the RTL accepts RFC 8554 test case 1 (HSS L = 2, LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8) and rejects its corrupted forms; the XMSS model matches RFC 8391 section 2.5 and 5.1 (19 checks; RFC 8391 has no test vectors); RFC 8554 test case 2 uses different types per level, which ASM-021 does not support |
+| TBD-009 | Unresolved decision | SP 800-208 lists the numeric identifiers of LMS and LM-OTS types as "TBD" for every type except SHA-256 with 32-byte output; the IP needs them to check the type code in a signature. Impact: type check for the other families | Section 10.2.2, `PARA_LMS_SETS` | Closed 2026-12-27: RFC 9858 assigns the codes and they equal the codes of the RTL (section 10.2.2, finding F-54). Not done: a test with the vectors of RFC 9858 Appendix A |
 | DEC-021 | Decision | The waveform plan WF-001 to WF-014 of section 10.3 is the proposed list (plan A) | Section 10.3 | Confirmed by user 2026-11-24 (was TBD-010) |
-| TBD-011 | Unresolved decision | Memory sizes of MEM-002 and MEM-003 (elliptic-curve working registers, ML-DSA polynomial memory) depend on the microarchitecture and are fixed after the first synthesis | Section 10.5, section 13 | To be fixed in RTL planning |
-| TBD-012 | Unresolved decision | Frequency, area and power numbers and the technology library are not yet selected; the research corpus gives no comparable number for this feature mix | Section 13, section 17 | To be measured after RTL and synthesis |
+| TBD-011 | Unresolved decision | Memory sizes of MEM-002 and MEM-003 (elliptic-curve working registers, ML-DSA polynomial memory) depend on the microarchitecture and are fixed after the first synthesis | Section 10.5, section 13 | Closed 2026-12-27: section 10.5 gives the sizes of the RTL |
+| TBD-012 | Unresolved decision | Frequency, area and power numbers and the technology library are not yet selected; the research corpus gives no comparable number for this feature mix | Section 13, section 17 | Closed 2026-12-27 by DEC-079: 800 MHz, no named library, no area or power limit. The gap between the RTL and 800 MHz is TBD-033 |
 | DEC-072 | Decision | Ed25519, Ed25519ctx and Ed448 have no prehash form: `dsig_op.form` 1 gives `dsig_err.opuns` for signing and verification; key generation and key agreement have no message and ignore the field. Ed25519ph and Ed448ph take a digest of 64 bytes (DEC-044); for SLH-DSA the digest has the length of `dsig_op.hash`; for LMS and XMSS the digest is the message (DEC-046). Before, the three algorithms ran the pure form on the supplied digest, a signature of another scheme than the caller asked for (PB-12) | Sections 9, 10.2, 12, ERR-002 | Was TBD-015; approved by the user 2026-12-26; TEST-053 |
 | TBD-016 | Unresolved decision | Which verifications latch `edok`: the RTL uses Ed25519 only (not Ed25519ctx or Ed25519ph) and every ML-DSA set for `mlok` (DEC-030 says every Ed25519 and ML-DSA verification) | Section 10.2, DEC-030 | Closed 2026-12-26 by DEC-078: the RTL is as intended, the text is made precise; the top testbench runs Ed25519ctx and Ed25519ph verification, which do not latch `edok` |
 | DEC-022 | Decision | The block diagram of section 5.2 omits two connections for clarity (the key-word path of u_csr to u_key, and the hash request path of u_hbs to u_harb, which follows that of u_lat), and the key and random paths to u_lat and u_hbs follow those of u_ec; the build of the diagram is clean (0 findings) | Section 5.2 | Chosen by user 2026-11-24 (option A) |
@@ -3379,7 +3299,7 @@ Record technical assumptions, external dependencies, and unresolved decisions he
 | DEC-026 | Decision | The XMSS set mask is two 32-bit parameters `PARA_XMSS_SETS_LO` and `PARA_XMSS_SETS_HI` because rule file PAR-01 fixes parameters at 32 bits | Sections 8, 10.2.3 | Confirmed by the designer 2026-11-24; REQ-FUNC-008 |
 | DEC-027 | Decision | The buffer is made of byte lanes of the library RAM wrapper `m_vlsit_sfifo_mem` (one wrapper per lane); the reset synchronizer `m_vlsit_rst_sync` is reused in the top for each reset domain; the CSR adapter reuses `m_vlsit_afifo_cell_sync`; the behavior is in section 10.5 with numbered example 1 | Sections 10.5, 14.2 | Confirmed by the designer 2026-11-24 (question 2 answer A); REQ-IF-002, REQ-IF-005 |
 | DEC-028 | Decision | RTL file header: Project "VLSIT Common RTL library", Author "Nguyen Quan and Claude Sonnet 5.5 (user)" | All RTL headers | Confirmed by the designer 2026-11-24 (question 1 answer A) |
-| DEC-029 | Decision | The BLOCK gaps G-001 (LMS identifiers), G-002 (memory sizes of the engines) and G-007 (library and corners) do not apply to the first RTL phase (CSR, control block, buffer) and stay TBD-009, TBD-011 and TBD-012 | Sections 10.2.2, 10.5, 14.3 | Confirmed by the designer 2026-11-24 (question 4 answer A) |
+| DEC-029 | Decision | The BLOCK gaps G-001 (LMS identifiers), G-002 (memory sizes of the engines) and G-007 (library and corners) do not apply to the first RTL phase (CSR, control block, buffer) and stay TBD-009, TBD-011 and TBD-012 (all closed 2026-12-27) | Sections 10.2.2, 10.5, 14.3 | Confirmed by the designer 2026-11-24 (question 4 answer A) |
 | DEC-030 | Decision | Hybrid verification is two ordinary verifications (Ed25519 and ML-DSA) after one clear; the control block latches `edok` and `mlok` and sets `sigok` from the policy `dsig_op.hybpol`; no hybrid algorithm code, no extra CSR field | Sections 10.2, 11.2, REQ-FUNC-012 | Confirmed by the designer 2026-11-24 (question 2 answer B); TEST-012. Ed25519 means the pure form only (DEC-078) |
 | DEC-031 | Decision | The control block starts the random block for ECDSA with random nonce, hedged ML-DSA signing, and masked engines (rule in section 10.2) | Section 10.2, ENUM_ST_RNG | Confirmed by the designer 2026-11-24 (question 3 answer A) |
 | DEC-032 | Decision | The digest length must be at least 256 bits for P-256 and secp256k1, 384 for P-384 and 512 for P-521, else `badlen` | Section 10.2, ERR-003 | Confirmed by the designer 2026-11-24 (question 3 answer A) |
@@ -3415,7 +3335,7 @@ Record technical assumptions, external dependencies, and unresolved decisions he
 | DEC-063 | Decision | An abort during a step of the Hash_DRBG uninstantiates it and clears its hash feeder (PB-02, also PB-10) | Section 10.2; `tb_top_rev` test 2 | Approved by the user 2026-12-23 (correction to REQ-FUNC-009) |
 | DEC-064 | Decision | PB-16, PB-17 and PB-18 are corrected in the RTL: the wipe run is never followed by the verify-after-sign check; with `i_slverr_en` 0 the top sets all byte strobes of the CSR block to 1 (DEC-024 stays as it is); the digest read of the ECDSA prehash form changes no engine register | Sections 10.1, 10.2, 11.4, 14.2.1; `tb_top_rev` test 7, `tb_top_if` (TEST-046), `tb_isa` (TEST-047) | Approved by the user 2026-12-24 |
 | DEC-065 | Decision | Waveforms WF-019 (key agreement) and WF-020 (wipe of the shared secret) are part of the plan of section 10.3 (closes TBD-029). Both were simulated again on the RTL of 2026-12-24 with `verification/env/dsig_p1/run_kex_waveforms.py`: WF-020 did not change; in WF-019 `dsig_sts.resvld` and `o_irq` now rise when `dsig_sts.busy` falls (DEC-059) and the figure was replaced | Section 10.3 | Accepted on the instruction of the user 2026-12-25 |
-| TBD-030 | Unresolved decision | The FSM figure `figures/dsig_ctl_fsm.svg` of section 10.1 does not show the transition ENUM_ST_IDLE to ENUM_ST_RUN (wipe run, DEC-055) and the wipe end ENUM_ST_RUN to ENUM_ST_CLEAR: the current `vlsit_fsm_diagram.py` needs explicit hold self-loops and its layout search did not finish in 13 minutes for the 28 transitions (the earlier figure took about one hour) | Section 10.1 table and 10.2 text carry the transition; `figures/dsig_ctl_fsm_spec.json` is the old source | Open: rebuild the figure with the self-loops and the new transition (the sources of the tool need hold conditions and a reset object) |
+| TBD-030 | Unresolved decision | The FSM figure `figures/dsig_ctl_fsm.svg` of section 10.1 does not show the transition ENUM_ST_IDLE to ENUM_ST_RUN (wipe run, DEC-055) and the wipe end ENUM_ST_RUN to ENUM_ST_CLEAR: the current `vlsit_fsm_diagram.py` needs explicit hold self-loops and its layout search did not finish in 13 minutes for the 28 transitions (the earlier figure took about one hour) | Section 10.1 table and 10.2 text carry the transition; `figures/dsig_ctl_fsm_spec.json` is the old source | Closed 2026-12-27: Figure 10-1 drawn again from the RTL with the wipe run, the clear command, the hold loops and a list of the abort and error transitions |
 | DEC-066 | Decision | The sequences of section 11.2 were checked against the RTL and corrected (closes TBD-032): no wait for `dsig_rng.ready` after a reseed; `dsig_cmd.clr` only at `dsig_sts.busy` 0; poll after an abort, an error event and a clear; busy 0 after a command means ended, also with `PARA_CSR_ASYNC` 1; limits of the DMA request lines and of `dsig_err.buserr`; software erases its own copy of a private key. Not verified: a transfer with a platform DMA controller (ASM-019 stays open). The register text of `dsig_rng.ready` in the workbook still advises to poll it before a signing start and is to be aligned. The rule of 2026-12-25 to write the clear only at busy 0 and the note that a refused AXI4 burst gives no interrupt are replaced by DEC-067 and DEC-068 | Section 11.2; `tb_top_rev` test 9 (synchronous CSR, asynchronous CSR, internal generator) | Corrected on the instruction of the user 2026-12-25 |
 | DEC-067 | Decision | A `dsig_cmd.clr` written while the IP is busy is kept and runs when the operation has ended, with `dsig_sts.busy` 1 until then; the result of that operation is discarded without a done event (PB-07). The request waits in the control block and not in the CSR bit, because a later write to `dsig_cmd` would overwrite the bit | Sections 10.1, 10.2, 11.2, 11.3; `tb_top_rev` test 10; assertion FSM-03 | Chosen by the user 2026-12-25 (alternative: refuse it with `dsig_err.busycmd`) |
 | DEC-068 | Decision | The error pulse of the AXI4 port goes through the error path of the control block, so `dsig_err.buserr` and `dsig_irq_raw.err` are set together (PB-08) | Section 12 ERR-007, 11.2.3, 11.2.4; `tb_top_rev` test 11 | Correction to ERR-007, requested by the user 2026-12-25 |
@@ -3428,6 +3348,12 @@ Record technical assumptions, external dependencies, and unresolved decisions he
 | DEC-076 | Decision | The top derives the hash cores from the enabled algorithms, operations and set masks (F-07): SHA-256 for P-256 and secp256k1 signing or verification and for the SHA2 sets of SLH-DSA, LMS and XMSS; SHA-512 for the Ed25519 family, ECDSA signing or verification, the SHA2 sets of SLH-DSA with n of 24 or 32 bytes and the internal Hash_DRBG; Keccak for the Ed448 family, ECDSA signing or verification (SHA-3 codes), ML-DSA and the SHAKE sets. X25519, X448, ECDH and ECDSA key generation use no hash | Section 8, DEC-012 | Fix requested by the user 2026-12-26; TEST-057 |
 | DEC-077 | Decision | The AXI4 port has AWPROT and ARPROT, and `i_protect_en` 1 refuses a non-secure burst as a whole (F-53). The buffer holds the shared secret of a key agreement, which the CSR check alone does not protect. A refused burst is reported like every other refused burst (`dsig_err.buserr`). Consequence: a non-secure manager can set this flag with refused accesses; it cannot read or change data | Sections 6.2, 6.3, REQ-IF-006, ERR-007 | Agreed by the user 2026-12-26 (option A); TEST-058 |
 | DEC-078 | Decision | The Ed25519 part of a hybrid pair is pure Ed25519 only; Ed25519ctx and Ed25519ph do not write `edok`. Every ML-DSA set writes `mlok`. No RTL change (closes TBD-016). Reason: the pair signs one message in one form, and a result of another form must not count as its Ed25519 part | Section 10.2, DEC-030, REQ-FUNC-012 | Agreed by the user 2026-12-26 (option A); TEST-012 (phase 1 T07) |
+| DEC-079 | Decision | The target of CLK-CORE is 800 MHz. The RTL stays technology-independent: no library, corner, area limit or power limit is named (closes TBD-012) | Sections 7.1, 13, 14.3, 17.1 | Stated by the user 2026-12-27 |
+| DEC-080 | Decision | The clearing limit is per storage: registers 100 cycles, word memory of the lattice engine 33,000 cycles. No RTL change; the memory has one write port, so 32768 words need 32768 cycles, and the IP stays busy until the end | REQ-SEC-005, OP-006, PERF-003 | Correction F-51, asked by the user 2026-12-27; the limit was chosen by the author from the measured 32769 cycles |
+| DEC-081 | Decision | `PARA_AXI_DW` is 64 only, also in CFG-FULL. A 32-bit or 128-bit manager needs a width converter outside the IP | Sections 4, 8 | Correction F-52, asked by the user 2026-12-27; the RTL already refuses other values |
+| DEC-082 | Decision | The constant-time requirement covers the steps that use a secret value, not the repetition count of the rejection loops of the standards | REQ-SEC-002 | Correction F-56, asked by the user 2026-12-27 |
+| DEC-083 | Decision | The whole core shall run at 800 MHz, and the parameter `PARA_PIPE` configures it: 0 (default) keeps the single-cycle execution, 1 selects multi-cycle execution with the same results. The limits of REQ-PERF-001 and REQ-PERF-002 hold in milliseconds, at 100 MHz with 0 and at 800 MHz with 1. With 1 the IP uses its own SHA-2 cores with two cycles for each round; the IP 019 is not changed. `PARA_PIPE` 1 together with `PARA_PIPE_ROM` 1 stops elaboration | Sections 3, 8, 13, 14 | Scope and use of a parameter: stated by the user 2026-12-27. Name, values, default, limits and SHA-2 cores: approved by the user 2026-12-27 |
+| TBD-033 | Unresolved decision | The RTL is not expected to reach 800 MHz (DEC-079): the lattice engine, the hash-based engine, the elliptic-curve engine with its multiplier, the SHA-2 cores of 019 and the check state of the control block have too many gate levels in one cycle | Section 13 | Open: the direction is decided (DEC-083). The lattice engine and the elliptic-curve engine with its multiplier are done (20 gate levels with `PARA_PIPE` 1, the hash feeder of the engine not included); the hash path, the control block with the buses, and the SHA-2 cores are not. Plan and progress: `review/pipeline_plan_800mhz_2026-12-27.md` |
 | DEC-043 | Decision | `dsig_cmd.clr` taken in ENUM_ST_IDLE also clears `dsig_err`, `dsig_irq_raw.done` and `dsig_irq_raw.err` through the hardware load of the CSR (output `o_flags_clr` of the control block; a set of the same cycle wins); the alarm flags and `dsig_irq_raw.sec` stay until software clears them | Sections 11.2 S18, 11.3, 14.2.1 | Confirmed by the designer 2026-11-24 (option A); TEST-013, TEST-026 |
 
 ## 21. Glossary

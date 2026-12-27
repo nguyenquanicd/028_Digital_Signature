@@ -123,6 +123,10 @@ module m_vlsit_dsig_top #(
   // Parameter values: 0 or 1; default is 0.
   // Parameter unit: none
   parameter logic [31:0] PARA_PIPE_ROM = 0,
+  // Parameter Description: multi-cycle execution for a core clock of 800 MHz (DEC-083).
+  // Parameter values: 0 or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE = 0,
   // Parameter Description: pure message form.
   // Parameter values: 0 or 1, at least one of PARA_EN_PURE and PARA_EN_PREHASH is 1; default is 1.
   // Parameter unit: none
@@ -406,6 +410,12 @@ module m_vlsit_dsig_top #(
     end
     if (PARA_PIPE_ROM > 32'd1) begin : g_chk_pipe_rom
       m_vlsit_dsig_top_error_PARA_PIPE_ROM_shall_be_0_or_1 u_err ();
+    end
+    if (PARA_PIPE > 32'd1) begin : g_chk_pipe
+      m_vlsit_dsig_top_error_PARA_PIPE_shall_be_0_or_1 u_err ();
+    end
+    if (PARA_PIPE[0] & PARA_PIPE_ROM[0]) begin : g_chk_pipe_both
+      m_vlsit_dsig_top_error_PARA_PIPE_includes_the_fetch_cycle_of_PARA_PIPE_ROM u_err ();
     end
     if ((PARA_MUL_W != 32'd32) & (PARA_MUL_W != 32'd64) & (PARA_MUL_W != 32'd128)) begin : g_chk_mulw
       m_vlsit_dsig_top_error_PARA_MUL_W_shall_be_32_64_or_128 u_err ();
@@ -1383,13 +1393,71 @@ module m_vlsit_dsig_top #(
 
   // Elliptic-curve engine
   generate
-    if (LPARA_HAS_EC != 32'd0) begin : g_ec
+    if ((LPARA_HAS_EC != 32'd0) && (PARA_PIPE == 32'd0)) begin : g_ec
       m_vlsit_dsig_ec #(
         .PARA_WA           (LPARA_WA),
         .PARA_EN_DPA       (PARA_EN_DPA_EC),
         .PARA_MUL_W        (PARA_MUL_W),
         .PARA_KEX_MASK     (LPARA_CAP_KEX),
         .PARA_PIPE_ROM     (PARA_PIPE_ROM)
+      ) u_ec (
+        .i_clk_core        (i_clk_core),
+        .i_rst_n_core      (w_rst_n_core),
+        .i_clr             (w_zero),
+        .i_start           (w_ec_start),
+        .i_vas_start       (w_ec_vas_start),
+        .i_run_alg         (w_run_alg),
+        .i_run_op          (w_run_op),
+        .i_run_hash        (w_run_hash),
+        .i_run_len_msg     (w_run_len_msg),
+        .i_run_len_ctx     (w_run_len_ctx),
+        .i_run_det         (w_run_det),
+        .i_run_form        (w_run_form),
+        .i_run_off_msg     (w_run_off_msg),
+        .i_run_off_sig     (w_run_off_sig),
+        .i_run_off_pk      (w_run_off_pk),
+        .i_run_off_res     (w_run_off_res),
+        .o_busy            (w_ec_busy),
+        .o_done            (w_ec_done),
+        .o_err             (w_ec_err),
+        .o_err_flags       (w_ec_err_flags),
+        .o_sigok           (w_ec_sigok),
+        .o_vas_done        (w_ec_vas_done),
+        .o_vas_ok          (w_ec_vas_ok),
+        .o_cleared         (w_ec_cleared),
+        .i_key             (w_key_store),
+        .i_pool            (w_pool),
+        .o_rd_en           (w_ec_rd_en),
+        .o_rd_addr         (w_ec_rd_addr),
+        .i_rd_data         (w_eng_rd_data),
+        .i_rd_valid        (w_eng_rd_valid),
+        .o_wr_en           (w_ec_wr_en),
+        .o_wr_addr         (w_ec_wr_addr),
+        .o_wr_data         (w_ec_wr_data),
+        .o_wr_strb         (w_ec_wr_strb),
+        .o_hs_req          (w_ec_hs_req),
+        .i_hs_grant        (w_hq_grant[0]),
+        .o_hs_start        (w_ec_hs_start),
+        .o_hs_mode         (w_ec_hs_mode),
+        .o_hs_outlen       (w_ec_hs_outlen),
+        .o_hs_in_valid     (w_ec_hs_in_valid),
+        .o_hs_in_data      (w_ec_hs_in_data),
+        .o_hs_in_nb        (w_ec_hs_in_nb),
+        .o_hs_in_last      (w_ec_hs_in_last),
+        .i_hs_in_ready     (w_hq_in_ready[0]),
+        .i_hs_out_valid    (w_hq_out_valid[0]),
+        .i_hs_out_data     (w_hq_out_data[63:0]),
+        .i_hs_out_nb       (w_hq_out_nb[3:0]),
+        .i_hs_out_last     (w_hq_out_last[0]),
+        .o_hs_out_ready    (w_ec_hs_out_ready)
+      );
+    end else if (LPARA_HAS_EC != 32'd0) begin : g_ec
+      // PARA_PIPE 1: the multi-cycle engine; both branches have one name, so the paths are the same
+      m_vlsit_dsig_ecp #(
+        .PARA_WA           (LPARA_WA),
+        .PARA_EN_DPA       (PARA_EN_DPA_EC),
+        .PARA_MUL_W        (PARA_MUL_W),
+        .PARA_KEX_MASK     (LPARA_CAP_KEX)
       ) u_ec (
         .i_clk_core        (i_clk_core),
         .i_rst_n_core      (w_rst_n_core),
@@ -1473,7 +1541,8 @@ module m_vlsit_dsig_top #(
     if (LPARA_HAS_LAT != 32'd0) begin : g_lat
       m_vlsit_dsig_lat #(
         .PARA_WA           (LPARA_WA),
-        .PARA_EN_DPA       (PARA_EN_DPA_PQ)
+        .PARA_EN_DPA       (PARA_EN_DPA_PQ),
+        .PARA_PIPE         (PARA_PIPE)
       ) u_lat (
         .i_clk_core        (i_clk_core),
         .i_rst_n_core      (w_rst_n_core),

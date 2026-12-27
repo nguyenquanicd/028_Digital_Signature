@@ -1,143 +1,163 @@
 {
-  "page_name": "FSM_DSIG_CTL",
-  "out_name": "dsig_ctl_fsm.drawio",
   "function": "dsig_ctl",
+  "source": "rtl/m_vlsit_dsig_ctl.sv, process p_com_fsm_nxt",
+  "generator": "gen_dsig_ctl_fsm.py",
   "initial": "ENUM_ST_IDLE",
-  "state_pattern": "^ENUM_ST_[A-Z0-9_]+$",
+  "reset": "i_rst_n_core low",
   "states": [
-    {
-      "name": "ENUM_ST_IDLE"
-    },
-    {
-      "name": "ENUM_ST_CHECK"
-    },
-    {
-      "name": "ENUM_ST_KEY"
-    },
-    {
-      "name": "ENUM_ST_RNG"
-    },
-    {
-      "name": "ENUM_ST_RUN"
-    },
-    {
-      "name": "ENUM_ST_VAS"
-    },
-    {
-      "name": "ENUM_ST_RESULT"
-    },
-    {
-      "name": "ENUM_ST_CLEAR"
-    },
-    {
-      "name": "ENUM_ST_ERR"
-    }
+    "ENUM_ST_IDLE",
+    "ENUM_ST_CHECK",
+    "ENUM_ST_KEY",
+    "ENUM_ST_RNG",
+    "ENUM_ST_RUN",
+    "ENUM_ST_VAS",
+    "ENUM_ST_RESULT",
+    "ENUM_ST_CLEAR",
+    "ENUM_ST_ERR"
   ],
   "transitions": [
     {
       "src": "ENUM_ST_IDLE",
       "dst": "ENUM_ST_CHECK",
-      "label": "cmd_start"
+      "label": "start",
+      "condition": "w_start_ok"
+    },
+    {
+      "src": "ENUM_ST_IDLE",
+      "dst": "ENUM_ST_RUN",
+      "label": "clear, secret pending",
+      "condition": "!w_start_ok && w_clr_req && w_scrub_now"
+    },
+    {
+      "src": "ENUM_ST_IDLE",
+      "dst": "ENUM_ST_CLEAR",
+      "label": "clear",
+      "condition": "!w_start_ok && w_clr_req && !w_scrub_now"
     },
     {
       "src": "ENUM_ST_CHECK",
       "dst": "ENUM_ST_ERR",
-      "label": "chk_fail"
+      "label": "check fails",
+      "condition": "!w_chk_ok"
     },
     {
       "src": "ENUM_ST_CHECK",
       "dst": "ENUM_ST_KEY",
-      "label": "ok & key_op"
+      "label": "key needed",
+      "condition": "w_chk_ok && w_needs_key"
     },
     {
       "src": "ENUM_ST_CHECK",
       "dst": "ENUM_ST_RNG",
-      "label": "ok & rng_only"
+      "label": "only random bytes needed",
+      "condition": "w_chk_ok && !w_needs_key && w_needs_rng"
     },
     {
       "src": "ENUM_ST_CHECK",
       "dst": "ENUM_ST_RUN",
-      "label": "ok & verify"
+      "label": "neither needed",
+      "condition": "w_chk_ok && !w_needs_key && !w_needs_rng"
     },
     {
       "src": "ENUM_ST_KEY",
       "dst": "ENUM_ST_RNG",
-      "label": "key_ok & rng"
+      "label": "key taken, random needed",
+      "condition": "!i_cmd_abort && !i_key_tmo && i_key_done && w_needs_rng"
     },
     {
       "src": "ENUM_ST_KEY",
       "dst": "ENUM_ST_RUN",
-      "label": "key_ok & !rng"
-    },
-    {
-      "src": "ENUM_ST_KEY",
-      "dst": "ENUM_ST_ERR",
-      "label": "key_tmo"
-    },
-    {
-      "src": "ENUM_ST_KEY",
-      "dst": "ENUM_ST_CLEAR",
-      "label": "abort"
+      "label": "key taken, no random",
+      "condition": "!i_cmd_abort && !i_key_tmo && i_key_done && !w_needs_rng"
     },
     {
       "src": "ENUM_ST_RNG",
       "dst": "ENUM_ST_RUN",
-      "label": "rng_ready"
-    },
-    {
-      "src": "ENUM_ST_RNG",
-      "dst": "ENUM_ST_ERR",
-      "label": "ent_tmo"
-    },
-    {
-      "src": "ENUM_ST_RNG",
-      "dst": "ENUM_ST_CLEAR",
-      "label": "abort"
+      "label": "random ready",
+      "condition": "!i_cmd_abort && !i_rng_tmo && i_rng_done"
     },
     {
       "src": "ENUM_ST_RUN",
       "dst": "ENUM_ST_VAS",
-      "label": "done & vas"
+      "label": "done, verify-after-sign",
+      "condition": "!i_cmd_abort && !i_eng_err && i_eng_done && w_vas_en && !reg_scrub"
     },
     {
       "src": "ENUM_ST_RUN",
       "dst": "ENUM_ST_RESULT",
-      "label": "done & !vas"
-    },
-    {
-      "src": "ENUM_ST_RUN",
-      "dst": "ENUM_ST_ERR",
-      "label": "eng_error"
+      "label": "done, no check",
+      "condition": "!i_cmd_abort && !i_eng_err && i_eng_done && !w_vas_en && !reg_scrub"
     },
     {
       "src": "ENUM_ST_RUN",
       "dst": "ENUM_ST_CLEAR",
-      "label": "abort"
+      "label": "wipe ended",
+      "condition": "!i_cmd_abort && reg_scrub && (i_eng_done || i_eng_err)"
     },
     {
       "src": "ENUM_ST_VAS",
       "dst": "ENUM_ST_RESULT",
-      "label": "vas_ok"
-    },
-    {
-      "src": "ENUM_ST_VAS",
-      "dst": "ENUM_ST_ERR",
-      "label": "vas_mismatch"
+      "label": "signature good",
+      "condition": "!i_cmd_abort && i_vas_done && i_vas_ok"
     },
     {
       "src": "ENUM_ST_RESULT",
       "dst": "ENUM_ST_CLEAR",
-      "label": "res_written"
+      "label": "next cycle",
+      "condition": "1"
     },
     {
       "src": "ENUM_ST_ERR",
       "dst": "ENUM_ST_CLEAR",
-      "label": "flags_set"
+      "label": "next cycle",
+      "condition": "1"
     },
     {
       "src": "ENUM_ST_CLEAR",
       "dst": "ENUM_ST_IDLE",
-      "label": "cleared"
+      "label": "cleared",
+      "condition": "w_clr_exit"
+    },
+    {
+      "src": "ENUM_ST_IDLE",
+      "dst": "ENUM_ST_IDLE",
+      "label": "",
+      "condition": "hold"
+    },
+    {
+      "src": "ENUM_ST_KEY",
+      "dst": "ENUM_ST_KEY",
+      "label": "",
+      "condition": "hold"
+    },
+    {
+      "src": "ENUM_ST_RNG",
+      "dst": "ENUM_ST_RNG",
+      "label": "",
+      "condition": "hold"
+    },
+    {
+      "src": "ENUM_ST_RUN",
+      "dst": "ENUM_ST_RUN",
+      "label": "",
+      "condition": "hold"
+    },
+    {
+      "src": "ENUM_ST_VAS",
+      "dst": "ENUM_ST_VAS",
+      "label": "",
+      "condition": "hold"
+    },
+    {
+      "src": "ENUM_ST_CLEAR",
+      "dst": "ENUM_ST_CLEAR",
+      "label": "",
+      "condition": "hold"
     }
+  ],
+  "common": [
+    "Abort: KEY, RNG, RUN, VAS to CLEAR when i_cmd_abort is 1 (first priority).",
+    "Error: KEY (i_key_tmo), RNG (i_rng_tmo), RUN (i_eng_err, not in a wipe) and VAS (i_vas_done && !i_vas_ok) to ERR.",
+    "Unused state code 9 to 15 to CLEAR, with dsig_alarm.fault."
   ]
 }

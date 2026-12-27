@@ -58,6 +58,7 @@ def wave1():
             job('hfeed', [PY, 'env/misc/run_unit.py', 'hfeed', '+VEC=' + S + '/hfeed_final.txt'], {'UNIT_TAG': '_final'}),
             job('hseq', [PY, 'env/misc/run_unit.py', 'hseq', '+VEC=' + S + '/hseq_final.txt'], {'UNIT_TAG': '_final'}),
             job('axi', [PY, 'env/misc/run_unit.py', 'axi'], {'UNIT_TAG': '_final'}),
+            job('mul32', [PY, 'env/misc/run_unit.py', 'mul32'], {'UNIT_TAG': '_final'}),
             job('key_rng', [PY, 'env/misc/run_unit.py', 'key_rng'], {'UNIT_TAG': '_final'}),
             job('rng_drbg', [PY, 'env/misc/run_unit.py', 'rng_drbg', '+VEC=' + S + '/drbg_vec.txt'], {'UNIT_TAG': '_final'}),
             job('rng_katfail', [PY, 'env/misc/run_unit.py', 'rng_drbg', '+VEC=' + S + '/drbg_vec.txt', '+KATFAIL'], {'UNIT_TAG': '_katfail'}),
@@ -68,6 +69,9 @@ def wave1():
     subprocess.run([PY, V + '/models/ec/gen_mmul_vec.py', S + '/mmul_vec.txt'], check=True)
     jobs += [job('mmul%d' % w, [PY, 'env/misc/run_unit.py', 'mmul', '+VEC=' + S + '/mmul_vec.txt'],
                  {'UNIT_TAG': '_w%d' % w, 'UNIT_DEFS': '-DTB_W=%d' % w}) for w in (32, 64, 128)]
+    # PARA_PIPE 1 (DEC-083): the multi-cycle multiplier with the same vectors
+    jobs += [job('mmul%d_pipe' % w, [PY, 'env/misc/run_unit.py', 'mmul', '+VEC=' + S + '/mmul_vec.txt'],
+                 {'UNIT_TAG': '_pw%d' % w, 'UNIT_DEFS': '-DTB_W=%d -DTB_PIPE=1' % w}) for w in (32, 64, 128)]
     return wait(jobs)
 
 
@@ -79,11 +83,22 @@ def wave2():
     # timing option PARA_PIPE_ROM 1 (DEC-057): the same results, +1 cycle per instruction (check_pipe.py compares with the model)
     rc |= wait([job('ec_pipe', [PY, 'env/ec/run_ec.py', 'ecdh', 'xdh', 'p256', 'ed25519'], {'EC_TAG': 'ec_final_pipe', 'EC_PIPE': '1'})])
     subprocess.run([PY, V + '/env/misc/check_pipe.py'])
+    # PARA_PIPE 1 of the elliptic-curve engine (DEC-083): all sets again, then the blinded build and the other multiplier widths.
+    # The large sets use the model ppa_model.sv for the array of products; the set quick and the unit tests use the real array.
+    rc |= wait([job('ec_mc', [PY, 'env/ec/run_ec.py', 'ed25519', 'ed448', 'edvar', 'det', 'ct', 'p256', 'p384', 'p521', 'k256', 'sha3', 'prehash',
+                    'p384full', 'p521full', 'ecdh', 'xdh', 'ctkex'], {'EC_TAG': 'ec_final_mc', 'EC_PIPE': '2', 'EC_FASTMUL': '1'})])
+    rc |= wait([job('ec_mc_dpa', [PY, 'env/ec/run_ec.py', 'ct', 'det', 'ed25519', 'ed448', 'p256', 'k256', 'ecdh', 'xdh', 'ctkex'],
+                    {'EC_TAG': 'ec_final_mc_dpa', 'EC_PIPE': '2', 'EC_FASTMUL': '1', 'EC_DPA': '1'})])
+    rc |= wait([job('ec_mc_w%d' % w, [PY, 'env/ec/run_ec.py', 'quick'], {'EC_TAG': 'ec_final_mc_w%d' % w, 'EC_PIPE': '2', 'EC_MULW': str(w)})
+                for w in (32, 64, 128)])
     return rc
 
 
 def wave3():
-    return wait([job('lat', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_final'}),
+    # PARA_PIPE 1 of the lattice engine (DEC-083): the same vectors with the execution in several short cycles
+    rc = wait([job('lat_pipe', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_pipe', 'LAT_SET_TAG': '_pipe', 'UNIT_DEFS': '-DTB_PIPE=1'}),
+               job('lat_pipe_dpa', [PY, 'env/lat/run_lat.py', 'all', 'prehash'], {'UNIT_TAG': '_pipe_dpa', 'LAT_SET_TAG': '_pipe_dpa', 'UNIT_DEFS': '-DTB_PIPE=1 -DTB_DPA=1'})])
+    return rc | wait([job('lat', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_final'}),
                  job('hbs', [PY, 'env/hbs/run_hbs.py', 'slh', 'lms', 'xmss', 'prehash', 'rfc8554'], {'UNIT_TAG': '_final'}),
                  job('lat_dpa', [PY, 'env/lat/run_lat.py', 'all', 'prehash'], {'UNIT_TAG': '_dpa', 'LAT_SET_TAG': '_dpa', 'UNIT_DEFS': '-DTB_DPA=1'})])
 
@@ -91,6 +106,8 @@ def wave3():
 def wave4():
     t = 'env/misc/run_unit.py'
     jobs = [('top_ec_quick', [PY, t, 'top_ec', '+VEC=' + S + '/quick.hex', '+NVEC=10'], {'UNIT_TAG': '_fq'}),
+            ('top_ec_quick_pipe', [PY, t, 'top_ec', '+VEC=' + S + '/quick.hex', '+NVEC=10'], {'UNIT_TAG': '_fqp', 'UNIT_DEFS': '-DTB_PIPE=2'}),
+            ('top_ec_kecdh_pipe', [PY, t, 'top_ec', '+VEC=' + S + '/ecdh.hex', '+NVEC=22'], {'UNIT_TAG': '_fkcp', 'UNIT_DEFS': '-DTB_PIPE=2'}),
             ('top_ec_edvar', [PY, t, 'top_ec', '+VEC=' + S + '/top_edvar.hex', '+NVEC=68'], {'UNIT_TAG': '_fe'}),
             ('top_ec_det', [PY, t, 'top_ec', '+VEC=' + S + '/det.hex', '+NVEC=26'],
                 {'UNIT_TAG': '_fd', 'UNIT_DEFS': '-DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
@@ -104,6 +121,7 @@ def wave4():
                 {'UNIT_TAG': '_fde', 'UNIT_DEFS': '-DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
             ('top_pq_lat', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'], {'UNIT_TAG': '_fl'}),
             ('top_pq_latpre', [PY, t, 'top_pq', '+DIR=' + S + '/lat_prehash', '+KIND=lat', '+NVEC=16'], {'UNIT_TAG': '_flp'}),
+            ('top_pq_lat_pipe', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'], {'UNIT_TAG': '_flq', 'UNIT_DEFS': '-DTB_PIPE=1'}),
             ('top_pq_hbs', [PY, t, 'top_pq', '+DIR=' + S + '/hbs_quick', '+KIND=hbs', '+NVEC=19'], {'UNIT_TAG': '_fh'}),
             ('top_pq_hbspre', [PY, t, 'top_pq', '+DIR=' + S + '/hbs_prehash', '+KIND=hbs', '+NVEC=12'], {'UNIT_TAG': '_fhp'}),
             ('top_pq_lat_dpa', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'],

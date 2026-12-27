@@ -35,7 +35,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, text not changed yet"
+      "resolution": "Text corrected 2026-12-27 (DEC-080): limit per storage, 100 cycles for the registers and 33,000 for the word memory of the lattice engine"
     },
     {
       "id": "F-57",
@@ -53,7 +53,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, text not changed yet"
+      "resolution": "Text corrected 2026-12-27: a longer context cannot be programmed"
     },
     {
       "id": "F-01",
@@ -89,7 +89,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, text not changed yet"
+      "resolution": "Text corrected 2026-12-27. The finding holds for PARA_CSR_ASYNC 1 only: with 0 the register bank is reset by RST-APB (m_vlsit_csr_dsig.sv line 795); section 7.3 now gives both cases"
     },
     {
       "id": "F-03",
@@ -125,7 +125,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, text not changed yet: limit the parameter to 64 and correct CFG-FULL"
+      "resolution": "Text corrected 2026-12-27 (DEC-081): 64 only, CFG-FULL uses 64"
     },
     {
       "id": "F-04",
@@ -143,7 +143,7 @@
       "engineer_confirmation": "Need more info",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open. Verilator lint was run (no new warning); a library, STA and a CDC/RDC tool are missing (TBD-012)"
+      "resolution": "Open. Verilator lint was run (no new warning); library synthesis, STA and a CDC/RDC tool run stay with the integrator, because no library is named (DEC-079)"
     },
     {
       "id": "F-59",
@@ -161,7 +161,7 @@
       "engineer_confirmation": "Need more info",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open. A reference library and targets must be chosen (TBD-012)"
+      "resolution": "Closed 2026-12-27 (DEC-079): 800 MHz stated by the user, no library named, no area or power limit; the gap of the RTL is TBD-033"
     },
     {
       "id": "F-06",
@@ -179,7 +179,7 @@
       "engineer_confirmation": "Need more info",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open. No change now; the area must be judged with a library synthesis (TBD-012)"
+      "resolution": "Open. No change now; the area is judged by the integrator with the chosen library (DEC-079); the multiplier also limits the frequency (TBD-033)"
     },
     {
       "id": "F-07",
@@ -251,7 +251,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, text not changed yet"
+      "resolution": "Text corrected 2026-12-27 (DEC-082): rejection loops of the standards named as the exception"
     },
     {
       "id": "F-05",
@@ -305,7 +305,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, text not changed yet"
+      "resolution": "Text corrected 2026-12-27: RFC 9858 cited, TBD-009 closed; the test with the vectors of its Appendix A is not done"
     },
     {
       "id": "F-58",
@@ -323,7 +323,7 @@
       "engineer_confirmation": "Update document",
       "engineer": "Nguyen Quan (delegated, entered by the assistant)",
       "date": "2026-12-25",
-      "resolution": "Open, text not changed yet"
+      "resolution": "Text corrected 2026-12-27: ports of an absent interface, section 13, DEC-018, arbiter order"
     }
   ],
   "matrix_rows": 41,

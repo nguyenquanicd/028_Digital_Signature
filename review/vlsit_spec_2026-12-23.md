@@ -234,15 +234,15 @@ The severity rows count the findings only; the potential bugs carry their own se
 | PB-53 | High | Done is defined before the buffer can be read | section 10.1 rows ENUM_ST_RESULT and ENUM_ST_CLEAR, steps S15 and S17 | fix | Update specification | Nguyen Quan | 2026-12-23 | Specification updated in 3aa6c5e (DEC-059) |
 | PB-54 | Medium | The clear command is undefined while busy and with two secrets | OP-010, REQ-SEC-008, step KX05 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-061, DEC-067); the RTL part, PB-07, is fixed |
 | PB-55 | Medium | The reseed sequence waits for something no block is told to do | steps S06 and IN06, OP-007 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Specification updated 2026-12-25 (DEC-066): seeding is deferred. The register text of dsig_rng.ready is still to be aligned |
-| F-51 | High | The 100-cycle clearing requirement contradicts the lattice engine | REQ-SEC-005 (line 215) against section 14.2.2 (line 3019) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
-| F-52 | Medium | PARA_AXI_DW allows 32 and 128, but only 64 can be built | section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet: limit the parameter to 64 and correct CFG-FULL |
+| F-51 | High | The 100-cycle clearing requirement contradicts the lattice engine | REQ-SEC-005 (line 215) against section 14.2.2 (line 3019) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Text corrected 2026-12-27 (DEC-080): limit per storage, 100 cycles for the registers and 33,000 for the word memory of the lattice engine |
+| F-52 | Medium | PARA_AXI_DW allows 32 and 128, but only 64 can be built | section 8 (line 931), CFG-FULL (line 232), section 14.2.2 (line 3018) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Text corrected 2026-12-27 (DEC-081): 64 only, CFG-FULL uses 64 |
 | F-53 | High | Buffer secrets are outside the access protection | section 6.2 port table (line 801) and section 18 (line 3222) | fix | Fix RTL | Nguyen Quan (decision in the chat, entered by the assistant) | 2026-12-26 | Fixed in the RTL 2026-12-26, AxPROT ports chosen by the user (DEC-077); tb_axi, tb_top_if, tb_top_rev test 18 |
-| F-54 | Low | LMS and LM-OTS codes are now assigned, so TBD-009 can close | section 10.2.2 (line 1218), TBD-009 (line 3332) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
-| F-55 | Medium | The reset of the CSR status is described differently from the RTL | section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
-| F-56 | Medium | Constant-time requirement does not exclude the rejection loops | REQ-SEC-002 (line 212) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
-| F-57 | Low | Requirement for a context above 255 bytes cannot be tested | REQ-FUNC-002 against DEC-044 (line 3359) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
-| F-58 | Low | Port existence and stale statements | section 8 (line 960), section 14.2.2 (line 3018), section 13 (line 2918), DEC-018 (line 3309), section 10.4 (line 2646) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open, text not changed yet |
-| F-59 | Medium | No area, power or frequency target is fixed | section 13 table PPA-001 to PPA-003, TBD-012 | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Open. A reference library and targets must be chosen (TBD-012) |
+| F-54 | Low | LMS and LM-OTS codes are now assigned, so TBD-009 can close | section 10.2.2 (line 1218), TBD-009 (line 3332) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Text corrected 2026-12-27: RFC 9858 cited, TBD-009 closed; the test with the vectors of its Appendix A is not done |
+| F-55 | Medium | The reset of the CSR status is described differently from the RTL | section 7.3 (line 891); rtl/m_vlsit_dsig_top.sv:641 | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Text corrected 2026-12-27. The finding holds for PARA_CSR_ASYNC 1 only: with 0 the register bank is reset by RST-APB (m_vlsit_csr_dsig.sv line 795); section 7.3 now gives both cases |
+| F-56 | Medium | Constant-time requirement does not exclude the rejection loops | REQ-SEC-002 (line 212) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Text corrected 2026-12-27 (DEC-082): rejection loops of the standards named as the exception |
+| F-57 | Low | Requirement for a context above 255 bytes cannot be tested | REQ-FUNC-002 against DEC-044 (line 3359) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Text corrected 2026-12-27: a longer context cannot be programmed |
+| F-58 | Low | Port existence and stale statements | section 8 (line 960), section 14.2.2 (line 3018), section 13 (line 2918), DEC-018 (line 3309), section 10.4 (line 2646) | fix | Update specification | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Text corrected 2026-12-27: ports of an absent interface, section 13, DEC-018, arbiter order |
+| F-59 | Medium | No area, power or frequency target is fixed | section 13 table PPA-001 to PPA-003, TBD-012 | fix | Need more info | Nguyen Quan (delegated, entered by the assistant) | 2026-12-25 | Closed 2026-12-27 (DEC-079): 800 MHz stated by the user, no library named, no area or power limit; the gap of the RTL is TBD-033 |
 
 ### F-51 The 100-cycle clearing requirement contradicts the lattice engine
 
@@ -348,9 +348,9 @@ The severity rows count the findings only; the potential bugs carry their own se
 | Action | Owner | Blocks sign-off |
 |---|---|---|
 | Settle PB-51 to PB-54 before the RTL fixes, because they define the expected result | specification | yes |
-| Settle PB-55, F-51, F-52 and F-55 (F-53 is fixed in the RTL, DEC-077) | specification | yes |
-| Close TBD-009 with RFC 9858; decide TBD-012 (TBD-015 and TBD-016 are closed, DEC-072 and DEC-078) | specification | TBD-012 only |
-| Correct F-56 to F-58 | specification | no |
+| Settle PB-55: done 2026-12-25, DEC-066 (F-51, F-52 and F-55 are corrected 2026-12-27; F-53 is fixed in the RTL, DEC-077) | specification | yes |
+| Carry out the plan for TBD-033 (DEC-083), the gap between the RTL and the 800 MHz target (TBD-009, TBD-012, TBD-015 and TBD-016 are closed) | specification and RTL | TBD-033 |
+| Correct F-56 to F-58: done 2026-12-27 | specification | no |
 
 ## 6. Limits
 

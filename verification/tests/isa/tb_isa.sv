@@ -5,7 +5,7 @@
 // Risk priority  : medium: a wrong unused instruction shows only when a program is extended
 // Requirements   : instruction sets of models/lat/ltp_isa.py, models/hbs/htp_isa.py, models/ec/ec_isa.py; REQ-SEC-005 (clear)
 // Configuration  : one engine with the hash arbiter, sequencer and cores; the program ROM is replaced by a test memory (isa_rom.sv),
-//                  its tables stay real; PARA_PIPE_ROM of the curve engine 0 or 1 (TB_PIPE)
+//                  its tables stay real; PARA_PIPE_ROM of the curve engine and PARA_PIPE of the lattice engine 0 or 1 (TB_PIPE)
 // Preconditions  : reset and clear done; buffer filled with random bytes
 // Flow           : load program, snapshot, key, pool -> start -> end pulse (optionally the verify-after-sign start in the same cycle
 //                  and its end pulse) -> compare -> clear -> compare; software-visible flow N/A (engine level)
@@ -16,7 +16,7 @@
 //                  8 with +ABORT: stop in every state, then no activity and a normal following program
 // Oracle         : models/isa/gen_isa_vec.py on the engine models (the models are proved by the algorithm vectors)
 // Target defects : M45 to M48 of env/misc/run_mutants.py (wrong XOR, arithmetic shift, POW with exponent 1, flag OR)
-// Replay         : python env/misc/run_codecov.py --builds isa_lat,isa_hbs,isa_ec,isa_ec_pipe
+// Replay         : python env/misc/run_codecov.py --builds isa_lat,isa_lat_pipe,isa_hbs,isa_ec,isa_ec_pipe
 // Waveform       : none
 // ---------------------------------------------------------------------------------------------------------------------
 `timescale 1ns/1ps
@@ -25,13 +25,22 @@
 `endif
 `ifdef ISA_LAT
   `define ENG_ST dut.reg_fsm_lat_current_state
-  `define EXST (`ENG_ST == 2)
+  `define EXST (`ENG_ST == 2 && dut.w_go)
 `elsif ISA_HBS
   `define ENG_ST dut.reg_fsm_hbs_current_state
   `define EXST (`ENG_ST == 2)
 `else
   `define ENG_ST dut.reg_fsm_ec_current_state
+  `ifdef TB_PIPE_2
+  `define EXST (`ENG_ST == 2 && dut.reg_ep == 1)
+  `else
   `define EXST (`ENG_ST == 2 && !dut.w_fetch)
+  `endif
+`endif
+`ifdef TB_PIPE_2
+  `define STOP_DLY 10
+`else
+  `define STOP_DLY (`TB_PIPE ? 10 : 4)
 `endif
 module tb_isa;
   reg clk = 0; always #5 clk = ~clk;
@@ -57,10 +66,14 @@ module tb_isa;
   wire vas_done, vas_ok, wr_en; wire [12:0] wr_addr; wire [63:0] wr_data; wire [7:0] wr_strb;
   `ifdef ISA_LAT
   localparam int NRAM = 32768, RW = 32;
-  m_vlsit_dsig_lat #(.PARA_WA(13), .PARA_EN_DPA(0)) dut (`HSP, .i_run_op(sel[1][1:0]), .i_run_hedged(sel[3][0]),
+  m_vlsit_dsig_lat #(.PARA_WA(13), .PARA_EN_DPA(0), .PARA_PIPE(`TB_PIPE)) dut (`HSP, .i_run_op(sel[1][1:0]), .i_run_hedged(sel[3][0]),
   `else
   localparam int NRAM = 0, RW = 576;
+    `ifdef TB_PIPE_2
+  m_vlsit_dsig_ecp #(.PARA_WA(13), .PARA_KEX_MASK(32'h1E9)) dut (`HSP, .i_run_op(sel[1][2:0]), .i_run_det(sel[7][0]),
+    `else
   m_vlsit_dsig_ec #(.PARA_WA(13), .PARA_KEX_MASK(32'h1E9), .PARA_PIPE_ROM(`TB_PIPE)) dut (`HSP, .i_run_op(sel[1][2:0]), .i_run_det(sel[7][0]),
+    `endif
   `endif
     .i_vas_start(vas_start), .i_run_off_res(sel[19][16:0]), .o_vas_done(vas_done), .o_vas_ok(vas_ok), .i_key(key), .i_pool(pool),
     .o_wr_en(wr_en), .o_wr_addr(wr_addr), .o_wr_data(wr_data), .o_wr_strb(wr_strb));
@@ -112,7 +125,7 @@ module tb_isa;
       for (i = 0; i < 40000 && !(done || err) && !(`ENG_ST == ab_s && ab_k <= 0); i = i + 1) begin
         if (`ENG_ST == ab_s && !ab_in) ab_k = ab_k - 1; ab_in = (`ENG_ST == ab_s); @(posedge clk); #1; end
       if (`ENG_ST == ab_s) begin ab_n = ab_n + 1; ab_seen[ab_s] = 1; end ab_all = ab_all + 1;
-      if ($urandom % 2) begin repeat ($urandom % 4) @(posedge clk); #1; end
+      if ($urandom % 2) begin repeat ($urandom % (`STOP_DLY)) @(posedge clk); #1; end
       if (ab_c / 13 % 3 == 2) begin rst_n = 0; #1 chk(!busy && !done && !err && !hs_req && !wr_en, "reset: idle at once"); @(posedge clk); #1 rst_n = 1; end     // every third round: a reset
       clr = 1; repeat (3) @(posedge clk); for (i = 0; !cleared && i < 40000; i = i + 1) @(posedge clk); #1 chk(cleared, "cleared after a stop"); clr = 0; repeat (2) @(posedge clk); #1;
       bad = 0; repeat (8) begin if (busy || done || err || vas_done || rd_en || wr_en || hs_req) bad = bad + 1; @(posedge clk); #1; end chk(bad == 0, "no activity after a stop");

@@ -34,8 +34,11 @@ def build(trace=False):
     exe = SIM + '/obj/Vtb_ec.exe'
     files = [HASH + '/%s.sv' % m for m in RTL]
     files += [IP + '/rtl/' + f for f in ['m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv',
-                                         'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv', 'm_vlsit_dsig_mmul.sv', 'm_vlsit_dsig_ec_rom.sv', 'm_vlsit_dsig_ec.sv']]
+                                         'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv', 'm_vlsit_dsig_mmul.sv', 'm_vlsit_dsig_csadd.sv', 'm_vlsit_dsig_ppa.sv', 'm_vlsit_dsig_mmulp.sv',
+                                         'm_vlsit_dsig_ec_rom.sv', 'm_vlsit_dsig_ec.sv', 'm_vlsit_dsig_ecp.sv']]
     files.append(IP + '/verification/tests/ec/tb_ec.sv')
+    if os.environ.get('EC_FASTMUL'):    # long runs with EC_PIPE=2: a fast model of the multiplier array
+        files = [IP + '/verification/tests/ec/ppa_model.sv' if f.endswith('m_vlsit_dsig_ppa.sv') else f for f in files]
     mf = os.environ.get('MUT_FILE')     # mutated copy of one RTL file (env/misc/run_mutants.py)
     if mf:
         files = [mf if os.path.basename(f) == os.path.basename(mf) else f for f in files]
@@ -45,7 +48,9 @@ def build(trace=False):
     if os.environ.get('EC_DPA'):
         cmd += ['-DTB_DPA=1']           # build the engine with PARA_EN_DPA = 1 (scalar blinding)
     if os.environ.get('EC_PIPE'):
-        cmd += ['-DTB_PIPE=' + os.environ['EC_PIPE']]    # PARA_PIPE_ROM of the engine (timing option, one fetch cycle per instruction)
+        cmd += ['-DTB_PIPE_2'] if os.environ['EC_PIPE'] == '2' else ['-DTB_PIPE=' + os.environ['EC_PIPE']]    # 1: PARA_PIPE_ROM (one fetch cycle per instruction), 2: PARA_PIPE (m_vlsit_dsig_ecp)
+    if os.environ.get('EC_MULW'):
+        cmd += ['-DTB_MULW=' + os.environ['EC_MULW']]    # PARA_MUL_W of the engine (default 64)
     if os.environ.get('EC_KEX'):
         cmd += ['-DTB_KEX=' + os.environ['EC_KEX']]      # PARA_KEX_MASK of the engine (default 0x1E9: every key agreement built)
     cmd += ['-Mdir', SIM + '/obj', '-j', '4', '-CFLAGS', '-O2 -std=gnu++17', '-LDFLAGS', '-static-libstdc++ -static-libgcc', '-o', 'Vtb_ec'] + files

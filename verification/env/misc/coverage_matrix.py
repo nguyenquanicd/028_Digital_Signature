@@ -108,7 +108,7 @@ ROWS = [
       (S + 'ec_final_pipe/p256.log', r'tb_ec: 32 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS'),
       (S + 'ec_final_pipe/ed25519.log', r'tb_ec: 33 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS'),
       (S + 'pipe_delta.txt', r'pipe delta: X25519 8707 X448 15267 ECDH 24357\s+model instructions: .*\s+RESULT: PASS')]),
-    ('REQ-FUNC-006', 'ML-DSA-44/65/87 keygen, deterministic and hedged signing, verify, context', 'tb_lat all (25), tb_top_pq (25)',
+    ('REQ-FUNC-006', 'ML-DSA-44/65/87 keygen, deterministic and hedged signing, verify, context', 'tb_lat all (25), tb_top_pq (25), both also with PARA_PIPE 1',
      'public key and signature bytes, verify with 4 corrupted forms, verify-after-sign, word RAM zero after clear', 'OpenSSL 3.6',
      [lat('all', 25), TOP_LAT]),
     ('REQ-FUNC-006', 'HashML-DSA (pre-hash form)', 'tb_lat prehash (16), tb_top_pq (16)',
@@ -166,7 +166,7 @@ ROWS = [
     ('REQ-FUNC-008 (RFC 8554)', 'LMS/HSS against the RFC 8554 test case 1', 'tb_hbs rfc8554 (3)', 'valid, corrupted, wrong message',
      'RFC 8554 Appendix F (independent)', [hbs('rfc8554', 3)]),
     ('REQ-SEC-005', 'Clearing of the secrets', 'tb_ec and tb_lat (hierarchical checks after clr), phase 1 T16 and T10 (abort in ENUM_ST_RUN, ENUM_ST_RNG, ENUM_ST_VAS)', 'registers and word RAM '
-     'zero; the lattice engine needs 32769 cycles (deviation from OP-006)', 'OP-006', [ec('ed25519'), lat('all', 25), P1]),
+     'zero; the word memory of the lattice engine takes 32769 cycles (limit 33,000, DEC-080)', 'OP-006', [ec('ed25519'), lat('all', 25), P1]),
     ('REQ-SEC-006', 'Counters and log lock', 'phase 1 T13, tb_top_sys', 'cnt_ops, cnt_fail, log lock', 'DEC-033', [P1, TOP_SYS]),
     ('REQ-SEC-007', 'Entropy port; Hash_DRBG (PARA_RNG_SRC 1) with its known-answer health test', 'tb_key_rng, tb_rng_drbg (38, incl. reseed with a clear) and +KATFAIL (6), tb_top_err, tb_top_ec det',
      'pool bytes, seed and reseed decisions, health test before first use and its error state, time-outs, one seed for the whole run', 'SP 800-90A model written from the text (sections 10.1.1, 10.3.1, 11.3)',
@@ -175,6 +175,12 @@ ROWS = [
      'result a b R^-1 mod m and nd + 1 cycles for the moduli p and n of every curve, edge operands', 'Python integers',
      [unit('mmul', '_w32', r'tb_mmul: w 32, 252 vectors, 0 failed'), unit('mmul', '_w64', r'tb_mmul: w 64, 252 vectors, 0 failed'),
       unit('mmul', '_w128', r'tb_mmul: w 128, 252 vectors, 0 failed')]),
+    ('DEC-083 (PARA_PIPE 1), REQ-SEC-002, REQ-SEC-004', 'Elliptic-curve engine and Montgomery multiplier in several short cycles', 'tb_ec all sets (16) with EC_PIPE=2, nine sets blinded, quick with PARA_MUL_W 32, 64, 128; '
+     'tb_mmul (252 vectors per width); tb_top_ec quick (10) and ecdh (22)', 'the same results as with 0; equal cycles for every key (ct, ctkex); fixed cycle count of the multiplier; registers zero after clear', 'as for PARA_PIPE 0',
+     [ec(s, 'ec_final_mc') for s in ('ed25519', 'ed448', 'edvar', 'det', 'ct', 'p256', 'p384', 'p521', 'k256', 'sha3', 'p384full', 'p521full', 'ecdh', 'xdh', 'ctkex')] +
+     [ec(s, 'ec_final_mc_dpa') for s in ('ct', 'det', 'ed25519', 'ed448', 'p256', 'k256', 'ecdh', 'xdh', 'ctkex')] +
+     [(S + 'ec_final_mc_w%d/quick.log' % w, r'tb_ec: 10 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS') for w in (32, 64, 128)] +
+     [unit('mmul', '_pw%d' % w, r'tb_mmul: w %d, 252 vectors, 0 failed' % w) for w in (32, 64, 128)] + [top('top_ec', '_fqp', 10), top('top_ec', '_fkcp', 22)]),
     ('Hash stack', 'hseq, hfeed (head, tails, mid)', 'tb_hseq (493 vectors and a SHAKE job of length 0), tb_hfeed (500)', 'digest bytes', 'Python hashlib', [HSEQ, HFEED]),
     ('Checker strength', 'Defects put back into RTL copies and into the programs of the engine', 'run_mutants.py (24 mutants: M1-M11, M12-M15, M16-M24 in three runs); phase 1 run_mutation.py (55 faults of the control block and buffer)', 'each mutant makes its test fail',
      'the defects found during the work', [(S + 'mutants.txt', r'run_mutants: 11 of 11 mutants killed\s+RESULT: PASS'),

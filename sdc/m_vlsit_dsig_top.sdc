@@ -7,7 +7,8 @@
 # checks that every port of m_vlsit_dsig_top is constrained and that the commands refer to existing ports.
 
 if {![info exists DSIG_CSR_ASYNC]} { set DSIG_CSR_ASYNC 0 }
-set T_CORE 10.0     ;# INTEGRATOR: CLK-CORE period in ns (100 MHz nominal, section 17.1.1)
+# The 800 MHz target is not expected to be met by this RTL revision (section 13, TBD-033): set the period that your flow reaches.
+set T_CORE 1.25     ;# INTEGRATOR: CLK-CORE period in ns (target 800 MHz, DEC-079, section 17.1.1)
 set T_APB  20.0     ;# INTEGRATOR: CLK-APB period in ns in the asynchronous build
 
 # ---------------------------------------------------------------------------------------------------------------- clocks

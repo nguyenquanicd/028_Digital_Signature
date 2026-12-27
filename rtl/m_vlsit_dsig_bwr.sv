@@ -53,6 +53,7 @@ module m_vlsit_dsig_bwr #(
   logic [19:0]        reg_addr;
   logic [3:0]         reg_j;
   logic [3:0]         reg_nw;
+  logic [79:0]        w_ones;
   logic [79:0]        w_strb_new;
   logic [3:0]         w_nw;
   logic [2:0]         w_off;
@@ -60,7 +61,12 @@ module m_vlsit_dsig_bwr #(
   assign w_off      = i_addr[2:0];
   assign w_nw       = 4'(({5'd0, w_off} + i_len + 8'd7) >> 3);
   // One strobe bit per byte: len ones moved to the byte offset of the first word.
-  assign w_strb_new = ((80'd1 << i_len) - 80'd1) << w_off;
+  always_comb begin : p_com_ones
+    w_ones = 80'd0;
+    for (int i = 0; i < 80; i++)
+      w_ones[i] = (8'(i) < i_len);
+  end
+  assign w_strb_new = w_ones << w_off;
 
   assign o_wr_en   = (reg_fsm_bwr_current_state == ENUM_ST_WR);
   assign o_wr_addr = PARA_WA'(reg_addr[19:3] + 17'(reg_j));

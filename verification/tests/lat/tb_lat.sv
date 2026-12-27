@@ -18,7 +18,10 @@ module tb_lat;
 `ifndef TB_DPA
   `define TB_DPA 0
 `endif
-  m_vlsit_dsig_lat #(.PARA_WA(13), .PARA_EN_DPA(`TB_DPA)) dut (
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
+  m_vlsit_dsig_lat #(.PARA_WA(13), .PARA_EN_DPA(`TB_DPA), .PARA_PIPE(`TB_PIPE)) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(start), .i_vas_start(vas_start), .i_run_alg(alg), .i_run_op(op_op),
     .i_run_form(form), .i_run_hedged(hedged), .i_run_hash(hsh), .i_run_len_msg(len_msg), .i_run_len_ctx(len_ctx),
     .i_run_off_msg(off_msg), .i_run_off_sig(off_sig), .i_run_off_pk(off_pk), .i_run_off_res(off_res),
@@ -98,6 +101,8 @@ module tb_lat;
           ab_in = (dut.reg_fsm_lat_current_state == ab_s);
           @(posedge clk); #1;
         end
+        // PARA_PIPE 1: an instruction has up to ten phases in the state EXEC; stop in any of them
+        if (`TB_PIPE && ab_s == 2) begin repeat ($urandom % 10) @(posedge clk); #1; end
         if (dut.reg_fsm_lat_current_state == ab_s) ab_seen = ab_seen | (1 << ab_s);
         if (ab_n % 4 == 3) begin rst_n = 0; repeat (2) @(posedge clk); #1 rst_n = 1; end
         clr = 1; ab_t = 0; while (!cleared && ab_t < 100000) begin @(posedge clk); #1 ab_t = ab_t + 1; end

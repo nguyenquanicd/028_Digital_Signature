@@ -40,10 +40,15 @@ m_vlsit_dsig_hfeed.sv
 m_vlsit_dsig_brd.sv
 m_vlsit_dsig_bwr.sv
 m_vlsit_dsig_mmul.sv
+m_vlsit_dsig_csadd.sv
+m_vlsit_dsig_ppa.sv
+m_vlsit_dsig_mmulp.sv
 m_vlsit_dsig_ec_rom.sv
 m_vlsit_dsig_ec.sv
+m_vlsit_dsig_ecp.sv
 m_vlsit_dsig_hbs_rom.sv
 m_vlsit_dsig_hbs.sv
+m_vlsit_dsig_mul32.sv
 m_vlsit_dsig_lat_rom.sv
 m_vlsit_dsig_lat.sv
 m_vlsit_dsig_buf.sv

@@ -16,9 +16,11 @@
  *                (verification/models/lat/ltp_isa.py describes the instruction word and gives
  *                the bit-exact model that the programs were tested with against OpenSSL). The
  *                clear input zeroizes the word RAM one word per cycle and the control block
- *                holds it until o_cleared; this takes 2^PARA_WA_W cycles and so does not meet
- *                the 100-cycle target of OP-006 (recorded as a deviation in section 14.2.1 of
- *                the specification). Requirements: OP-002 to OP-004, ALG-006, section 14.2.
+ *                holds it until o_cleared; this takes PARA_WORDS cycles and one more (the
+ *                limit of the word memory in REQ-SEC-005, DEC-080). With PARA_PIPE 1 an
+ *                instruction takes several short phases inside ENUM_ST_EXEC (DEC-083): fetch,
+ *                read, one or more execution phases, write; the results are the same.
+ *                Requirements: OP-002 to OP-004, ALG-006, section 14.2.
  *                Deviation from MOD-02 (SHOULD, one function per module size): the engine is one
  *                processor.
  */
@@ -37,6 +39,10 @@ module m_vlsit_dsig_lat #(
   // Parameter values: 0 or 1; default is 0.
   // Parameter unit: none
   parameter logic [31:0] PARA_EN_DPA = 0,
+  // Parameter Description: multi-cycle execution for a high clock frequency (DEC-083).
+  // Parameter values: 0 (one cycle per instruction) or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE = 0,
   localparam logic [31:0] LPARA_WW = $clog2(PARA_WORDS),
   localparam logic [31:0] LPARA_OP_LDI = 6'd1,
   localparam logic [31:0] LPARA_OP_MOV = 6'd2,
@@ -91,6 +97,12 @@ module m_vlsit_dsig_lat #(
   localparam logic [31:0] LPARA_OP_XGET = 6'd51,
   localparam logic [31:0] LPARA_OP_XDRAIN = 6'd52,
   localparam logic [31:0] LPARA_Q = 32'd8380417,
+  localparam logic [31:0] LPARA_DV_END = PARA_PIPE[0] ? 32'd0 : 32'd1,
+  localparam logic [31:0] LPARA_PW = 32'd46,
+  localparam logic [31:0] LPARA_PH_ALU = 32'd3,
+  localparam logic [31:0] LPARA_PH_TWO = 32'd4,
+  localparam logic [31:0] LPARA_PH_MULL = 32'd5,
+  localparam logic [31:0] LPARA_PH_MULQ = 32'd9,
   localparam logic [31:0] LPARA_ERRF_OPUNS = 12'd2
 ) (
   // Clock, reset and clearing
@@ -260,10 +272,8 @@ module m_vlsit_dsig_lat #(
   // Arithmetic
   logic [31:0]   w_addq;
   logic [31:0]   w_subq;
-  logic [63:0]   w_mulq_p;
   logic [31:0]   w_mulq;
   logic [31:0]   w_ea;
-  logic [31:0]   w_ea_ram;
   logic [23:0]   w_buf_base;
   logic [23:0]   w_buf_abs_r;
   logic [23:0]   w_buf_abs_w;
@@ -272,6 +282,33 @@ module m_vlsit_dsig_lat #(
   logic [31:0]   w_dv_next_r;
   logic          w_start_any;
   logic          w_unsup;
+
+  // Results of the arithmetic units: combinational with PARA_PIPE 0, registered with PARA_PIPE 1
+  logic          w_go;
+  logic [63:0]   w_ins_rom;
+  logic [31:0]   w_ra_rf;
+  logic [31:0]   w_rb_rf;
+  logic [31:0]   w_sum;
+  logic [31:0]   w_dif;
+  logic [31:0]   w_difi;
+  logic [31:0]   w_shl;
+  logic [31:0]   w_shr;
+  logic [31:0]   w_sar;
+  logic [4:0]    w_shn;
+  logic          w_sh_imm;
+  logic [31:0]   w_mull;
+  logic          w_eq;
+  logic          w_ltu;
+  logic          w_lts;
+  logic          w_eqi;
+  logic          w_isz;
+  logic [22:0]   w_zeta_v;
+  logic [31:0]   w_pval_v;
+  logic [31:0]   w_lw_v;
+  logic [32:0]   w_dv_sub;
+  logic          w_dv_step;
+  lat_state_type_def w_ex_nxt;
+  lat_state_type_def w_ex_nxt_v;
 
   // Function: arithmetic right shift of a 32-bit value
   function automatic logic [31:0] f_sar(input logic [31:0] x, input logic [4:0] n);
@@ -310,7 +347,7 @@ module m_vlsit_dsig_lat #(
 
   m_vlsit_dsig_lat_rom u_rom (
     .i_pc     (reg_pc),
-    .o_ins    (w_ins),
+    .o_ins    (w_ins_rom),
     .i_z      (w_ra_v[7:0]),
     .o_zeta   (w_zeta),
     .i_alg    (reg_alg),
@@ -331,30 +368,349 @@ module m_vlsit_dsig_lat #(
   assign w_ri_ra    = reg_ins[52:48];
   assign w_ri_rb    = reg_ins[47:43];
   assign w_ri_imm   = reg_ins[42:0];
-  assign w_ra_v  = reg_rf[w_ra];
-  assign w_rb_v  = reg_rf[w_rb];
+  assign w_ra_rf = reg_rf[w_ra];
+  assign w_rb_rf = reg_rf[w_rb];
 
   assign w_start_any = i_start | i_vas_start;
   assign w_unsup     = (i_run_alg < 4'd9) | (i_run_alg > 4'd11);
 
-  // Modular arithmetic on operands smaller than q
-  assign w_addq   = (w_ra_v + w_rb_v >= LPARA_Q) ? (w_ra_v + w_rb_v - LPARA_Q) : (w_ra_v + w_rb_v);
-  assign w_subq   = (w_ra_v >= w_rb_v) ? (w_ra_v - w_rb_v) : (w_ra_v + LPARA_Q - w_rb_v);
-  assign w_mulq_p = {32'd0, w_ra_v} * {32'd0, w_rb_v};
-  assign w_mulq   = f_modq(w_mulq_p);
+  assign w_sh_imm    = (w_op == LPARA_OP_SHLI[5:0]) | (w_op == LPARA_OP_SHRI[5:0]) | (w_op == LPARA_OP_SARI[5:0]);
+  assign w_shn       = w_sh_imm ? w_imm[4:0] : w_rb_v[4:0];
 
-  // Effective addresses
-  assign w_ea     = w_ra_v + w_imm32;
-  assign w_ea_ram = w_ea;
-  assign w_buf_base  = {7'd0, (w_rb_v[1:0] == 2'd0) ? reg_off_msg : ((w_rb_v[1:0] == 2'd1) ? reg_off_sig :
-                       ((w_rb_v[1:0] == 2'd2) ? reg_off_pk : reg_off_res))};
-  assign w_buf_abs_r = w_buf_base + w_ea[23:0];
-  assign w_buf_abs_w = {7'd0, (w_imm[1:0] == 2'd0) ? reg_off_msg : ((w_imm[1:0] == 2'd1) ? reg_off_sig :
-                       ((w_imm[1:0] == 2'd2) ? reg_off_pk : reg_off_res))} + w_ra_v[23:0] + w_imm[25:2];
+  // ---------------------------------------------------------------------------------------------
+  // Arithmetic units
+  // ---------------------------------------------------------------------------------------------
+  if (PARA_PIPE[0] == 1'b0) begin : gen_single
+    logic [63:0] w_mulq_p;
 
-  // Key and pool bytes (zero beyond their length)
-  assign w_key_byte  = (w_ea < 32'd68) ? {24'd0, i_key[8 * w_ea[6:0] +: 8]} : 32'd0;
-  assign w_pool_byte = (w_ea < 32'd96) ? {24'd0, i_pool[8 * w_ea[6:0] +: 8]} : 32'd0;
+    // One cycle per instruction: every unit works on the register values of the cycle.
+    assign w_go    = 1'b1;
+    assign w_ins   = w_ins_rom;
+    assign w_ra_v  = w_ra_rf;
+    assign w_rb_v  = w_rb_rf;
+
+    // Modular arithmetic on operands smaller than q
+    assign w_addq   = (w_ra_v + w_rb_v >= LPARA_Q) ? (w_ra_v + w_rb_v - LPARA_Q) : (w_ra_v + w_rb_v);
+    assign w_subq   = (w_ra_v >= w_rb_v) ? (w_ra_v - w_rb_v) : (w_ra_v + LPARA_Q - w_rb_v);
+    assign w_mulq_p = {32'd0, w_ra_v} * {32'd0, w_rb_v};
+    assign w_mulq   = f_modq(w_mulq_p);
+    assign w_mull   = w_mulq_p[31:0];
+
+    // Integer units and comparisons
+    assign w_sum    = w_ra_v + w_rb_v;
+    assign w_dif    = w_ra_v - w_rb_v;
+    assign w_difi   = w_ra_v - w_imm32;
+    assign w_shl    = w_ra_v << w_shn;
+    assign w_shr    = w_ra_v >> w_shn;
+    assign w_sar    = f_sar(w_ra_v, w_shn);
+    assign w_eq     = (w_ra_v == w_rb_v);
+    assign w_ltu    = (w_ra_v < w_rb_v);
+    assign w_lts    = f_lts(w_ra_v, w_rb_v);
+    assign w_eqi    = (w_ra_v == w_imm32);
+    assign w_isz    = (w_ra_v == 32'd0);
+    assign w_zeta_v = w_zeta;
+    assign w_pval_v = w_pval;
+    assign w_lw_v   = reg_wq;
+
+    // Divider: one step in every cycle
+    assign w_dv_sub  = {1'b0, w_dv_next_r} - {1'b0, reg_dv_d};
+    assign w_dv_step = 1'b1;
+
+    assign w_ex_nxt_v = w_ex_nxt;
+
+    // Effective addresses
+    assign w_ea     = w_ra_v + w_imm32;
+    assign w_buf_base  = {7'd0, (w_rb_v[1:0] == 2'd0) ? reg_off_msg : ((w_rb_v[1:0] == 2'd1) ? reg_off_sig :
+                         ((w_rb_v[1:0] == 2'd2) ? reg_off_pk : reg_off_res))};
+    assign w_buf_abs_r = w_buf_base + w_ea[23:0];
+    assign w_buf_abs_w = {7'd0, (w_imm[1:0] == 2'd0) ? reg_off_msg : ((w_imm[1:0] == 2'd1) ? reg_off_sig :
+                         ((w_imm[1:0] == 2'd2) ? reg_off_pk : reg_off_res))} + w_ra_v[23:0] + w_imm[25:2];
+
+    // Key and pool bytes (zero beyond their length)
+    assign w_key_byte  = (w_ea < 32'd68) ? {24'd0, i_key[8 * w_ea[6:0] +: 8]} : 32'd0;
+    assign w_pool_byte = (w_ea < 32'd96) ? {24'd0, i_pool[8 * w_ea[6:0] +: 8]} : 32'd0;
+  end else begin : gen_pipe
+    // Phases of an instruction in ENUM_ST_EXEC: 0 fetch, 1 read of the registers, 2 and more
+    // execution, the last one writes the result (w_go). The operands do not change after phase 1,
+    // so the unit registers need no enable; the number of phases depends on the instruction only.
+    logic [3:0]  reg_ph;
+    logic [3:0]  reg_ph_last;
+    logic        reg_go;
+    logic [63:0] reg_insf;
+    logic [31:0] reg_opa;
+    logic [31:0] reg_opb;
+    logic [31:0] reg_sum;
+    logic [32:0] reg_dif;
+    logic [31:0] reg_difi;
+    logic [31:0] reg_shl;
+    logic [31:0] reg_shr;
+    logic [31:0] reg_sar;
+    logic        reg_eq;
+    logic        reg_lts;
+    logic        reg_eqi;
+    logic        reg_isz;
+    logic [22:0] reg_zeta;
+    logic [31:0] reg_pval;
+    logic [31:0] reg_ea;
+    logic [23:0] reg_eaw;
+    logic [31:0] reg_addq;
+    logic [31:0] reg_subq;
+    logic [23:0] reg_babs_r;
+    logic [23:0] reg_babs_w;
+    logic [7:0]  reg_kbyte;
+    logic [7:0]  reg_pbyte;
+    logic [31:0] reg_wq2;
+    logic [31:0] reg_immn;
+    logic [31:0] reg_opbn;
+    logic        reg_dv_ph;
+    logic [16:0] reg_dv_lo;
+    logic [16:0] reg_dv_hi0;
+    logic [16:0] reg_dv_hi1;
+    lat_state_type_def reg_ex_nxt;
+    logic [36:0] reg_fold1;
+    logic [27:0] reg_fold2;
+    logic [23:0] reg_fold3;
+    logic [22:0] reg_mulq;
+    logic [3:0]  w_ph_last;
+    logic        w_mul_en;
+    logic [45:0] w_mulq_p;
+    logic [32:0] w_addq_d;
+    logic [23:0] w_mulq_d;
+    logic        w_exec;
+
+    assign w_exec   = (reg_fsm_lat_current_state == ENUM_ST_EXEC);
+    assign w_go     = reg_go;
+    assign w_ins    = reg_insf;
+    assign w_ra_v   = reg_opa;
+    assign w_rb_v   = reg_opb;
+    assign w_mul_en = w_exec & ((w_op == LPARA_OP_MULL[5:0]) | (w_op == LPARA_OP_MULQ[5:0]));
+
+    // Last phase of each instruction. It is decoded in phase 1 into reg_ph_last, and reg_go is
+    // set one cycle ahead, so the decoding is not in series with the write of the result. The last
+    // phase is 3 or more, and reg_ph_last is valid from phase 2.
+    always_comb begin : p_com_ph
+      w_ph_last = LPARA_PH_ALU[3:0];
+      case (w_op)
+        LPARA_OP_ADDQ[5:0],
+        LPARA_OP_SUBQ[5:0],
+        LPARA_OP_LW[5:0],
+        LPARA_OP_BLB[5:0],
+        LPARA_OP_BSB[5:0],
+        LPARA_OP_LDK[5:0],
+        LPARA_OP_LDR[5:0]:  w_ph_last = LPARA_PH_TWO[3:0];
+        LPARA_OP_MULL[5:0]: w_ph_last = LPARA_PH_MULL[3:0];
+        LPARA_OP_MULQ[5:0]: w_ph_last = LPARA_PH_MULQ[3:0];
+        default:            w_ph_last = LPARA_PH_ALU[3:0];
+      endcase
+    end
+
+    // Product of MULL and MULQ, three cycles after the operands
+    m_vlsit_dsig_mul32 #(
+      .PARA_PW      (LPARA_PW)
+    ) u_mul (
+      .i_clk_core   (i_clk_core),
+      .i_rst_n_core (i_rst_n_core),
+      .i_clr        (i_clr),
+      .i_en         (w_mul_en),
+      .i_a          (reg_opa),
+      .i_b          (reg_opb),
+      .o_p          (w_mulq_p)
+    );
+
+    // Corrections modulo q, each one subtraction: the sum of two values below q is below 2 q, and
+    // the third fold is at most 2^23 - 1 + 16 (2^13 - 1), which is below 2 q;
+    // so the difference is in -q to q - 1 and bit 23 is its sign.
+    assign w_addq_d = {1'b0, reg_sum} - {1'b0, LPARA_Q};
+    assign w_mulq_d = reg_fold3 - LPARA_Q[23:0];
+
+    always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_ph
+      if (!i_rst_n_core) begin
+        reg_ph      <= 4'd0;
+        reg_ph_last <= 4'd0;
+        reg_go      <= 1'b0;
+      end
+      else if (i_clr | ~w_exec | reg_go) begin
+        reg_ph      <= 4'd0;
+        reg_ph_last <= 4'd0;
+        reg_go      <= 1'b0;
+      end
+      else begin
+        reg_ph      <= reg_ph + 4'd1;
+        reg_ph_last <= w_ph_last;
+        reg_go      <= (reg_ph >= 4'd2) & ((reg_ph + 4'd1) == reg_ph_last);
+      end
+    end
+
+    always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_pipe
+      if (!i_rst_n_core) begin
+        reg_insf   <= 64'd0;
+        reg_opa    <= 32'd0;
+        reg_opb    <= 32'd0;
+        reg_immn   <= 32'd0;
+        reg_opbn   <= 32'd0;
+        reg_sum    <= 32'd0;
+        reg_dif    <= 33'd0;
+        reg_difi   <= 32'd0;
+        reg_shl    <= 32'd0;
+        reg_shr    <= 32'd0;
+        reg_sar    <= 32'd0;
+        reg_eq     <= 1'b0;
+        reg_lts    <= 1'b0;
+        reg_eqi    <= 1'b0;
+        reg_isz    <= 1'b0;
+        reg_zeta   <= 23'd0;
+        reg_pval   <= 32'd0;
+        reg_ea     <= 32'd0;
+        reg_eaw    <= 24'd0;
+        reg_addq   <= 32'd0;
+        reg_subq   <= 32'd0;
+        reg_babs_r <= 24'd0;
+        reg_babs_w <= 24'd0;
+        reg_kbyte  <= 8'd0;
+        reg_pbyte  <= 8'd0;
+        reg_fold1  <= 37'd0;
+        reg_fold2  <= 28'd0;
+        reg_fold3  <= 24'd0;
+        reg_mulq   <= 23'd0;
+      end
+      else if (i_clr) begin
+        reg_insf   <= 64'd0;
+        reg_opa    <= 32'd0;
+        reg_opb    <= 32'd0;
+        reg_immn   <= 32'd0;
+        reg_opbn   <= 32'd0;
+        reg_sum    <= 32'd0;
+        reg_dif    <= 33'd0;
+        reg_difi   <= 32'd0;
+        reg_shl    <= 32'd0;
+        reg_shr    <= 32'd0;
+        reg_sar    <= 32'd0;
+        reg_eq     <= 1'b0;
+        reg_lts    <= 1'b0;
+        reg_eqi    <= 1'b0;
+        reg_isz    <= 1'b0;
+        reg_zeta   <= 23'd0;
+        reg_pval   <= 32'd0;
+        reg_ea     <= 32'd0;
+        reg_eaw    <= 24'd0;
+        reg_addq   <= 32'd0;
+        reg_subq   <= 32'd0;
+        reg_babs_r <= 24'd0;
+        reg_babs_w <= 24'd0;
+        reg_kbyte  <= 8'd0;
+        reg_pbyte  <= 8'd0;
+        reg_fold1  <= 37'd0;
+        reg_fold2  <= 28'd0;
+        reg_fold3  <= 24'd0;
+        reg_mulq   <= 23'd0;
+      end
+      else if (w_exec) begin
+        // Phase 0 and phase 1
+        if (reg_ph == 4'd0)
+          reg_insf <= w_ins_rom;
+        if (reg_ph == 4'd1) begin
+          reg_opa <= w_ra_rf;
+          reg_opb <= w_rb_rf;
+          reg_immn <= ~w_imm32;
+          reg_opbn <= ~w_rb_rf;
+        end
+        // First execution phase: one adder, shifter, comparison or table per unit. A difference
+        // is the sum with the inverted operand of phase 1 and one; its bit 32 is the borrow.
+        reg_sum  <= reg_opa + reg_opb;
+        reg_dif  <= {1'b0, reg_opa} + {1'b1, reg_opbn} + 33'd1;
+        reg_difi <= reg_opa + reg_immn + 32'd1;
+        reg_shl  <= reg_opa << w_shn;
+        reg_shr  <= reg_opa >> w_shn;
+        reg_sar  <= f_sar(reg_opa, w_shn);
+        reg_eq   <= (reg_opa == reg_opb);
+        reg_lts  <= f_lts(reg_opa, reg_opb);
+        reg_eqi  <= (reg_opa == w_imm32);
+        reg_isz  <= (reg_opa == 32'd0);
+        reg_zeta <= w_zeta;
+        reg_pval <= w_pval;
+        reg_ea   <= reg_opa + w_imm32;
+        reg_eaw  <= reg_opa[23:0] + w_imm[25:2];
+        // Second execution phase: correction modulo q, buffer address, key and pool byte
+        reg_addq   <= w_addq_d[32] ? reg_sum : w_addq_d[31:0];
+        reg_subq   <= reg_dif[32] ? (reg_dif[31:0] + LPARA_Q) : reg_dif[31:0];
+        reg_babs_r <= w_buf_base + reg_ea[23:0];
+        reg_babs_w <= {7'd0, (w_imm[1:0] == 2'd0) ? reg_off_msg : ((w_imm[1:0] == 2'd1) ? reg_off_sig :
+                      ((w_imm[1:0] == 2'd2) ? reg_off_pk : reg_off_res))} + reg_eaw;
+        reg_kbyte  <= (reg_ea < 32'd68) ? i_key[8 * reg_ea[6:0] +: 8] : 8'd0;
+        reg_pbyte  <= (reg_ea < 32'd96) ? i_pool[8 * reg_ea[6:0] +: 8] : 8'd0;
+        // Reduction of the product (below 2^46) with 2^23 = 2^13 - 1 (mod q), one fold per phase
+        reg_fold1  <= {14'd0, w_mulq_p[22:0]} + {1'b0, w_mulq_p[45:23], 13'd0} - {14'd0, w_mulq_p[45:23]};
+        reg_fold2  <= {5'd0, reg_fold1[22:0]} + {1'b0, reg_fold1[36:23], 13'd0} - {14'd0, reg_fold1[36:23]};
+        reg_fold3  <= {1'b0, reg_fold2[22:0]} + {6'd0, reg_fold2[27:23], 13'd0} - {19'd0, reg_fold2[27:23]};
+        reg_mulq   <= w_mulq_d[23] ? reg_fold3[22:0] : w_mulq_d[22:0];
+      end
+    end
+
+    // Divider: a step takes two cycles. The first one adds the halves of the remainder and of the
+    // inverted divisor (reg_dv_d), the upper half for both carries of the lower half; the second
+    // selects the upper half and takes the step. Bit 32 of the difference is the borrow.
+    always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_dv
+      if (!i_rst_n_core) begin
+        reg_dv_ph  <= 1'b0;
+        reg_dv_lo  <= 17'd0;
+        reg_dv_hi0 <= 17'd0;
+        reg_dv_hi1 <= 17'd0;
+        reg_ex_nxt <= ENUM_ST_EXEC;
+      end
+      else if (i_clr) begin
+        reg_dv_ph  <= 1'b0;
+        reg_dv_lo  <= 17'd0;
+        reg_dv_hi0 <= 17'd0;
+        reg_dv_hi1 <= 17'd0;
+        reg_ex_nxt <= ENUM_ST_EXEC;
+      end
+      else begin
+        reg_dv_ph  <= (reg_fsm_lat_current_state == ENUM_ST_DIVW) & ~reg_dv_ph;
+        reg_dv_lo  <= {1'b0, w_dv_next_r[15:0]} + {1'b0, reg_dv_d[15:0]} + 17'd1;
+        reg_dv_hi0 <= {1'b0, w_dv_next_r[31:16]} + {1'b0, reg_dv_d[31:16]};
+        reg_dv_hi1 <= {1'b0, w_dv_next_r[31:16]} + {1'b0, reg_dv_d[31:16]} + 17'd1;
+        // State after the instruction: stable from phase 2, used in the last phase (3 or more)
+        reg_ex_nxt <= w_ex_nxt;
+      end
+    end
+
+    assign w_dv_sub  = reg_dv_lo[16] ? {~reg_dv_hi1[16], reg_dv_hi1[15:0], reg_dv_lo[15:0]} :
+                                       {~reg_dv_hi0[16], reg_dv_hi0[15:0], reg_dv_lo[15:0]};
+    assign w_dv_step = reg_dv_ph;
+
+    assign w_ex_nxt_v = reg_ex_nxt;
+
+    // Second register of the read data of the word RAM (no reset, as the RAM output)
+    always_ff @(posedge i_clk_core) begin : p_ff_wq2
+      reg_wq2 <= reg_wq;
+    end
+
+    assign w_sum       = reg_sum;
+    assign w_dif       = reg_dif[31:0];
+    assign w_difi      = reg_difi;
+    assign w_shl       = reg_shl;
+    assign w_shr       = reg_shr;
+    assign w_sar       = reg_sar;
+    assign w_eq        = reg_eq;
+    assign w_ltu       = reg_dif[32];
+    assign w_lts       = reg_lts;
+    assign w_eqi       = reg_eqi;
+    assign w_isz       = reg_isz;
+    assign w_zeta_v    = reg_zeta;
+    assign w_pval_v    = reg_pval;
+    assign w_lw_v      = reg_wq2;
+    assign w_addq      = reg_addq;
+    assign w_subq      = reg_subq;
+    assign w_mull      = w_mulq_p[31:0];
+    assign w_mulq      = {9'd0, reg_mulq};
+    assign w_ea        = reg_ea;
+    assign w_buf_base  = {7'd0, (w_rb_v[1:0] == 2'd0) ? reg_off_msg : ((w_rb_v[1:0] == 2'd1) ? reg_off_sig :
+                         ((w_rb_v[1:0] == 2'd2) ? reg_off_pk : reg_off_res))};
+    assign w_buf_abs_r = reg_babs_r;
+    assign w_buf_abs_w = reg_babs_w;
+    assign w_key_byte  = {24'd0, reg_kbyte};
+    assign w_pool_byte = {24'd0, reg_pbyte};
+  end
 
   // Divider step: shift the next bit of the dividend into the remainder
   assign w_dv_next_r = {reg_dv_r[30:0], reg_dv_n[31]};
@@ -376,7 +732,7 @@ module m_vlsit_dsig_lat #(
       w_ram_we    = 1'b1;
       w_ram_waddr = reg_clr_cnt;
       w_ram_wdata = 32'd0;
-    end else if ((reg_fsm_lat_current_state == ENUM_ST_EXEC) & (w_op == LPARA_OP_SW)) begin
+    end else if ((reg_fsm_lat_current_state == ENUM_ST_EXEC) & (w_op == LPARA_OP_SW) & w_go) begin
       w_ram_we = 1'b1;
     end
   end
@@ -397,7 +753,7 @@ module m_vlsit_dsig_lat #(
     o_wr_addr = w_buf_abs_w[PARA_WA+2:3];
     o_wr_data = {8{w_rb_v[7:0]}};
     o_wr_strb = 8'd1 << w_buf_abs_w[2:0];
-    if (reg_fsm_lat_current_state == ENUM_ST_EXEC) begin
+    if ((reg_fsm_lat_current_state == ENUM_ST_EXEC) & w_go) begin
       if (w_op == LPARA_OP_BLB)
         o_rd_en = 1'b1;
       if (w_op == LPARA_OP_BSB)
@@ -440,6 +796,28 @@ module m_vlsit_dsig_lat #(
       reg_fsm_lat_current_state <= w_fsm_lat_nxt_state;
   end
 
+  // State after an instruction
+  always_comb begin : p_com_ex_nxt
+    w_ex_nxt = ENUM_ST_EXEC;
+    case (w_op)
+      LPARA_OP_DIVU,
+      LPARA_OP_MODU:   w_ex_nxt = ENUM_ST_DIVW;
+      LPARA_OP_LW:     w_ex_nxt = ENUM_ST_LWW;
+      LPARA_OP_BLB:    w_ex_nxt = ENUM_ST_BWW;
+      LPARA_OP_END,
+      LPARA_OP_ERR:    w_ex_nxt = ENUM_ST_FIN;
+      LPARA_OP_XSTART: w_ex_nxt = ENUM_ST_XSG;
+      LPARA_OP_XPUT:   w_ex_nxt = ENUM_ST_XPW;
+      LPARA_OP_XFIN:   w_ex_nxt = ENUM_ST_XFW;
+      LPARA_OP_XGET:   w_ex_nxt = ENUM_ST_XGW;
+      LPARA_OP_XDRAIN: begin
+        if (reg_open)
+          w_ex_nxt = ENUM_ST_XDW;
+      end
+      default:         w_ex_nxt = ENUM_ST_EXEC;
+    endcase
+  end
+
   always_comb begin : p_com_fsm_nxt
     w_fsm_lat_nxt_state = reg_fsm_lat_current_state;
     case (reg_fsm_lat_current_state)
@@ -454,23 +832,8 @@ module m_vlsit_dsig_lat #(
           w_fsm_lat_nxt_state = ENUM_ST_EXEC;
       end
       ENUM_ST_EXEC: begin
-        case (w_op)
-          LPARA_OP_DIVU,
-          LPARA_OP_MODU:   w_fsm_lat_nxt_state = ENUM_ST_DIVW;
-          LPARA_OP_LW:     w_fsm_lat_nxt_state = ENUM_ST_LWW;
-          LPARA_OP_BLB:    w_fsm_lat_nxt_state = ENUM_ST_BWW;
-          LPARA_OP_END,
-          LPARA_OP_ERR:    w_fsm_lat_nxt_state = ENUM_ST_FIN;
-          LPARA_OP_XSTART: w_fsm_lat_nxt_state = ENUM_ST_XSG;
-          LPARA_OP_XPUT:   w_fsm_lat_nxt_state = ENUM_ST_XPW;
-          LPARA_OP_XFIN:   w_fsm_lat_nxt_state = ENUM_ST_XFW;
-          LPARA_OP_XGET:   w_fsm_lat_nxt_state = ENUM_ST_XGW;
-          LPARA_OP_XDRAIN: begin
-            if (reg_open)
-              w_fsm_lat_nxt_state = ENUM_ST_XDW;
-          end
-          default:         w_fsm_lat_nxt_state = ENUM_ST_EXEC;
-        endcase
+        if (w_go)
+          w_fsm_lat_nxt_state = w_ex_nxt_v;
       end
       ENUM_ST_LWW: w_fsm_lat_nxt_state = ENUM_ST_EXEC;
       ENUM_ST_BWW: begin
@@ -478,7 +841,7 @@ module m_vlsit_dsig_lat #(
           w_fsm_lat_nxt_state = ENUM_ST_EXEC;
       end
       ENUM_ST_DIVW: begin
-        if (reg_dv_cnt == 6'd1)
+        if (reg_dv_cnt == LPARA_DV_END[5:0])
           w_fsm_lat_nxt_state = ENUM_ST_EXEC;
       end
       ENUM_ST_XSG: begin
@@ -626,41 +989,41 @@ module m_vlsit_dsig_lat #(
         ENUM_ST_ENTRY: begin
           reg_pc <= w_entry;
         end
-        ENUM_ST_EXEC: begin
+        ENUM_ST_EXEC: if (w_go) begin
           reg_ins <= w_ins;
           reg_pc  <= reg_pc + 12'd1;
           case (w_op)
             LPARA_OP_LDI:  reg_rf[w_rd] <= w_imm32;
             LPARA_OP_MOV:  reg_rf[w_rd] <= w_ra_v;
-            LPARA_OP_ADD:  reg_rf[w_rd] <= w_ra_v + w_rb_v;
-            LPARA_OP_SUB:  reg_rf[w_rd] <= w_ra_v - w_rb_v;
+            LPARA_OP_ADD:  reg_rf[w_rd] <= w_sum;
+            LPARA_OP_SUB:  reg_rf[w_rd] <= w_dif;
             LPARA_OP_AND:  reg_rf[w_rd] <= w_ra_v & w_rb_v;
             LPARA_OP_OR:   reg_rf[w_rd] <= w_ra_v | w_rb_v;
             LPARA_OP_XOR:  reg_rf[w_rd] <= w_ra_v ^ w_rb_v;
-            LPARA_OP_ADDI: reg_rf[w_rd] <= w_ra_v + w_imm32;
-            LPARA_OP_SUBI: reg_rf[w_rd] <= w_ra_v - w_imm32;
+            LPARA_OP_ADDI: reg_rf[w_rd] <= w_ea;
+            LPARA_OP_SUBI: reg_rf[w_rd] <= w_difi;
             LPARA_OP_ANDI: reg_rf[w_rd] <= w_ra_v & w_imm32;
-            LPARA_OP_SHLI: reg_rf[w_rd] <= w_ra_v << w_imm[4:0];
-            LPARA_OP_SHRI: reg_rf[w_rd] <= w_ra_v >> w_imm[4:0];
-            LPARA_OP_SARI: reg_rf[w_rd] <= f_sar(w_ra_v, w_imm[4:0]);
-            LPARA_OP_SHL:  reg_rf[w_rd] <= w_ra_v << w_rb_v[4:0];
-            LPARA_OP_SHR:  reg_rf[w_rd] <= w_ra_v >> w_rb_v[4:0];
-            LPARA_OP_SAR:  reg_rf[w_rd] <= f_sar(w_ra_v, w_rb_v[4:0]);
-            LPARA_OP_MULL: reg_rf[w_rd] <= w_mulq_p[31:0];
+            LPARA_OP_SHLI: reg_rf[w_rd] <= w_shl;
+            LPARA_OP_SHRI: reg_rf[w_rd] <= w_shr;
+            LPARA_OP_SARI: reg_rf[w_rd] <= w_sar;
+            LPARA_OP_SHL:  reg_rf[w_rd] <= w_shl;
+            LPARA_OP_SHR:  reg_rf[w_rd] <= w_shr;
+            LPARA_OP_SAR:  reg_rf[w_rd] <= w_sar;
+            LPARA_OP_MULL: reg_rf[w_rd] <= w_mull;
             LPARA_OP_MULQ: reg_rf[w_rd] <= w_mulq;
             LPARA_OP_ADDQ: reg_rf[w_rd] <= w_addq;
             LPARA_OP_SUBQ: reg_rf[w_rd] <= w_subq;
             LPARA_OP_DIVU,
             LPARA_OP_MODU: begin
               reg_dv_n   <= w_ra_v;
-              reg_dv_d   <= w_rb_v;
+              reg_dv_d   <= PARA_PIPE[0] ? ~w_rb_v : w_rb_v;
               reg_dv_q   <= 32'd0;
               reg_dv_r   <= 32'd0;
               reg_dv_cnt <= 6'd32;
               reg_dv_mod <= (w_op == LPARA_OP_MODU);
             end
-            LPARA_OP_LDZ:  reg_rf[w_rd] <= {9'd0, w_zeta};
-            LPARA_OP_LDP:  reg_rf[w_rd] <= w_pval;
+            LPARA_OP_LDZ:  reg_rf[w_rd] <= {9'd0, w_zeta_v};
+            LPARA_OP_LDP:  reg_rf[w_rd] <= w_pval_v;
             LPARA_OP_LDS: begin
               case (w_imm[2:0])
                 3'd0:    reg_rf[w_rd] <= reg_len_msg;
@@ -673,11 +1036,11 @@ module m_vlsit_dsig_lat #(
                 default: reg_rf[w_rd] <= {31'd0, PARA_EN_DPA[0]};
               endcase
             end
-            LPARA_OP_EQ:   reg_f[w_rd[2:0]] <= (w_ra_v == w_rb_v);
-            LPARA_OP_LTU:  reg_f[w_rd[2:0]] <= (w_ra_v < w_rb_v);
-            LPARA_OP_LTS:  reg_f[w_rd[2:0]] <= f_lts(w_ra_v, w_rb_v);
-            LPARA_OP_EQI:  reg_f[w_rd[2:0]] <= (w_ra_v == w_imm32);
-            LPARA_OP_ISZ:  reg_f[w_rd[2:0]] <= (w_ra_v == 32'd0);
+            LPARA_OP_EQ:   reg_f[w_rd[2:0]] <= w_eq;
+            LPARA_OP_LTU:  reg_f[w_rd[2:0]] <= w_ltu;
+            LPARA_OP_LTS:  reg_f[w_rd[2:0]] <= w_lts;
+            LPARA_OP_EQI:  reg_f[w_rd[2:0]] <= w_eqi;
+            LPARA_OP_ISZ:  reg_f[w_rd[2:0]] <= w_isz;
             LPARA_OP_FNOT: reg_f[w_rd[2:0]] <= ~reg_f[w_ra[2:0]];
             LPARA_OP_FAND: reg_f[w_rd[2:0]] <= reg_f[w_ra[2:0]] & reg_f[w_rb[2:0]];
             LPARA_OP_FOR:  reg_f[w_rd[2:0]] <= reg_f[w_ra[2:0]] | reg_f[w_rb[2:0]];
@@ -723,25 +1086,27 @@ module m_vlsit_dsig_lat #(
           endcase
         end
         ENUM_ST_LWW: begin
-          reg_rf[w_ri_rd] <= reg_wq;
+          reg_rf[w_ri_rd] <= w_lw_v;
         end
         ENUM_ST_BWW: begin
           if (i_rd_valid)
             reg_rf[w_ri_rd] <= {24'd0, i_rd_data[8 * reg_bq_lane +: 8]};
         end
         ENUM_ST_DIVW: begin
-          reg_dv_cnt <= reg_dv_cnt - 6'd1;
-          reg_dv_n   <= {reg_dv_n[30:0], 1'b0};
-          if (w_dv_next_r >= reg_dv_d) begin
-            reg_dv_r <= w_dv_next_r - reg_dv_d;
-            reg_dv_q <= {reg_dv_q[30:0], 1'b1};
-          end else begin
-            reg_dv_r <= w_dv_next_r;
-            reg_dv_q <= {reg_dv_q[30:0], 1'b0};
+          // 32 steps, one bit each. With PARA_PIPE 1 a step takes two cycles and the result
+          // is written in one more cycle.
+          if ((reg_dv_cnt != 6'd0) & w_dv_step) begin
+            reg_dv_cnt <= reg_dv_cnt - 6'd1;
+            reg_dv_n   <= {reg_dv_n[30:0], 1'b0};
+            reg_dv_r   <= w_dv_sub[32] ? w_dv_next_r : w_dv_sub[31:0];
+            reg_dv_q   <= {reg_dv_q[30:0], ~w_dv_sub[32]};
           end
-          if (reg_dv_cnt == 6'd1)
-            reg_rf[w_ri_rd] <= reg_dv_mod ? ((w_dv_next_r >= reg_dv_d) ? (w_dv_next_r - reg_dv_d) : w_dv_next_r) :
-                            ((w_dv_next_r >= reg_dv_d) ? {reg_dv_q[30:0], 1'b1} : {reg_dv_q[30:0], 1'b0});
+          if (reg_dv_cnt == LPARA_DV_END[5:0]) begin
+            if (PARA_PIPE[0])
+              reg_rf[w_ri_rd] <= reg_dv_mod ? reg_dv_r : reg_dv_q;
+            else
+              reg_rf[w_ri_rd] <= reg_dv_mod ? (w_dv_sub[32] ? w_dv_next_r : w_dv_sub[31:0]) : {reg_dv_q[30:0], ~w_dv_sub[32]};
+          end
         end
         ENUM_ST_XSG: begin
           if (i_hs_grant)

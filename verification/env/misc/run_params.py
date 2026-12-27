@@ -42,6 +42,8 @@ LEGAL = [
     ('PARA_PIPE_ROM 1 with key agreement of every curve', dict(PARA_EN_ED25519=1, PARA_EN_ED448=1, PARA_EN_ECDSA_P256=1, PARA_EN_ECDSA_P384=1,
                                                                  PARA_EN_ECDSA_P521=1, PARA_EN_ECDSA_K256=1, PARA_OP_VRFY=0x1E9, PARA_OP_KEX=0x1E9,
                                                                  PARA_EN_KEYREG=1, PARA_PIPE_ROM=1)),
+    ('PARA_PIPE 1 with ML-DSA', dict(PARA_EN_MLDSA44=1, PARA_EN_MLDSA65=1, PARA_EN_MLDSA87=1, PARA_OP_KGEN=0xE00, PARA_OP_SIGN=0xE00,
+                                     PARA_OP_VRFY=0xE00, PARA_EN_KEYREG=1, PARA_BUF_BYTES=65536, PARA_EN_VAS=1, PARA_PIPE=1)),
 ]
 ILLEGAL = [
     ('PARA_AXI_DW 32', dict(PARA_EN_AXI=1, PARA_AXI_DW=32), 'PARA_AXI_DW_shall_be_64'),
@@ -77,6 +79,8 @@ ILLEGAL = [
     ('key agreement without key source', dict(PARA_EN_ECDSA_P256=1, PARA_OP_VRFY=0x20, PARA_OP_KEX=0x20),
      'signing_or_key_generation_needs_PARA_EN_KEYIF_or_PARA_EN_KEYREG'),
     ('PARA_PIPE_ROM 2', dict(EC, PARA_PIPE_ROM=2), 'PARA_PIPE_ROM_shall_be_0_or_1'),
+    ('PARA_PIPE 2', dict(EC, PARA_PIPE=2), 'PARA_PIPE_shall_be_0_or_1'),
+    ('PARA_PIPE with PARA_PIPE_ROM', dict(EC, PARA_PIPE=1, PARA_PIPE_ROM=1), 'PARA_PIPE_includes_the_fetch_cycle_of_PARA_PIPE_ROM'),
     # F-03 of the review of 2026-12-23 (DEC-071)
     ('PARA_AXI_AW 11', dict(EC, PARA_EN_AXI=1, PARA_AXI_AW=11), 'PARA_AXI_AW_shall_be_12_to_32'),
     ('PARA_AXI_AW 33', dict(EC, PARA_EN_AXI=1, PARA_AXI_AW=33), 'PARA_AXI_AW_shall_be_12_to_32'),

@@ -5,6 +5,9 @@
 `ifndef TB_DPA_PQ
   `define TB_DPA_PQ 0
 `endif
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_top_pq;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
@@ -24,7 +27,7 @@ module tb_top_pq;
     .PARA_LMS_SETS(32'hFFFFF), .PARA_LMOTS_SETS(32'hFFFF), .PARA_EN_XMSS(1), .PARA_XMSS_SETS_LO(32'hFFFFFFFF), .PARA_XMSS_SETS_HI(32'hFFF),
     .PARA_OP_KGEN(32'h0000_0E00), .PARA_OP_SIGN(32'h0000_0E00), .PARA_OP_VRFY(32'h0000_7E00),
     .PARA_EN_PURE(1), .PARA_EN_PREHASH(1), .PARA_BUF_BYTES(65536), .PARA_EN_AXI(1), .PARA_EN_DMA(0), .PARA_EN_WIN(1),
-    .PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(1), .PARA_ECDSA_NONCE(0), .PARA_EN_VAS(1), .PARA_EN_LOG(1), .PARA_CSR_ASYNC(0), .PARA_EN_DPA_PQ(`TB_DPA_PQ)
+    .PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(1), .PARA_ECDSA_NONCE(0), .PARA_EN_VAS(1), .PARA_EN_LOG(1), .PARA_CSR_ASYNC(0), .PARA_EN_DPA_PQ(`TB_DPA_PQ), .PARA_PIPE(`TB_PIPE)
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(clk), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(pstrb), .i_apb_pprot(pprot),
