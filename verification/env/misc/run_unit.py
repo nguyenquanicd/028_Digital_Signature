@@ -1,7 +1,8 @@
 """Build and run one unit testbench with Verilator (OSS CAD Suite on Windows).
 Usage: python run_unit.py <unit> [plusarg ...]
 Units are listed in UNITS: unit -> (top module, testbench file, RTL files). Output and build files go to
-verification/sim/<unit>. The exit code is 0 when the log contains 'RESULT: PASS'."""
+verification/sim/<unit>. The exit code is 0 when the log contains 'RESULT: PASS'.
+UNIT_TMO: time limit of the simulation in seconds (default 3000)."""
 import os
 import subprocess
 import sys
@@ -18,12 +19,12 @@ LIB = [IP + '/../000_Common/rtl_lib/m_vlsit_rst_sync.sv', IP + '/../000_Common/r
        IP + '/../000_Common/rtl_cells/VLSIT_CELL_SRAM_1W1R.sv', IP + '/../000_Common/rtl_lib/m_vlsit_sfifo_ram_macro.sv',
        IP + '/../002_SyncFIFO/rtl/m_vlsit_sfifo_mem.sv', IP + '/../000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_DFF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_DFF_SN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_3FF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_3FF_SN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_RN.sv', IP + '/../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_SN.sv']
 CSR = [R + 'csr/m_vlsit_csr_sync.sv', R + 'csr/m_vlsit_csr_dsig.sv']
-SYS = (HASHCORES + LIB + CSR + [R + f for f in ('m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv',
+SYS = (HASHCORES + LIB + CSR + [R + f for f in ('m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_hseqp.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv', 'm_vlsit_dsig_hfeedp.sv',
        'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv', 'm_vlsit_dsig_mmul.sv', 'm_vlsit_dsig_csadd.sv', 'm_vlsit_dsig_ppa.sv', 'm_vlsit_dsig_mmulp.sv', 'm_vlsit_dsig_ec_rom.sv', 'm_vlsit_dsig_ec.sv', 'm_vlsit_dsig_ecp.sv', 'm_vlsit_dsig_buf.sv', 'm_vlsit_dsig_ctl.sv',
-       'm_vlsit_dsig_axi.sv', 'm_vlsit_dsig_key.sv', 'm_vlsit_dsig_drbg.sv', 'm_vlsit_dsig_rng.sv', 'm_vlsit_dsig_rst.sv', 'm_vlsit_dsig_top.sv')])
-HSH = HASHCORES + [R + f for f in ('m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv')]
-HBSF = HSH + [R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']
-LATF = HSH + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv']
+       'm_vlsit_dsig_axi.sv', 'm_vlsit_dsig_key.sv', 'm_vlsit_dsig_drbg.sv', 'm_vlsit_dsig_drbgp.sv', 'm_vlsit_dsig_rng.sv', 'm_vlsit_dsig_rst.sv', 'm_vlsit_dsig_top.sv')])
+HSH = HASHCORES + [R + f for f in ('m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_hseqp.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv', 'm_vlsit_dsig_hfeedp.sv')]
+HBSF = HSH + [R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_csadd.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']
+LATF = HSH + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_csadd.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv']
 UNITS = {
     'lat': ('tb_lat', T + 'lat/tb_lat.sv', LATF),
     'hbs': ('tb_hbs', T + 'hbs/tb_hbs.sv', HBSF),
@@ -33,20 +34,20 @@ UNITS = {
     'hash_ext': ('tb_hash_ext', T + 'hash/tb_hash_ext.sv', HSH),
     'hash_par': ('tb_par', T + 'hash/tb_par.sv', HASHCORES),
     'hseq': ('tb_hseq', T + 'hash/tb_hseq.sv', HSH),
-    'top_pq': ('tb_top_pq', T + 'top/tb_top_pq.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
-    'top_err': ('tb_top_err', T + 'top/tb_top_err.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
-    'top_sys': ('tb_top_sys', T + 'top/tb_top_sys.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
-    'top_ec': ('tb_top_ec', T + 'top/tb_top_ec.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
-    'top_cfg': ('tb_top_cfg', T + 'top/tb_top_cfg.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
-    'top_if': ('tb_top_if', T + 'top/tb_top_if.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
-    'top_rev': ('tb_top_rev', T + 'top/tb_top_rev.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
+    'top_pq': ('tb_top_pq', T + 'top/tb_top_pq.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
+    'top_err': ('tb_top_err', T + 'top/tb_top_err.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
+    'top_sys': ('tb_top_sys', T + 'top/tb_top_sys.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
+    'top_ec': ('tb_top_ec', T + 'top/tb_top_ec.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
+    'top_cfg': ('tb_top_cfg', T + 'top/tb_top_cfg.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
+    'top_if': ('tb_top_if', T + 'top/tb_top_if.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
+    'top_rev': ('tb_top_rev', T + 'top/tb_top_rev.sv', SYS + [R + 'm_vlsit_dsig_lat_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv', R + 'm_vlsit_dsig_hbs_rom.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
     # instruction-level test: run_codecov.py puts the renamed real ROM (name_real) in front
-    'isa_lat': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv']),
-    'isa_hbs': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_hbs.sv']),
+    'isa_lat': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_csadd.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_lat.sv']),
+    'isa_hbs': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_csadd.sv', R + 'm_vlsit_dsig_mul32.sv', R + 'm_vlsit_dsig_hbs.sv', R + 'm_vlsit_dsig_hbsp.sv']),
     'isa_ec': ('tb_isa', T + 'isa/tb_isa.sv', HSH + [R + 'm_vlsit_dsig_brd.sv', R + 'm_vlsit_dsig_bwr.sv', R + 'm_vlsit_dsig_mmul.sv', R + 'm_vlsit_dsig_csadd.sv', R + 'm_vlsit_dsig_ppa.sv', R + 'm_vlsit_dsig_mmulp.sv', T + 'isa/isa_rom.sv', R + 'm_vlsit_dsig_ec.sv', R + 'm_vlsit_dsig_ecp.sv']),
     'axi': ('tb_axi', T + 'axi/tb_axi.sv', LIB + [R + 'm_vlsit_dsig_buf.sv', R + 'm_vlsit_dsig_axi.sv']),
-    'rng_drbg': ('tb_rng_drbg', T + 'key_rng/tb_rng_drbg.sv', HSH + [R + 'm_vlsit_dsig_drbg.sv', R + 'm_vlsit_dsig_rng.sv']),
-    'mul32': ('tb_mul32', T + 'lat/tb_mul32.sv', [R + 'm_vlsit_dsig_mul32.sv']),
+    'rng_drbg': ('tb_rng_drbg', T + 'key_rng/tb_rng_drbg.sv', HSH + [R + 'm_vlsit_dsig_drbg.sv', R + 'm_vlsit_dsig_drbgp.sv', R + 'm_vlsit_dsig_rng.sv']),
+    'mul32': ('tb_mul32', T + 'lat/tb_mul32.sv', [R + 'm_vlsit_dsig_csadd.sv', R + 'm_vlsit_dsig_mul32.sv']),
     'mmul': ('tb_mmul', T + 'ec/tb_mmul.sv', [R + 'm_vlsit_dsig_mmul.sv', R + 'm_vlsit_dsig_mmulp.sv', R + 'm_vlsit_dsig_ppa.sv', R + 'm_vlsit_dsig_csadd.sv']),
     'key_rng': ('tb_key_rng', T + 'key_rng/tb_key_rng.sv', [R + 'm_vlsit_dsig_key.sv', R + 'm_vlsit_dsig_rng.sv']),
 }
@@ -83,7 +84,7 @@ def main(argv):
         print('COMPILE FAIL')
         print((r.stdout + r.stderr)[-4000:])
         return 2
-    r = subprocess.run([exe] + argv[1:], capture_output=True, text=True, env=env_for(bdir), cwd=bdir, timeout=3000)
+    r = subprocess.run([exe] + argv[1:], capture_output=True, text=True, env=env_for(bdir), cwd=bdir, timeout=int(os.environ.get('UNIT_TMO', '3000')))
     out = r.stdout + r.stderr
     open(bdir + '/run.log', 'w').write(out)
     print('\n'.join(l for l in out.splitlines() if not l.startswith('- ')))

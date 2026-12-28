@@ -33,7 +33,7 @@ def build(trace=False):
     os.makedirs(SIM, exist_ok=True)
     exe = SIM + '/obj/Vtb_ec.exe'
     files = [HASH + '/%s.sv' % m for m in RTL]
-    files += [IP + '/rtl/' + f for f in ['m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv',
+    files += [IP + '/rtl/' + f for f in ['m_vlsit_sha_eng.sv', 'm_vlsit_dsig_hseq.sv', 'm_vlsit_dsig_hseqp.sv', 'm_vlsit_dsig_harb.sv', 'm_vlsit_dsig_hfeed.sv', 'm_vlsit_dsig_hfeedp.sv',
                                          'm_vlsit_dsig_brd.sv', 'm_vlsit_dsig_bwr.sv', 'm_vlsit_dsig_mmul.sv', 'm_vlsit_dsig_csadd.sv', 'm_vlsit_dsig_ppa.sv', 'm_vlsit_dsig_mmulp.sv',
                                          'm_vlsit_dsig_ec_rom.sv', 'm_vlsit_dsig_ec.sv', 'm_vlsit_dsig_ecp.sv']]
     files.append(IP + '/verification/tests/ec/tb_ec.sv')
@@ -48,7 +48,7 @@ def build(trace=False):
     if os.environ.get('EC_DPA'):
         cmd += ['-DTB_DPA=1']           # build the engine with PARA_EN_DPA = 1 (scalar blinding)
     if os.environ.get('EC_PIPE'):
-        cmd += ['-DTB_PIPE_2'] if os.environ['EC_PIPE'] == '2' else ['-DTB_PIPE=' + os.environ['EC_PIPE']]    # 1: PARA_PIPE_ROM (one fetch cycle per instruction), 2: PARA_PIPE (m_vlsit_dsig_ecp)
+        cmd += ['-DTB_PIPE_2', '-DTB_HPIPE'] if os.environ['EC_PIPE'] == '2' else ['-DTB_PIPE=' + os.environ['EC_PIPE']]    # 1: PARA_PIPE_ROM (one fetch cycle per instruction), 2: PARA_PIPE (m_vlsit_dsig_ecp)
     if os.environ.get('EC_MULW'):
         cmd += ['-DTB_MULW=' + os.environ['EC_MULW']]    # PARA_MUL_W of the engine (default 64)
     if os.environ.get('EC_KEX'):

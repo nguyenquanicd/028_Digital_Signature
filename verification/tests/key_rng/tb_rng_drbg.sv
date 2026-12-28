@@ -7,6 +7,14 @@
 // REQ-FUNC-009, DEC-063). After each one: idle, no hash request, pool and status cleared, no done pulse, and the next request
 // gives the reference pool. Then the entropy time-out for several limits (REQ-SEC-007): o_tmo after exactly limit x 1024 cycles.
 `timescale 1ns/1ps
+// TB_HPIPE: the hash blocks of PARA_PIPE 1 (DEC-083)
+`ifdef TB_HPIPE
+  `define HSEQ m_vlsit_dsig_hseqp
+  `define RPIPE 1
+`else
+  `define HSEQ m_vlsit_dsig_hseq
+  `define RPIPE 0
+`endif
 module tb_rng_drbg;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
@@ -20,7 +28,7 @@ module tb_rng_drbg;
   wire s_job_start, s_in_valid, s_in_last, s_out_ready, s_in_ready, s_out_valid, s_out_last; wire [3:0] s_mode, s_in_nb, s_out_nb;
   wire [15:0] s_outlen; wire [63:0] s_in_data, s_out_data;
 
-  m_vlsit_dsig_rng #(.PARA_RNG_SRC(1), .PARA_RESEED_INT(3)) dut (
+  m_vlsit_dsig_rng #(.PARA_RNG_SRC(1), .PARA_RESEED_INT(3), .PARA_PIPE(`RPIPE)) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(start), .i_tmo_ent(tmo_ent), .o_done(done), .o_tmo(tmo),
     .o_ent_req(ent_req), .i_ent_valid(ent_valid), .i_ent_data(ent_data), .i_reseed(reseed), .o_reseed_clr(reseed_clr),
     .o_ready(ready), .o_due(due), .o_pool(pool), .o_cleared(cleared),
@@ -33,7 +41,7 @@ module tb_rng_drbg;
     .o_job_start(s_job_start), .o_job_mode(s_mode), .o_job_outlen(s_outlen), .o_in_valid(s_in_valid), .o_in_data(s_in_data), .o_in_nb(s_in_nb),
     .o_in_last(s_in_last), .i_in_ready(s_in_ready), .i_out_valid(s_out_valid), .i_out_data(s_out_data), .i_out_nb(s_out_nb), .i_out_last(s_out_last),
     .o_out_ready(s_out_ready));
-  m_vlsit_dsig_hseq sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
+  `HSEQ sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
     .i_in_valid(s_in_valid), .i_in_data(s_in_data), .i_in_nb(s_in_nb), .i_in_last(s_in_last), .o_in_ready(s_in_ready),
     .o_out_valid(s_out_valid), .o_out_data(s_out_data), .o_out_nb(s_out_nb), .o_out_last(s_out_last), .i_out_ready(s_out_ready), .o_busy());
 
@@ -97,7 +105,7 @@ module tb_rng_drbg;
       $finish;
     end
     if ($test$plusargs("ABORT")) begin : abort_mode
-      integer k, tot, step, s2; reg [43:0] st_seen; reg [767:0] pool2; reg fin; st_seen = 0;
+      integer k, tot, step, s2; reg [45:0] st_seen; reg [767:0] pool2; reg fin; st_seen = 0;
       rc = $fscanf(fd, "%d %s %s\n", seedx, ehex, phex);
       for (j = 0; j < 96; j = j + 1) begin ent_set[8*j +: 8] = hexb(ehex, j, 192); exp_pool[8*j +: 8] = hexb(phex, j, 192); end
       req = 0; tot = 100000; step = 1;
@@ -126,10 +134,10 @@ module tb_rng_drbg;
       rc = $fscanf(fd, "%d %s %s\n", s2, ehex, phex); for (j = 0; j < 96; j = j + 1) pool2[8*j +: 8] = hexb(phex, j, 192);
       check(rc == 3 && s2 == 0, "vector file: the second request needs no seed");
       // reset (even k) or clear (odd k) in every state of the two state machines, then a complete request (REQ-RESET-001, REQ-SEC-005)
-      for (k = 2; k < 44; k = k + 1) begin
+      for (k = 2; k < (`RPIPE ? 46 : 44); k = k + 1) begin
         rst_n = 0; repeat (2) @(posedge clk); #1 rst_n = 1; tmo_ent = 16'd4; ent_i = 0;
         @(posedge clk); #1 start = 1; @(posedge clk); #1 start = 0; cyc = 0;
-        while ((k < 22 ? dut.reg_fsm_rng_current_state : dut.g_drbg.u_drbg.reg_fsm_drbg_current_state) != ((k / 2 - 1) % 10 + 1) && cyc < tot + 4) begin @(posedge clk); #1 cyc = cyc + 1; end
+        while ((k < 22 ? dut.reg_fsm_rng_current_state : dut.g_drbg.u_drbg.reg_fsm_drbg_current_state) != ((k < 22 || `RPIPE == 0) ? (k / 2 - 1) % 10 + 1 : k / 2 - 10) && cyc < tot + 4) begin @(posedge clk); #1 cyc = cyc + 1; end
         if (cyc < tot + 4) st_seen[k] = 1'b1;
         // a clear after the end of the request keeps the generator instantiated (SP 800-90A): the next request is the second output
         fin = (k % 2 == 1) && (cyc >= tot || dut.reg_fsm_rng_current_state == 2);

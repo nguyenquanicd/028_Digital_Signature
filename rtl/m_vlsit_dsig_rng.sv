@@ -35,7 +35,11 @@ module m_vlsit_dsig_rng #(
   // Parameter Description: generate requests between two seeds of the Hash_DRBG.
   // Parameter values: 1 to 2^32 - 1; default is 1024.
   // Parameter unit: request
-  parameter logic [31:0] PARA_RESEED_INT = 1024
+  parameter logic [31:0] PARA_RESEED_INT = 1024,
+  // Parameter Description: multi-cycle generator and registered comparisons for 800 MHz (DEC-083).
+  // Parameter values: 0 or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE = 0
 ) (
   // Clock, reset and clearing
   input  wire          i_clk_core,
@@ -118,7 +122,10 @@ module m_vlsit_dsig_rng #(
   logic [4:0]    reg_cnt;
   logic [25:0]   reg_tmo_cnt;
   logic [25:0]   w_tmo_lim;
+  logic          w_tmo_cmp;
   logic          w_tmo_hit;
+  logic          w_kat_cmp;
+  logic          w_kat_ok;
   logic          reg_rs_pend;
   logic          reg_go;
   logic          w_drbg_done;
@@ -133,7 +140,8 @@ module m_vlsit_dsig_rng #(
   logic          w_gen_st;
 
   assign w_tmo_lim = {((i_tmo_ent == 16'd0) ? 16'd1 : i_tmo_ent), 10'd0};
-  assign w_tmo_hit = (reg_tmo_cnt >= w_tmo_lim);
+  assign w_tmo_cmp = (reg_tmo_cnt >= w_tmo_lim);
+  assign w_kat_cmp = (w_drbg_pool == f_kat_out());
 
   assign o_ent_req    = (reg_fsm_rng_current_state == ENUM_ST_REQ);
   assign o_done       = (reg_fsm_rng_current_state == ENUM_ST_DONE);
@@ -151,9 +159,9 @@ module m_vlsit_dsig_rng #(
   assign o_pool       = w_src_drbg ? w_drbg_pool : reg_pool;
   assign o_cleared    = ~(|reg_pool) & ~(|w_drbg_pool);
 
-  // Hash_DRBG (PARA_RNG_SRC 1)
+  // Hash_DRBG (PARA_RNG_SRC 1), the multi-cycle one for PARA_PIPE 1
   generate
-    if (PARA_RNG_SRC == 32'd1) begin : g_drbg
+    if ((PARA_RNG_SRC == 32'd1) && (PARA_PIPE == 32'd0)) begin : g_drbg
       logic w_drbg_act;
       logic w_drbg_zero;
 
@@ -166,6 +174,52 @@ module m_vlsit_dsig_rng #(
       assign w_drbg_zero  = (reg_fsm_rng_current_state == ENUM_ST_KCHK) | (i_clr & w_drbg_act);
 
       m_vlsit_dsig_drbg #(
+        .PARA_RESEED_INT (PARA_RESEED_INT)
+      ) u_drbg (
+        .i_clk_core      (i_clk_core),
+        .i_rst_n_core    (i_rst_n_core),
+        .i_clr           (i_clr),
+        .i_zero          (w_drbg_zero),
+        .i_seed          (reg_go & ((reg_fsm_rng_current_state == ENUM_ST_SEED) |
+                                    (reg_fsm_rng_current_state == ENUM_ST_KS1) |
+                                    (reg_fsm_rng_current_state == ENUM_ST_KS2))),
+        .i_gen           (reg_go & ((reg_fsm_rng_current_state == ENUM_ST_GEN) |
+                                    (reg_fsm_rng_current_state == ENUM_ST_KG1) |
+                                    (reg_fsm_rng_current_state == ENUM_ST_KG2))),
+        .i_ent           (reg_pool),
+        .o_done          (w_drbg_done),
+        .o_inst          (w_drbg_inst),
+        .o_due           (w_drbg_due),
+        .o_pool          (w_drbg_pool),
+        .o_hs_req        (o_hs_req),
+        .i_hs_grant      (i_hs_grant),
+        .o_hs_start      (o_hs_start),
+        .o_hs_mode       (o_hs_mode),
+        .o_hs_outlen     (o_hs_outlen),
+        .o_hs_in_valid   (o_hs_in_valid),
+        .o_hs_in_data    (o_hs_in_data),
+        .o_hs_in_nb      (o_hs_in_nb),
+        .o_hs_in_last    (o_hs_in_last),
+        .i_hs_in_ready   (i_hs_in_ready),
+        .i_hs_out_valid  (i_hs_out_valid),
+        .i_hs_out_data   (i_hs_out_data),
+        .i_hs_out_nb     (i_hs_out_nb),
+        .i_hs_out_last   (i_hs_out_last),
+        .o_hs_out_ready  (o_hs_out_ready)
+      );
+    end else if (PARA_RNG_SRC == 32'd1) begin : g_drbg
+      logic w_drbg_act;
+      logic w_drbg_zero;
+
+      // Uninstantiate of the Hash_DRBG: at the end of the health test, and when the clear request finds
+      // a seed or generate step running (abort): the step cannot be resumed, so its hash request is
+      // dropped and the next request seeds again with fresh entropy.
+      assign w_drbg_act   = (reg_fsm_rng_current_state == ENUM_ST_SEED) | (reg_fsm_rng_current_state == ENUM_ST_GEN) |
+                            (reg_fsm_rng_current_state == ENUM_ST_KS1) | (reg_fsm_rng_current_state == ENUM_ST_KG1) |
+                            (reg_fsm_rng_current_state == ENUM_ST_KS2) | (reg_fsm_rng_current_state == ENUM_ST_KG2);
+      assign w_drbg_zero  = (reg_fsm_rng_current_state == ENUM_ST_KCHK) | (i_clr & w_drbg_act);
+
+      m_vlsit_dsig_drbgp #(
         .PARA_RESEED_INT (PARA_RESEED_INT)
       ) u_drbg (
         .i_clk_core      (i_clk_core),
@@ -213,6 +267,36 @@ module m_vlsit_dsig_rng #(
       assign o_hs_in_nb     = 4'd0;
       assign o_hs_in_last   = 1'b0;
       assign o_hs_out_ready = 1'b0;
+    end
+  endgenerate
+
+  // Entropy time-out and known answer. PARA_PIPE 1: both comparisons are registered; the time-out ends the
+  // request one cycle later, and the output pool of the generator is stable long before ENUM_ST_KCHK.
+  generate
+    if (PARA_PIPE == 32'd0) begin : g_cmp
+      assign w_tmo_hit = w_tmo_cmp;
+      assign w_kat_ok  = w_kat_cmp;
+    end else begin : g_cmp_reg
+      logic reg_tmo_hit;
+      logic reg_kat_ok;
+
+      always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_cmp
+        if (!i_rst_n_core) begin
+          reg_tmo_hit <= 1'b0;
+          reg_kat_ok  <= 1'b0;
+        end
+        else if (i_clr) begin
+          reg_tmo_hit <= 1'b0;
+          reg_kat_ok  <= 1'b0;
+        end
+        else begin
+          reg_tmo_hit <= (reg_fsm_rng_current_state == ENUM_ST_REQ) & ~i_ent_valid & w_tmo_cmp;
+          reg_kat_ok  <= w_kat_cmp;
+        end
+      end
+
+      assign w_tmo_hit = reg_tmo_hit;
+      assign w_kat_ok  = reg_kat_ok;
     end
   endgenerate
 
@@ -270,7 +354,7 @@ module m_vlsit_dsig_rng #(
           w_fsm_rng_nxt_state = ENUM_ST_KCHK;
       end
       ENUM_ST_KCHK: begin
-        if (w_drbg_pool == f_kat_out())
+        if (w_kat_ok)
           w_fsm_rng_nxt_state = ENUM_ST_REQ;
         else
           w_fsm_rng_nxt_state = ENUM_ST_TMO;
@@ -322,8 +406,8 @@ module m_vlsit_dsig_rng #(
         end
         ENUM_ST_KCHK: begin
           reg_pool     <= 768'd0;
-          reg_kat_done <= (w_drbg_pool == f_kat_out());
-          reg_kat_fail <= (w_drbg_pool != f_kat_out());
+          reg_kat_done <= w_kat_ok;
+          reg_kat_fail <= ~w_kat_ok;
         end
         ENUM_ST_REQ: begin
           if (i_ent_valid) begin

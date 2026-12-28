@@ -1337,7 +1337,8 @@ module m_vlsit_dsig_top #(
   );
 
   m_vlsit_dsig_rng #(
-    .PARA_RNG_SRC      (PARA_RNG_SRC)
+    .PARA_RNG_SRC      (PARA_RNG_SRC),
+    .PARA_PIPE         (PARA_PIPE)
   ) u_rng (
     .i_clk_core        (i_clk_core),
     .i_rst_n_core      (w_rst_n_core),
@@ -1623,8 +1624,58 @@ module m_vlsit_dsig_top #(
 
   // Hash-based verification engine
   generate
-    if (LPARA_HAS_HBS != 32'd0) begin : g_hbs
+    if ((LPARA_HAS_HBS != 32'd0) && (PARA_PIPE == 32'd0)) begin : g_hbs
       m_vlsit_dsig_hbs #(
+        .PARA_WA           (LPARA_WA),
+        .PARA_EN_SLHDSA    (PARA_EN_SLHDSA),
+        .PARA_EN_LMS       (PARA_EN_LMS),
+        .PARA_EN_XMSS      (PARA_EN_XMSS)
+      ) u_hbs (
+        .i_clk_core        (i_clk_core),
+        .i_rst_n_core      (w_rst_n_core),
+        .i_clr             (w_zero),
+        .i_start           (w_hbs_start),
+        .i_run_alg         (w_run_alg),
+        .i_run_form        (w_run_form),
+        .i_run_slh         (w_run_slh),
+        .i_run_lmstype     (w_run_lmstype),
+        .i_run_lmots       (w_run_lmots),
+        .i_run_hsslvl      (w_run_hsslvl),
+        .i_run_xmss        (w_run_xmss),
+        .i_run_len_msg     (w_run_len_msg),
+        .i_run_len_ctx     (w_run_len_ctx),
+        .i_run_hash        (w_run_hash),
+        .i_run_off_msg     (w_run_off_msg),
+        .i_run_off_sig     (w_run_off_sig),
+        .i_run_off_pk      (w_run_off_pk),
+        .o_busy            (w_hbs_busy),
+        .o_done            (w_hbs_done),
+        .o_err             (w_hbs_err),
+        .o_err_flags       (w_hbs_err_flags),
+        .o_sigok           (w_hbs_sigok),
+        .o_cleared         (w_hbs_cleared),
+        .o_rd_en           (w_hbs_rd_en),
+        .o_rd_addr         (w_hbs_rd_addr),
+        .i_rd_data         (w_eng_rd_data),
+        .i_rd_valid        (w_eng_rd_valid),
+        .o_hs_req          (w_hbs_hs_req),
+        .i_hs_grant        (w_hq_grant[2]),
+        .o_hs_start        (w_hbs_hs_start),
+        .o_hs_mode         (w_hbs_hs_mode),
+        .o_hs_outlen       (w_hbs_hs_outlen),
+        .o_hs_in_valid     (w_hbs_hs_in_valid),
+        .o_hs_in_data      (w_hbs_hs_in_data),
+        .o_hs_in_nb        (w_hbs_hs_in_nb),
+        .o_hs_in_last      (w_hbs_hs_in_last),
+        .i_hs_in_ready     (w_hq_in_ready[2]),
+        .i_hs_out_valid    (w_hq_out_valid[2]),
+        .i_hs_out_data     (w_hq_out_data[191:128]),
+        .i_hs_out_nb       (w_hq_out_nb[11:8]),
+        .i_hs_out_last     (w_hq_out_last[2]),
+        .o_hs_out_ready    (w_hbs_hs_out_ready)
+      );
+    end else if (LPARA_HAS_HBS != 32'd0) begin : g_hbs
+      m_vlsit_dsig_hbsp #(
         .PARA_WA           (LPARA_WA),
         .PARA_EN_SLHDSA    (PARA_EN_SLHDSA),
         .PARA_EN_LMS       (PARA_EN_LMS),
@@ -1741,31 +1792,63 @@ module m_vlsit_dsig_top #(
     .o_out_ready       (w_hs_out_ready)
   );
 
-  m_vlsit_dsig_hseq #(
-    .PARA_EN_S256      (LPARA_EN_S256),
-    .PARA_EN_S512      (LPARA_EN_S512),
-    .PARA_EN_KECCAK    (LPARA_EN_KECCAK),
-    .PARA_S256_UNR     (PARA_S256_UNR),
-    .PARA_S512_UNR     (PARA_S512_UNR),
-    .PARA_KEC_UNR      (PARA_KEC_UNR)
-  ) u_hseq (
-    .i_clk_core        (i_clk_core),
-    .i_rst_n_core      (w_rst_n_core),
-    .i_clr             (w_zero),
-    .i_job_start       (w_hs_job_start),
-    .i_job_mode        (w_hs_job_mode),
-    .i_job_outlen      (w_hs_job_outlen),
-    .i_in_valid        (w_hs_in_valid),
-    .i_in_data         (w_hs_in_data),
-    .i_in_nb           (w_hs_in_nb),
-    .i_in_last         (w_hs_in_last),
-    .o_in_ready        (w_hs_in_ready),
-    .o_out_valid       (w_hs_out_valid),
-    .o_out_data        (w_hs_out_data),
-    .o_out_nb          (w_hs_out_nb),
-    .o_out_last        (w_hs_out_last),
-    .i_out_ready       (w_hs_out_ready),
-    .o_busy            ()
-  );
+  // Sequencer; PARA_PIPE selects the multi-cycle one
+  generate
+    if (PARA_PIPE == 32'd0) begin : g_hseq
+      m_vlsit_dsig_hseq #(
+        .PARA_EN_S256      (LPARA_EN_S256),
+        .PARA_EN_S512      (LPARA_EN_S512),
+        .PARA_EN_KECCAK    (LPARA_EN_KECCAK),
+        .PARA_S256_UNR     (PARA_S256_UNR),
+        .PARA_S512_UNR     (PARA_S512_UNR),
+        .PARA_KEC_UNR      (PARA_KEC_UNR)
+      ) u_hseq (
+        .i_clk_core        (i_clk_core),
+        .i_rst_n_core      (w_rst_n_core),
+        .i_clr             (w_zero),
+        .i_job_start       (w_hs_job_start),
+        .i_job_mode        (w_hs_job_mode),
+        .i_job_outlen      (w_hs_job_outlen),
+        .i_in_valid        (w_hs_in_valid),
+        .i_in_data         (w_hs_in_data),
+        .i_in_nb           (w_hs_in_nb),
+        .i_in_last         (w_hs_in_last),
+        .o_in_ready        (w_hs_in_ready),
+        .o_out_valid       (w_hs_out_valid),
+        .o_out_data        (w_hs_out_data),
+        .o_out_nb          (w_hs_out_nb),
+        .o_out_last        (w_hs_out_last),
+        .i_out_ready       (w_hs_out_ready),
+        .o_busy            ()
+      );
+    end else begin : g_hseq
+      m_vlsit_dsig_hseqp #(
+        .PARA_EN_S256      (LPARA_EN_S256),
+        .PARA_EN_S512      (LPARA_EN_S512),
+        .PARA_EN_KECCAK    (LPARA_EN_KECCAK),
+        .PARA_S256_UNR     (PARA_S256_UNR),
+        .PARA_S512_UNR     (PARA_S512_UNR),
+        .PARA_KEC_UNR      (PARA_KEC_UNR)
+      ) u_hseq (
+        .i_clk_core        (i_clk_core),
+        .i_rst_n_core      (w_rst_n_core),
+        .i_clr             (w_zero),
+        .i_job_start       (w_hs_job_start),
+        .i_job_mode        (w_hs_job_mode),
+        .i_job_outlen      (w_hs_job_outlen),
+        .i_in_valid        (w_hs_in_valid),
+        .i_in_data         (w_hs_in_data),
+        .i_in_nb           (w_hs_in_nb),
+        .i_in_last         (w_hs_in_last),
+        .o_in_ready        (w_hs_in_ready),
+        .o_out_valid       (w_hs_out_valid),
+        .o_out_data        (w_hs_out_data),
+        .o_out_nb          (w_hs_out_nb),
+        .o_out_last        (w_hs_out_last),
+        .i_out_ready       (w_hs_out_ready),
+        .o_busy            ()
+      );
+    end
+  endgenerate
 
 endmodule

@@ -368,7 +368,7 @@ module tb_top_rev;
     $display("F-07 hash cores of an Ed25519 build"); reset; key_vec = V_SD; wr(0, 8, V_EM); start(ED_S, 64, 0, 256, 512, 768); fin(900000); rdx(768, 8, x); ctl(sts[8] && err == 0 && x[511:0] == V_ES, "signature equals RFC 8032"); clr;
     wr(256, 8, V_ES); wr(512, 4, V_A); start(ED_V, 64, 0, 256, 512, 768); fin(900000); ctl(sts[9] && err == 0, "reference signature verifies"); clr;
     key_vec = V_SD; start(0, 0, 0, 256, 512, 768); fin(900000); rdx(768, 4, x); ctl(sts[8] && x[255:0] == V_A, "public key equals RFC 8032");
-    req(dut.u_hseq.PARA_EN_S256 == 0 && dut.u_hseq.PARA_EN_S512 == 1 && dut.u_hseq.PARA_EN_KECCAK == 0, "only the SHA-512 core is built"); end endtask
+    req(dut.g_hseq.u_hseq.PARA_EN_S256 == 0 && dut.g_hseq.u_hseq.PARA_EN_S512 == 1 && dut.g_hseq.u_hseq.PARA_EN_KECCAK == 0, "only the SHA-512 core is built"); end endtask
 
   // F-53 (REQ-IF-006): the shared secret of a key agreement on the AXI4 port with the protection check on. Risk: high, a
   // non-secure manager reads the secret. Oracle: RFC 7748; SLVERR and zero data, no byte written. Replay: +T=18.

@@ -62,7 +62,7 @@ REV18A = (S + 'top_rev_fr18a/run.log', r'check off: AxPROT has no effect\s+statu
 KEY = unit('key_rng', '_final', r'tb_key_rng: 2211 checks, 0 failed')
 DRBG = unit('rng_drbg', '_final', r'tb_rng_drbg: 38 checks, 0 failed')
 KATF = unit('rng_drbg', '_katfail', r'tb_rng_drbg: 6 checks, 0 failed')
-HFEED = unit('hfeed', '_final', r'hfeed: 500 vectors, 0 failed')
+HFEED = unit('hfeed', '_final', r'hfeed: 500 vectors, 0 failed, \d+ stops')
 HSEQ = unit('hseq', '_final', r'hseq: \d+ vectors, 0 failed')
 PARAMS = (S + 'final_params.txt', r'run_params: 13 legal, 43 illegal, 46 hash core sets, 0 failed\s+RESULT: PASS')
 
@@ -181,6 +181,11 @@ ROWS = [
      [ec(s, 'ec_final_mc_dpa') for s in ('ct', 'det', 'ed25519', 'ed448', 'p256', 'k256', 'ecdh', 'xdh', 'ctkex')] +
      [(S + 'ec_final_mc_w%d/quick.log' % w, r'tb_ec: 10 vectors, 0 failed, 0 protocol failures\s+RESULT: PASS') for w in (32, 64, 128)] +
      [unit('mmul', '_pw%d' % w, r'tb_mmul: w %d, 252 vectors, 0 failed' % w) for w in (32, 64, 128)] + [top('top_ec', '_fqp', 10), top('top_ec', '_fkcp', 22)]),
+    ('DEC-083 (PARA_PIPE 1)', 'Hash path in several short cycles: sequencer, feeder, hash-based engine, Hash_DRBG', 'tb_hseq (493), tb_hfeed with stops (500), tb_rng_drbg (38) and +KATFAIL (6), '
+     'tb_hbs slh (56), lms (50), xmss (32), prehash (12), rfc8554 (3); tb_top_pq hbs (19); tb_top_ec det with Hash_DRBG (26)', 'the same results as with 0; no word changes while it waits; aborts in the middle of an operation', 'as for PARA_PIPE 0',
+     [unit('hseq', '_pipe', r'hseq: 493 vectors, 0 failed'), unit('hfeed', '_pipe', r'hfeed: 500 vectors, 0 failed, [1-9]\d* stops'), unit('rng_drbg', '_pipe', r'tb_rng_drbg: 38 checks, 0 failed'),
+      unit('rng_drbg', '_katfailp', r'tb_rng_drbg: 6 checks, 0 failed')] +
+     [(hbs(s, n)[0].replace('run.log', 'run_pipe.log'), hbs(s, n)[1]) for s, n in (('slh', 56), ('lms', 50), ('xmss', 32), ('prehash', 12), ('rfc8554', 3))] + [top('top_pq', '_fhq', 19), top('top_ec', '_fdp', 26)]),
     ('Hash stack', 'hseq, hfeed (head, tails, mid)', 'tb_hseq (493 vectors and a SHAKE job of length 0), tb_hfeed (500)', 'digest bytes', 'Python hashlib', [HSEQ, HFEED]),
     ('Checker strength', 'Defects put back into RTL copies and into the programs of the engine', 'run_mutants.py (24 mutants: M1-M11, M12-M15, M16-M24 in three runs); phase 1 run_mutation.py (55 faults of the control block and buffer)', 'each mutant makes its test fail',
      'the defects found during the work', [(S + 'mutants.txt', r'run_mutants: 11 of 11 mutants killed\s+RESULT: PASS'),
@@ -190,8 +195,8 @@ ROWS = [
     ('SVA-002, OP-008 (formal)', 'Hash arbiter: one owner, grant to a requester only, owner keeps the grant, fixed priority, stream isolation',
      'formal/harb.sby (SymbiYosys, k-induction) and a mutant', '28 assertions proven; the re-arbitrating mutant fails',
      'section 10.4', [(S + 'final_formal.txt', r'harb proof: PASS \(k-induction\); mutant: FAIL as required\s+RESULT: PASS')]),
-    ('REQ-PERF-001/002', 'Verification time, signature rate', 'cycle counts of the engine logs (perf.py)', 'every limit of REQ-PERF-001 met; ML-DSA signing reported, not limited (DEC-048)', 'section 13, DEC-048',
-     [(S + 'perf_out.txt', r'PERF.md written, 0 failing operations')]),
+    ('REQ-PERF-001/002', 'Verification time, signature rate', 'cycle counts of the engine logs (perf.py)', 'limits of REQ-PERF-001 met except the XMSSMT-SHA2 sets with 8 and 12 layers with PARA_PIPE 0; ML-DSA signing reported, not limited (DEC-048)', 'section 13, DEC-048',
+     'OPEN (TBD-034)'),
     ('Functional coverage', 'Operation space of the specification: algorithm x operation x outcome, ECDSA curve x hash (DEC-032 pairs), nonce mode, ML-DSA set x form x mode, SLH-DSA set x form, verify-after-sign',
      'func_cover.py over the vectors of the passing engine sets (docs/FUNC_COVERAGE.md)', '187 bins (156 + 31 of the key agreement), every bin hit by at least one vector of a passing set',
      'section 10, DEC-018, DEC-032', [(S + 'func_cover_out.txt', r'func_cover: 187 bins, 0 not hit'), ec('ecdh'), ec('xdh'), ec('sha3'), ec('k256'), ec('p256'), ec('p384'), ec('p521'),
@@ -211,6 +216,9 @@ ROWS = [
 
 
 def status(logs):
+    # a text instead of a list of logs is a status set by hand (open item of the specification)
+    if isinstance(logs, str):
+        return logs
     if not logs:
         return 'no simulation evidence'
     res = []

@@ -646,7 +646,7 @@ module m_vlsit_dsig_ecp #(
   assign w_htail_ctx = (reg_htail == 2'd2);
   assign w_htail_msg = (reg_htail == 2'd1);
 
-  m_vlsit_dsig_hfeed #(.PARA_HEAD_BYTES(128), .PARA_DIG_BYTES(128), .PARA_TA_W(24), .PARA_MID_BYTES(256)) u_hfeed (
+  m_vlsit_dsig_hfeedp #(.PARA_HEAD_BYTES(128), .PARA_DIG_BYTES(128), .PARA_TA_W(24), .PARA_MID_BYTES(256)) u_hfeed (
     .i_clk_core     (i_clk_core),
     .i_rst_n_core   (i_rst_n_core),
     .i_clr          (i_clr),

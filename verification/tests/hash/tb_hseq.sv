@@ -2,6 +2,14 @@
 // (models/hash/gen_hseq_vec.py). Message chunking and the valid and ready gaps are random.
 // Usage: vvp tb_hseq.vvp +VEC=<vector file> [+SEED=n]
 `timescale 1ns/1ps
+// TB_HPIPE: the hash blocks of PARA_PIPE 1 (DEC-083)
+`ifdef TB_HPIPE
+  `define HSEQ m_vlsit_dsig_hseqp
+  `define HFEED m_vlsit_dsig_hfeedp
+`else
+  `define HSEQ m_vlsit_dsig_hseq
+  `define HFEED m_vlsit_dsig_hfeed
+`endif
 
 module tb_hseq;
   reg clk;
@@ -22,7 +30,7 @@ module tb_hseq;
   reg out_ready;
   wire busy;
 
-  m_vlsit_dsig_hseq dut (
+  `HSEQ dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr),
     .i_job_start(job_start), .i_job_mode(job_mode), .i_job_outlen(job_outlen),
     .i_in_valid(in_valid), .i_in_data(in_data), .i_in_nb(in_nb), .i_in_last(in_last), .o_in_ready(in_ready),
@@ -91,6 +99,7 @@ module tb_hseq;
     end
   endtask
 
+`ifndef TB_HPIPE
   // Debug trace of the block that goes to the engine (+DBG)
   reg dbg;
   initial dbg = $test$plusargs("DBG");
@@ -100,6 +109,15 @@ module tb_hseq;
     $display("%0t out word=%016x nb=%0d cnt=%0d state[63:0]=%016x fam=%0d", $time, dut.o_out_data, dut.o_out_nb, dut.reg_out_cnt, dut.reg_state[63:0], dut.w_fam);
   always @(posedge clk) if (dbg && dut.w_eng_done && dut.reg_fsm_hseq_current_state != 4'd0)
     $display("%0t eng done res[63:0]=%016x", $time, dut.w_eng_result[63:0]);
+
+`endif
+
+  // The streams: valid and its data stay unchanged until ready (not checked in the cycle of a clear)
+  integer n_prot = 0; reg h_v = 0; reg [68:0] h_d = 0;
+  always @(posedge clk) begin
+    if (h_v && (!out_valid || {out_data, out_nb, out_last} !== h_d)) n_prot = n_prot + 1;
+    h_v <= out_valid && !out_ready && !clr && rst_n; h_d <= {out_data, out_nb, out_last};
+  end
 
   initial begin : main
     reg [8*4200-1:0] line;
@@ -166,6 +184,7 @@ module tb_hseq;
       run_vec;
       if (gotn != 8) begin n_fail = n_fail + 1; $display("FAIL job after the length-0 job gave %0d bytes", gotn); end
     end
+    if (n_prot != 0) begin n_fail = n_fail + 1; $display("FAIL: output changed before ready, %0d times", n_prot); end
     $display("hseq: %0d vectors, %0d failed", n_vec, n_fail);
     if (n_fail == 0 && n_vec > 0) $display("RESULT: PASS"); else $display("RESULT: FAIL");
     $finish;

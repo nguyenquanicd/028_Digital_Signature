@@ -7,9 +7,11 @@
  * Description  : 32 x 32-bit unsigned multiplier with three register stages for the engines with
  *                PARA_PIPE 1 (DEC-083). Stage 1 reduces the 32 partial products to 5 rows and
  *                stage 2 to 2 rows with 3:2 counters (carry-save adders); stage 3 adds the two
- *                rows. The product of the operands of cycle n is valid in cycle n + 3 while i_en
- *                stays 1. The registers can hold secret values and are cleared by i_clr. The time
- *                does not depend on the operands.
+ *                rows (with PARA_SPLIT 1 the sums of its segments are registered and the carries
+ *                are resolved at the output, after a few gates). The product of the operands of
+ *                cycle n is valid in cycle n + 3 while i_en stays 1. The registers can hold
+ *                secret values and are cleared by i_clr. The time does not depend on the
+ *                operands.
  */
 `timescale 1ns/1ps
 
@@ -18,6 +20,11 @@ module m_vlsit_dsig_mul32 #(
   // Parameter values: 32 to 64; default is 64.
   // Parameter unit: bit
   parameter logic [31:0] PARA_PW = 64,
+  // Parameter Description: 1 splits the last addition with m_vlsit_dsig_csadd, for products wider
+  // than 44 bits.
+  // Parameter values: 0 or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_SPLIT = 0,
   // Number of counter layers: 32, 22, 15, 10, 7, 5 | 4, 3, 2 rows
   localparam logic [31:0] LPARA_LAY = 32'd8,
   localparam logic [31:0] LPARA_CUT = 32'd5
@@ -40,7 +47,6 @@ module m_vlsit_dsig_mul32 #(
   logic [PARA_PW-1:0] reg_row [4:0];
   logic [PARA_PW-1:0] reg_s;
   logic [PARA_PW-1:0] reg_c;
-  logic [PARA_PW-1:0] reg_p;
 
   // Function: rows left after n layers of 3:2 counters on 32 rows; each counter removes one row
   function automatic logic [31:0] f_rows(input logic [31:0] n);
@@ -104,31 +110,56 @@ module m_vlsit_dsig_mul32 #(
     assign w_cut[gi] = w_row[LPARA_CUT][gi];
   end
 
-  // Three register stages: rows at the cut, last two rows, product
+  // Register stages 1 and 2: rows at the cut, last two rows
   always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_mul
     if (!i_rst_n_core) begin
       for (int i = 0; i < 5; i++)
         reg_row[i] <= '0;
       reg_s <= '0;
       reg_c <= '0;
-      reg_p <= '0;
     end
     else if (i_clr) begin
       for (int i = 0; i < 5; i++)
         reg_row[i] <= '0;
       reg_s <= '0;
       reg_c <= '0;
-      reg_p <= '0;
     end
     else if (i_en) begin
       for (int i = 0; i < 5; i++)
         reg_row[i] <= w_cut[i];
       reg_s <= w_row[LPARA_LAY][0];
       reg_c <= w_row[LPARA_LAY][1];
-      reg_p <= reg_s + reg_c;
     end
   end
 
-  assign o_p = reg_p;
+  // Register stage 3: the product, or the sums of its segments
+  generate
+    if (PARA_SPLIT == 32'd0) begin : g_sum
+      logic [PARA_PW-1:0] reg_p;
+
+      // Sum of the last two rows in one step
+      always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_sum
+        if (!i_rst_n_core)
+          reg_p <= '0;
+        else if (i_clr)
+          reg_p <= '0;
+        else if (i_en)
+          reg_p <= reg_s + reg_c;
+      end
+
+      // The registered product is the output
+      assign o_p = reg_p;
+    end else begin : g_split
+      m_vlsit_dsig_csadd #(.PARA_W(PARA_PW)) u_sum (
+        .i_clk_core   (i_clk_core),
+        .i_rst_n_core (i_rst_n_core),
+        .i_clr        (i_clr),
+        .i_a          (reg_s),
+        .i_b          (reg_c),
+        .i_ci         (1'b0),
+        .o_s          (o_p)
+      );
+    end
+  endgenerate
 
 endmodule

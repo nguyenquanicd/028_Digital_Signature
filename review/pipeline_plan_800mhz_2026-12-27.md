@@ -154,7 +154,8 @@ No timing analysis, no area estimate for the new registers, no RTL trial. The mu
 | 0 | Done 2026-12-27 | Text approved by the user (DEC-083); 14 legal and 45 illegal parameter sets behave as specified (`run_params.py`) |
 | 1 | Done 2026-12-27 | Section 9.1 |
 | 2 | Done 2026-12-28 | Section 9.2 |
-| 3 to 6 | Not started | |
+| 3 | Done 2026-12-28 | Section 9.3 |
+| 4 to 6 | Not started | |
 
 ### 9.1 Lattice engine
 
@@ -203,4 +204,31 @@ Differences from the plan:
 - A signature with verify-after-sign takes 8.86 million cycles for Ed448 (11.1 ms) and 15.9 million for P-521 (19.9 ms). It contains a verification. With `PARA_PIPE` 0 the same operations take 10.9 ms and 18.8 ms, so this is not new, but it is more than the 10 ms of one signature.
 - The multiplier takes 10 nd + 7 cycles for 32 and 64 bits and 12 nd + 8 for 128 bits (nd is the number of digits).
 
-What this does not show: 20 levels is the lower of two recipes and contains no library or wire delay. The hash feeder inside the engine is part of step 3 and is not at 20 levels yet.
+What this does not show: 20 levels is the lower of two recipes and contains no library or wire delay. The hash feeder inside the engine is part of step 3 (section 9.3).
+
+### 9.3 Hash path
+
+| Check | `PARA_PIPE` 1 | `PARA_PIPE` 0 |
+|---|---|---|
+| Gate levels: sequencer, feeder, Hash_DRBG, random block, hash-based engine | 18, 18, 19, 20, 20 | Not measured, 42, not measured alone, 21, 113 (before the change) |
+| Sequencer (`tb_hseq`) and extended hash test (`tb_hash_ext`) | 493 of 493 vectors, 155 jobs pass | The same |
+| Feeder (`tb_hfeed`) | 500 of 500 pass with 34,628 stops; wide build 400 of 400 with 599,614 stops | 500 of 500 pass |
+| Hash_DRBG (`tb_rng_drbg`), health test forced to fail, aborts | 38, 6 and 1,164 checks, 0 failed | 38 and 6 checks, 0 failed |
+| Hash-based vectors (`tb_hbs`: SLH-DSA 56, LMS 50, XMSS 32, pre-hash 12, RFC 8554 3) | 153 of 153 pass, 1.24 to 1.53 times the cycles for valid signatures | 153 of 153 pass |
+| Aborts in hash-based operations | 19 vectors pass | Not run again; the RTL file is not changed |
+| Random instruction programs (`tb_isa`, hash-based engine) | Pass, with stops | Not run again |
+| Engines on the new hash path | Lattice 46 of 46, 16 curve sets 509 of 509 | Not run again; the RTL files are not changed |
+| Elliptic-curve engine, 10 sets with the values taken from the RFC texts | 310 of 310 pass | Not run again; the RTL file is not changed |
+| Elliptic-curve engine with blinding (`run_ec.py` with `EC_DPA=1`), 9 sets | 227 of 227 pass | Not run again; the RTL file is not changed |
+| Whole IP | Hash-based 19 of 19, lattice 25 of 25, deterministic ECDSA with Hash_DRBG and blinding 26 of 26, quick curve set 10 of 10 | Hash-based 19 of 19, review tests 1 and 9 pass |
+
+Differences from section 4.3:
+
+- The padding is built inside the sequencer instead of using the padder of 019, which has 33 levels with its inputs. The padder is still used with `PARA_PIPE` 0.
+- The register stage between arbiter and sequencer became an output register in each feeder and an input register in the sequencer. The arbiter itself is not changed.
+- The 888-bit additions of the Hash_DRBG take 12 bits per cycle.
+- SLH-DSA-SHA2-256f verification takes 5.9 million cycles, less than the 9.9 to 14.2 million of section 5. The two-cycle SHA-2 cores of step 5 are not included yet.
+
+After the tests of the engines, the sequencer, the feeder and the Hash_DRBG were edited once more to follow the RTL rules (comments, defaults, order of statements). yosys proved that each of the three edited files is equivalent to the tested one. The Hash_DRBG was then changed again, because the measurement of the whole random block found paths of 22 and 21 levels (counter minus 1, last-segment compare). Its own tests (38, 6 and 1,164 checks) and two deterministic ECDSA vectors on the whole IP were run on the final file; the 26 vectors on the whole IP in the table ran before this last change.
+
+What this does not show: the SHA-2 cores of 019 (41 and 49 levels) still set the longest path of every SHA-2 hash; they are replaced in step 5. The limits of the measurement are those of section 9.1.

@@ -15,6 +15,7 @@ The generators read the RFC vectors from the text of the standards, in the folde
 | Block | Test | Reference of the expected values | Independence |
 |---|---|---|---|
 | Hash stack | `tests/hash/tb_hseq.sv`, `tb_hfeed.sv` | Python `hashlib` (SHA-256/384/512, SHA3, SHAKE) | independent |
+| Hash path with `PARA_PIPE` 1 (DEC-083) | `tb_hseq`, `tb_hfeed`, `tb_hash_ext`, `tb_rng_drbg` with `-DTB_HPIPE`; `tb_hbs` with `HBS_PIPE=1`; `tb_isa` (build `isa_hbsp` of `run_codecov.py`); `tb_top_pq` with `-DTB_PIPE=1`, `tb_top_ec` with `-DTB_PIPE=2` | the same vectors as with 0. `tb_hfeed` with `+STALL` stops both streams in random cycles and checks that a waiting word does not change; `tb_hseq` checks that a waiting output word does not change; `tb_hbs` and `tb_rng_drbg` with `+ABORT` stop operations in the middle | as for 0 |
 | Elliptic curve | `tests/ec/tb_ec.sv`, vectors `models/ec/gen_ec_vec.py` | RFC 8032 section 7.1 to 7.5 (Ed25519, Ed25519ctx, Ed25519ph, Ed448 with and without context, Ed448ph), RFC 6979 appendix A.2.5 to A.2.7 (P-256, P-384, P-521, nonce given, and the deterministic nonce computed by the engine), textbook group law (secp256k1), ECDSA with the SHA3 hashes and the other legal curve and hash pairs (set `sha3`, 33 vectors, DEC-018, DEC-032: textbook group law, every signature verified by OpenSSL `dgst -verify` when the vectors are made), rejection of corrupted inputs | independent (standard vectors) |
 | Key agreement (ECDH, X25519, X448) | `tests/ec/tb_ec.sv` sets `ecdh`, `xdh`, `ctkex`; `models/ec/test_kex_model.py`, `kex_ref.py` | OpenSSL 3.6 (`pkeyutl -derive`, `pkey -pubout`) for every shared secret and public key; RFC 7748 sections 5.2, 6.1, 6.2 (confirmed by OpenSSL); the textbook group law; rejections of a point off the curve, of x + p, of a key out of range and of values of small order | independent |
 | Lattice | `tests/lat/tb_lat.sv`, vectors `models/lat/gen_lat_vec.py` | OpenSSL 3.6 (ML-DSA-44/65/87: public key from a seed, deterministic signature, hedged signature with `hextest-entropy`, valid signatures; HashML-DSA with message-encoding 0 over M' of FIPS 204) | independent |
@@ -51,12 +52,12 @@ python verification/env/misc/check_csr.py      (register definition, workbook an
 python verification/env/misc/run_unit.py rng_drbg +VEC=<models/rng/gen_drbg_vec.py> [+KATFAIL]
 python verification/env/misc/run_unit.py mmul +VEC=<models/ec/gen_mmul_vec.py>      # with UNIT_DEFS=-DTB_W=32|64|128
 python verification/env/ec/run_ec.py [quick|ed25519|ed448|edvar|det|p256|p384|p521|k256]     # EC engine, sets run in parallel; EC_PIPE=2 for PARA_PIPE 1
-python verification/env/hbs/run_hbs.py [quick|slh|lms|xmss]                         # hash-based engine
-python verification/env/lat/run_lat.py [quick|all]                                  # lattice engine; UNIT_DEFS=-DTB_PIPE=1 for PARA_PIPE 1
+python verification/env/hbs/run_hbs.py [quick|slh|lms|xmss]                         # hash-based engine; HBS_PIPE=1 for PARA_PIPE 1
+python verification/env/lat/run_lat.py [quick|all]                                  # lattice engine; UNIT_DEFS="-DTB_PIPE=1 -DTB_HPIPE" for PARA_PIPE 1
 python verification/env/misc/run_unit.py mul32                                      # pipelined multiplier of PARA_PIPE 1
 python verification/env/misc/run_unit.py key_rng                                    # key and random blocks
 python verification/env/misc/run_unit.py axi                                        # AXI4 block with the buffer
-python verification/env/misc/run_unit.py hfeed +VEC=<file from models/hash/gen_hfeed_vec.py>
+python verification/env/misc/run_unit.py hfeed +VEC=<file from models/hash/gen_hfeed_vec.py> [+STALL]   # UNIT_DEFS=-DTB_HPIPE for the hash blocks of PARA_PIPE 1 (also hseq, hash_ext, rng_drbg)
 python verification/env/misc/run_unit.py top_ec +VEC=<hex of models/ec/gen_ec_vec.py quick> +NVEC=10
 python verification/env/misc/run_unit.py top_err                                    # time-outs, abort, lock, capability, Ed25519ph checks
 python verification/env/misc/run_unit.py top_pq +DIR=<dir of gen_lat_vec.py or gen_hbs_vec.py> +KIND=lat|hbs +NVEC=<n>

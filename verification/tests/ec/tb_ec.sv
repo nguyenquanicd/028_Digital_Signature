@@ -2,6 +2,12 @@
 // buffer. The vectors come from gen_ec_vec.py (RFC 8032 and RFC 6979 vectors, rejections of corrupted
 // inputs, textbook group law). Plusargs: +VEC=<hex file> +NVEC=<count> +MAXCYC=<cycles per operation>.
 `timescale 1ns/1ps
+// TB_HPIPE: the hash blocks of PARA_PIPE 1 (DEC-083)
+`ifdef TB_HPIPE
+  `define HSEQ m_vlsit_dsig_hseqp
+`else
+  `define HSEQ m_vlsit_dsig_hseq
+`endif
 module tb_ec;
   localparam int BLK = 1024;
   integer ct_ref [0:15][0:7]; reg ct_mode; integer ct_n = 0;
@@ -49,7 +55,7 @@ module tb_ec;
     .o_grant(g), .o_in_ready(ir), .o_out_valid(ov), .o_out_data(od), .o_out_nb(onb), .o_out_last(ol),
     .o_job_start(s_job_start), .o_job_mode(s_mode), .o_job_outlen(s_outlen), .o_in_valid(s_in_valid), .o_in_data(s_in_data), .o_in_nb(s_in_nb), .o_in_last(s_in_last),
     .i_in_ready(s_in_ready), .i_out_valid(s_out_valid), .i_out_data(s_out_data), .i_out_nb(s_out_nb), .i_out_last(s_out_last), .o_out_ready(s_out_ready));
-  m_vlsit_dsig_hseq sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
+  `HSEQ sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
     .i_in_valid(s_in_valid), .i_in_data(s_in_data), .i_in_nb(s_in_nb), .i_in_last(s_in_last), .o_in_ready(s_in_ready),
     .o_out_valid(s_out_valid), .o_out_data(s_out_data), .o_out_nb(s_out_nb), .o_out_last(s_out_last), .i_out_ready(s_out_ready), .o_busy());
 

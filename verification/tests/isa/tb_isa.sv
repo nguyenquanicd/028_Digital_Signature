@@ -20,6 +20,14 @@
 // Waveform       : none
 // ---------------------------------------------------------------------------------------------------------------------
 `timescale 1ns/1ps
+// TB_HPIPE: the hash blocks of PARA_PIPE 1 (DEC-083)
+`ifdef TB_HPIPE
+  `define HSEQ m_vlsit_dsig_hseqp
+  `define HBS m_vlsit_dsig_hbsp
+`else
+  `define HSEQ m_vlsit_dsig_hseq
+  `define HBS m_vlsit_dsig_hbs
+`endif
 `ifndef TB_PIPE
   `define TB_PIPE 0
 `endif
@@ -60,7 +68,7 @@ module tb_isa;
 `ifdef ISA_HBS
   localparam int NRAM = 2048, RW = 64;
   wire vas_done = 0, vas_ok = 0, wr_en = 0; wire [12:0] wr_addr = 0; wire [63:0] wr_data = 0; wire [7:0] wr_strb = 0;
-  m_vlsit_dsig_hbs #(.PARA_WA(13)) dut (`HSP, .i_run_slh(sel[8][3:0]), .i_run_lmstype(sel[9][4:0]), .i_run_lmots(sel[10][3:0]), .i_run_hsslvl(sel[11][3:0]), .i_run_xmss(sel[12][5:0]));
+  `HBS #(.PARA_WA(13)) dut (`HSP, .i_run_slh(sel[8][3:0]), .i_run_lmstype(sel[9][4:0]), .i_run_lmots(sel[10][3:0]), .i_run_hsslvl(sel[11][3:0]), .i_run_xmss(sel[12][5:0]));
   function [63:0] ramv(input integer a); ramv = dut.reg_ram[a]; endfunction
 `else
   wire vas_done, vas_ok, wr_en; wire [12:0] wr_addr; wire [63:0] wr_data; wire [7:0] wr_strb;
@@ -88,7 +96,7 @@ module tb_isa;
     .o_grant(g), .o_in_ready(ir), .o_out_valid(ov), .o_out_data(od), .o_out_nb(onb), .o_out_last(ol),
     .o_job_start(s_job_start), .o_job_mode(s_mode), .o_job_outlen(s_outlen), .o_in_valid(s_in_valid), .o_in_data(s_in_data), .o_in_nb(s_in_nb), .o_in_last(s_in_last),
     .i_in_ready(s_in_ready), .i_out_valid(s_out_valid), .i_out_data(s_out_data), .i_out_nb(s_out_nb), .i_out_last(s_out_last), .o_out_ready(s_out_ready));
-  m_vlsit_dsig_hseq sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
+  `HSEQ sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
     .i_in_valid(s_in_valid), .i_in_data(s_in_data), .i_in_nb(s_in_nb), .i_in_last(s_in_last), .o_in_ready(s_in_ready),
     .o_out_valid(s_out_valid), .o_out_data(s_out_data), .o_out_nb(s_out_nb), .o_out_last(s_out_last), .i_out_ready(s_out_ready), .o_busy());
 
@@ -148,11 +156,19 @@ module tb_isa;
   `ifndef ISA_LAT
     `ILL(dut.u_hfeed.reg_fsm_hfeed_current_state, 10, 15)
   `endif
+  `ifdef TB_HPIPE
+    `ILL(sq.reg_fsm_hseq_current_state, 14, 15)
+  `else
     `ILL(sq.reg_fsm_hseq_current_state, 9, 15)
+  `endif
   `ifdef ISA_LAT
     `ILL(dut.reg_fsm_lat_current_state, 14, 15)
   `elsif ISA_HBS
+    `ifdef TB_HPIPE
+    `ILL(dut.reg_fsm_hbs_current_state, 11, 15)
+    `else
     `ILL(dut.reg_fsm_hbs_current_state, 6, 15)
+    `endif
   `else
     `ILL(dut.reg_fsm_ec_current_state, 10, 15)
     `ILL(dut.u_brd.reg_fsm_brd_current_state, 4, 7)

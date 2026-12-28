@@ -14,23 +14,29 @@ import run_unit as U
 
 
 def main(argv):
+    # HBS_PIPE=1: the engine and the hash blocks of PARA_PIPE 1 (m_vlsit_dsig_hbsp)
     sets = argv or ['slh', 'lms', 'xmss']
+    pipe = bool(os.environ.get('HBS_PIPE'))
+    if pipe:
+        os.environ['UNIT_DEFS'] = '-DTB_HPIPE'
+        os.environ['UNIT_TAG'] = '_pipe'
+    sim = SIM + ('_pipe' if pipe else '')
     # the build (the run of zero vectors prints a message and finishes)
     U.main(['hbs', '+DIR=' + SIM, '+NVEC=0'])
-    exe = SIM + '/obj/Vtb_hbs.exe'
+    exe = sim + '/obj/Vtb_hbs.exe'
     procs = []
     for s in sets:
         d = IP + '/verification/sim/hbs_' + s
         subprocess.run([sys.executable, IP + '/verification/models/hbs/gen_hbs_vec.py', d, s], check=True)
         n = len(open(d + '/hbs_vecs.txt').read().splitlines())
-        log = open(d + '/run.log', 'w')
-        p = subprocess.Popen([exe, '+DIR=' + d, '+NVEC=%d' % n], stdout=log, stderr=subprocess.STDOUT, env=U.env_for(SIM), cwd=SIM)
+        log = open(d + ('/run_pipe.log' if pipe else '/run.log'), 'w')
+        p = subprocess.Popen([exe, '+DIR=' + d, '+NVEC=%d' % n, '+MAXCYC=80000000'], stdout=log, stderr=subprocess.STDOUT, env=U.env_for(sim), cwd=sim)
         procs.append((s, n, p, log, d, time.time()))
     rc = 0
     for s, n, p, log, d, t0 in procs:
         p.wait()
         log.close()
-        out = open(d + '/run.log').read()
+        out = open(d + ('/run_pipe.log' if pipe else '/run.log')).read()
         names = dict(l.rstrip('\n').split('\t', 1) for l in open(d + '/hbs_names.txt'))
         res = re.findall(r'VEC (\d+) (PASS|FAIL) cycles=(\d+)', out)
         fails = [(i, names[i]) for i, r, c in res if r == 'FAIL']

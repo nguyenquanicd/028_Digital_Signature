@@ -960,7 +960,7 @@ Parameters use `parameter logic [31:0] PARA_NAME`; each has the three comment li
 | PARA_S512_UNR | Rounds per cycle of the SHA-512 core | 1 | Divisors of 80 | Same as 019 | Hash speed |
 | PARA_KEC_UNR | Rounds per cycle of the Keccak core | 1 | Divisors of 24 | Same as 019 | Hash speed |
 | PARA_PIPE_ROM | Timing option of the elliptic-curve engine: register the program ROM output (DEC-057) | 0 | 0 or 1 | Needs an elliptic-curve algorithm built | One more cycle for every instruction, the same results; shortens the path program counter, ROM, instruction decode |
-| PARA_PIPE | Multi-cycle execution for a core clock of 800 MHz (DEC-083) | 0 | 0 or 1 | 1 only with `PARA_PIPE_ROM` 0 (the fetch cycle is then part of the execution) | The same results and register map; more cycles for each operation. In this revision it changes the lattice engine and the elliptic-curve engine; the other blocks follow (TBD-033) |
+| PARA_PIPE | Multi-cycle execution for a core clock of 800 MHz (DEC-083) | 0 | 0 or 1 | 1 only with `PARA_PIPE_ROM` 0 (the fetch cycle is then part of the execution) | The same results and register map; more cycles for each operation. In this revision it changes the lattice engine, the elliptic-curve engine and the hash path (hash-based engine, hash feeders, stream sequencer, Hash_DRBG, compare logic of the random block); the control block, the buses, the buffer, the key block and the SHA-2 cores follow (TBD-033) |
 
 | Configuration | Parameter overrides | Features/interfaces | Expected hierarchy | Elaboration/lint/synthesis target |
 |---|---|---|---|---|
@@ -2821,44 +2821,68 @@ The research report (REF-016) gives the order of magnitude of published hardware
 | `m_vlsit_dsig_hbs` | 113 (one recipe only) | Register read, arithmetic and register write in one cycle |
 | `m_vlsit_dsig_lat`, `PARA_PIPE` 0 | 157 | 32 x 32-bit product and reduction modulo q in one cycle |
 | `m_vlsit_dsig_lat`, `PARA_PIPE` 1 | 20 | Write of the general registers; first fold of the reduction modulo q |
+| `m_vlsit_dsig_hseqp` (`PARA_PIPE` 1), with the Keccak core and without the SHA-2 cores | 18 | Byte insertion into the block |
+| `m_vlsit_dsig_hfeedp` (`PARA_PIPE` 1) | 18 | Next state from the count of the head bytes |
+| `m_vlsit_dsig_drbgp` (`PARA_PIPE` 1), with its hash feeder | 19 | 12-bit segment of the addition |
+| `m_vlsit_dsig_rng` (`PARA_PIPE` 1), with `m_vlsit_dsig_drbgp` | 20 | Next state from the seed request |
+| `m_vlsit_dsig_hbsp` (`PARA_PIPE` 1), with its hash feeder and multiplier | 20 | Table read |
 | `m_vlsit_dsig_ecp` (`PARA_PIPE` 1), without the multiplier and the hash feeder | 20 | Carry selection of the wide adder; register read |
 | `m_vlsit_dsig_mmulp` (`PARA_PIPE` 1), `PARA_MUL_W` 32, 64 or 128 | 20 | Final subtraction of the modulus |
 
-Source: `verification/docs/DEPTH_BLOCKS.md`. With `PARA_PIPE` 0 the elliptic-curve engine and its Montgomery multiplier have no number, because yosys did not finish; that multiplier computes three dependent products in one cycle (a digit times b, the quotient digit, the quotient digit times m), so its path is long by construction. `m_vlsit_dsig_hseq` has no number either, because this yosys version does not read its syntax. The engines and the control block therefore need pipeline registers before 800 MHz is realistic; this changes the cycle counts of section 13 and is tracked as TBD-033. With `PARA_PIPE` 1 the lattice engine and the elliptic-curve engine have them since 2026-12-27; their cycle counts are in the next two tables. The other blocks do not have them yet, so the whole IP does not reach the target with either value (plan: `review/pipeline_plan_800mhz_2026-12-27.md`). Until then the integrator can run CLK-CORE at the frequency that the timing analysis allows: every limit of REQ-PERF-001 and REQ-PERF-002 is met at 100 MHz already.
+Source: `verification/docs/DEPTH_BLOCKS.md`. With `PARA_PIPE` 0 the elliptic-curve engine and its Montgomery multiplier have no number, because yosys did not finish; that multiplier computes three dependent products in one cycle (a digit times b, the quotient digit, the quotient digit times m), so its path is long by construction. `m_vlsit_dsig_hseq` has no number either, because this yosys version does not read its syntax. The engines and the control block therefore need pipeline registers before 800 MHz is realistic; this changes the cycle counts of section 13 and is tracked as TBD-033. With `PARA_PIPE` 1 the lattice engine and the elliptic-curve engine have them since 2026-12-27 and the hash path since 2026-12-28; the cycle counts are in the next three tables. The control block, the AXI4 port, the key block and the SHA-2 cores do not have them yet, so the whole IP does not reach the target with either value (plan: `review/pipeline_plan_800mhz_2026-12-27.md`). Until then the integrator can run CLK-CORE at the frequency that the timing analysis allows: every limit of REQ-PERF-001 and REQ-PERF-002 is met at 100 MHz already.
 
-**Lattice engine with `PARA_PIPE` 1 (measured with `tb_lat`, 2026-12-27).** The same vectors give the same bytes with both values. Every limit applies to the time, so the verification limit is 40,000,000 cycles at 800 MHz.
+**Lattice engine with `PARA_PIPE` 1 (measured with `tb_lat`, 2026-12-28, with the hash path of `PARA_PIPE` 1).** The same vectors give the same bytes with both values. Every limit applies to the time, so the verification limit is 40,000,000 cycles at 800 MHz.
 
 | Operation (one vector each) | Cycles with 0 | ms at 100 MHz | Cycles with 1 | ms at 800 MHz | Limit |
 |---|---:|---:|---:|---:|---|
-| ML-DSA-44 verify | 612,591 | 6.1 | 2,333,209 | 2.9 | 50 ms |
-| ML-DSA-65 verify | 934,448 | 9.3 | 3,528,521 | 4.4 | 50 ms |
-| ML-DSA-87 verify | 1,414,030 | 14.1 | 5,292,395 | 6.6 | 50 ms |
-| ML-DSA-44 sign, deterministic | 4,019,946 | 40.2 | 15,601,929 | 19.5 | Reported (DEC-048) |
-| ML-DSA-65 sign, deterministic | 14,221,293 | 142.2 | 55,611,771 | 69.5 | Reported (DEC-048) |
-| ML-DSA-87 sign, deterministic | 7,172,254 | 71.7 | 27,696,668 | 34.6 | Reported (DEC-048) |
+| ML-DSA-44 verify | 612,591 | 6.1 | 2,339,941 | 2.9 | 50 ms |
+| ML-DSA-65 verify | 934,448 | 9.3 | 3,541,013 | 4.4 | 50 ms |
+| ML-DSA-87 verify | 1,414,030 | 14.1 | 5,315,570 | 6.6 | 50 ms |
+| ML-DSA-44 sign, deterministic | 4,019,946 | 40.2 | 15,610,310 | 19.5 | Reported (DEC-048) |
+| ML-DSA-65 sign, deterministic | 14,221,293 | 142.2 | 55,627,627 | 69.5 | Reported (DEC-048) |
+| ML-DSA-87 sign, deterministic | 7,172,254 | 71.7 | 27,722,181 | 34.7 | Reported (DEC-048) |
 
-**Elliptic-curve engine with `PARA_PIPE` 1 (measured with `tb_ec`, `PARA_MUL_W` 64, 2026-12-27).** The same vectors give the same results with both values. The limit is 40,000,000 cycles for a verification and 8,000,000 cycles for a signature or a key agreement at 800 MHz.
+**Elliptic-curve engine with `PARA_PIPE` 1 (measured with `tb_ec`, `PARA_MUL_W` 64, 2026-12-28, with the hash path of `PARA_PIPE` 1).** The same vectors give the same results with both values. The limit is 40,000,000 cycles for a verification and 8,000,000 cycles for a signature or a key agreement at 800 MHz.
 
 | Operation (longest vector) | Cycles with 0 | ms at 100 MHz | Cycles with 1 | ms at 800 MHz | Limit |
 |---|---:|---:|---:|---:|---|
-| Ed25519 verify | 173,787 | 1.7 | 1,277,539 | 1.6 | 50 ms |
-| Ed25519 sign | 175,632 | 1.8 | 1,288,677 | 1.6 | 10 ms |
-| Ed448 verify | 434,591 | 4.3 | 3,537,132 | 4.4 | 50 ms |
-| Ed448 sign | 437,006 | 4.4 | 3,553,623 | 4.4 | 10 ms |
-| P-256 verify | 271,745 | 2.7 | 2,004,495 | 2.5 | 50 ms |
-| P-256 sign | 143,276 | 1.4 | 1,054,596 | 1.3 | 10 ms |
-| P-384 verify | 518,922 | 5.2 | 4,117,252 | 5.1 | 50 ms |
-| P-384 sign | 273,493 | 2.7 | 2,166,437 | 2.7 | 10 ms |
-| P-521 verify | 929,469 | 9.3 | 7,839,121 | 9.8 | 50 ms |
-| P-521 sign | 489,795 | 4.9 | 4,126,447 | 5.2 | 10 ms |
-| secp256k1 verify | 273,661 | 2.7 | 2,018,843 | 2.5 | 50 ms |
-| secp256k1 sign | 145,192 | 1.5 | 1,068,944 | 1.3 | 10 ms |
+| Ed25519 verify | 173,787 | 1.7 | 1,277,567 | 1.6 | 50 ms |
+| Ed25519 sign | 175,632 | 1.8 | 1,288,743 | 1.6 | 10 ms |
+| Ed448 verify | 434,591 | 4.3 | 3,537,185 | 4.4 | 50 ms |
+| Ed448 sign | 437,006 | 4.4 | 3,553,748 | 4.4 | 10 ms |
+| P-256 verify | 271,745 | 2.7 | 2,004,507 | 2.5 | 50 ms |
+| P-256 sign | 143,276 | 1.4 | 1,054,608 | 1.3 | 10 ms |
+| P-384 verify | 518,922 | 5.2 | 4,117,264 | 5.1 | 50 ms |
+| P-384 sign | 273,493 | 2.7 | 2,166,449 | 2.7 | 10 ms |
+| P-521 verify | 929,469 | 9.3 | 7,839,133 | 9.8 | 50 ms |
+| P-521 sign | 489,795 | 4.9 | 4,126,459 | 5.2 | 10 ms |
+| secp256k1 verify | 273,661 | 2.7 | 2,018,851 | 2.5 | 50 ms |
+| secp256k1 sign | 145,192 | 1.5 | 1,068,952 | 1.3 | 10 ms |
 | ECDH P-256 | 134,885 | 1.3 | 995,422 | 1.2 | 10 ms |
 | ECDH P-521 | 465,386 | 4.7 | 3,926,341 | 4.9 | 10 ms |
 | X25519 | 46,744 | 0.5 | 334,623 | 0.4 | 10 ms |
 | X448 | 113,922 | 1.1 | 907,326 | 1.1 | 10 ms |
 
-The counts grow 7 to 8.5 times, so the time is about the same as with 0 at 100 MHz, and up to 6 percent longer for P-521. A signature with verify-after-sign (`PARA_EN_VAS`) also contains a verification; the longest one is P-521 with 15,891,121 cycles (19.9 ms).
+The counts grow 7 to 8.5 times, so the time is about the same as with 0 at 100 MHz, and up to 6 percent longer for P-521. A signature with verify-after-sign (`PARA_EN_VAS`) also contains a verification; the longest one is P-521 with 15,891,145 cycles (19.9 ms).
+
+**Hash-based engine with `PARA_PIPE` 1 (measured with `tb_hbs`, 2026-12-28).** The same signatures were verified with both values, with the same results. The longest valid LMS and XMSS vectors are listed. The limit is 40,000,000 cycles at 800 MHz.
+
+| Verification (one vector each) | Cycles with 0 | ms at 100 MHz | Cycles with 1 | ms at 800 MHz | Limit |
+|---|---:|---:|---:|---:|---|
+| SLH-DSA-SHA2-128s | 712,488 | 7.1 | 1,001,789 | 1.3 | 50 ms |
+| SLH-DSA-SHA2-256s | 2,322,039 | 23.2 | 2,992,753 | 3.7 | 50 ms |
+| SLH-DSA-SHA2-256f | 4,561,791 | 45.6 | 5,877,689 | 7.3 | 50 ms |
+| SLH-DSA-SHAKE-128s | 541,626 | 5.4 | 828,677 | 1.0 | 50 ms |
+| SLH-DSA-SHAKE-256s | 1,874,032 | 18.7 | 2,515,261 | 3.1 | 50 ms |
+| SLH-DSA-SHAKE-256f | 3,692,293 | 36.9 | 4,961,020 | 6.2 | 50 ms |
+| LMS 0 OTS 3 levels 2 | 2,987,010 | 29.9 | 3,695,998 | 4.6 | 50 ms |
+| LMS 10 OTS 11 levels 2 | 2,857,804 | 28.6 | 3,599,599 | 4.5 | 50 ms |
+| XMSSMT-SHA2_60/12_256 | 9,859,110 | 98.6 | 12,371,123 | 15.5 | 50 ms |
+| XMSSMT-SHA2_40/8_256 | 6,526,354 | 65.3 | 8,189,733 | 10.2 | 50 ms |
+
+The counts grow 1.24 to 1.53 times. The slowest vector of all sets, valid or not, takes 12,719,933 cycles (15.9 ms). These numbers use the SHA-2 cores of 019 with one round per cycle; the two-cycle cores of DEC-083 will add cycles to the SHA-2 sets.
+
+With `PARA_PIPE` 0 the XMSSMT-SHA2 sets with 8 and 12 layers take longer than the 50 ms of REQ-PERF-001 at 100 MHz (TBD-034); the RTL of `PARA_PIPE` 0 is not changed by this revision.
 
 The milliseconds at 800 MHz are the cycle count divided by the target frequency; no timing analysis shows yet that the clock can run at this frequency.
 
@@ -2886,12 +2910,12 @@ Use statically bounded, zero-based generate loops and declare genvar in the gene
 | m_vlsit_dsig_key | Key intake and clearing | m_vlsit_dsig_top / u_key | CLK-CORE | Key port, key registers |
 | m_vlsit_dsig_ec, or m_vlsit_dsig_ecp with `PARA_PIPE` 1 | Elliptic-curve engine | m_vlsit_dsig_top / u_ec | CLK-CORE | Buffer, key, random, hash |
 | m_vlsit_dsig_lat | Lattice engine (ML-DSA) | m_vlsit_dsig_top / u_lat | CLK-CORE | Buffer, key, random, hash |
-| m_vlsit_dsig_hbs | Hash-based signature verifier | m_vlsit_dsig_top / u_hbs | CLK-CORE | Buffer, hash |
+| m_vlsit_dsig_hbs, or m_vlsit_dsig_hbsp with `PARA_PIPE` 1 | Hash-based signature verifier | m_vlsit_dsig_top / u_hbs | CLK-CORE | Buffer, hash |
 | m_vlsit_dsig_rng | Random source and hash-based generator | m_vlsit_dsig_top / u_rng | CLK-CORE | Entropy port, hash |
 | m_vlsit_dsig_harb | Hash arbiter | m_vlsit_dsig_top / u_harb | CLK-CORE | Requesters, hash stream |
-| m_vlsit_dsig_hseq | Stream sequencer: padding, absorb, squeeze | m_vlsit_dsig_top / u_hseq | CLK-CORE | Hash stream, `m_vlsit_sha_eng` |
+| m_vlsit_dsig_hseq, or m_vlsit_dsig_hseqp with `PARA_PIPE` 1 | Stream sequencer: padding, absorb, squeeze | m_vlsit_dsig_top / g_hseq.u_hseq | CLK-CORE | Hash stream, `m_vlsit_sha_eng` |
 | m_vlsit_sha_eng | Block-level wrapper of this IP that instantiates the 019 cores `m_vlsit_sha_core256`, `m_vlsit_sha_core512` and `m_vlsit_sha_keccak` | m_vlsit_dsig_hseq / u_eng | CLK-CORE | Block and state, result |
-| m_vlsit_sha_pad | Padder from 019 | m_vlsit_dsig_hseq / u_pad | CLK-CORE | Block in, padded block out |
+| m_vlsit_sha_pad | Padder from 019 (`PARA_PIPE` 0 only) | m_vlsit_dsig_hseq / u_pad | CLK-CORE | Block in, padded block out |
 
 The top is the structural wrapper; the control block owns the state; the protocol adapters are `m_vlsit_dsig_axi` and `m_vlsit_csr_dsig`; the arithmetic is in the engines; the register logic is in the generated CSR module.
 
@@ -2924,11 +2948,14 @@ The second RTL phase delivered the remaining modules of section 14.2. Every file
 |---|---|---|---|
 | m_vlsit_sha_eng | `rtl/m_vlsit_sha_eng.sv` | `PARA_EN_S256`, `PARA_EN_S512`, `PARA_EN_KECCAK`, `PARA_S256_UNR`, `PARA_S512_UNR`, `PARA_KEC_UNR` | Block-level wrapper of the 019 cores (DEC-020); the digest is taken from the core of the selected family only. The top builds only the cores that the enabled operations need (DEC-076). |
 | m_vlsit_dsig_hseq | `rtl/m_vlsit_dsig_hseq.sv` | as above | Stream sequencer: pads with the padder of 019, absorbs, squeezes; byte-granular input words (1 to 8 bytes), output length up to 65535 bytes. |
+| m_vlsit_dsig_hseqp | `rtl/m_vlsit_dsig_hseqp.sv` | as above | The sequencer for `PARA_PIPE` 1: the same ports, modes and results. An input word takes 3 cycles (register, byte count and rotation, insertion into the block) and an output word 2. It builds the padding itself and writes the padded block into the block register before the core starts. The outputs of the streams come from registers or from the state code. |
 | m_vlsit_dsig_harb | `rtl/m_vlsit_dsig_harb.sv` | `PARA_NREQ` | Fixed-priority arbiter, the owner keeps the grant while its request stays high. In the top: requester 0 elliptic curve, 1 lattice, 2 hash-based, 3 random block. |
 | m_vlsit_dsig_hfeed | `rtl/m_vlsit_dsig_hfeed.sv` | `PARA_HEAD_BYTES`, `PARA_DIG_BYTES`, `PARA_TA_W`, `PARA_MID_BYTES` | One hash of head, first tail, mid segment (bytes held in a register) and second tail; the tails are read from any byte address of a 64-bit-word source. |
+| m_vlsit_dsig_hfeedp | `rtl/m_vlsit_dsig_hfeedp.sv` | as above | The feeder for `PARA_PIPE` 1: the same ports and results; the aligned word goes into an output register with valid and ready, and the position of the digest word is a one-hot register. Used by `m_vlsit_dsig_ecp`, `m_vlsit_dsig_hbsp` and `m_vlsit_dsig_drbgp`. |
 | m_vlsit_dsig_key | `rtl/m_vlsit_dsig_key.sv` | `PARA_EN_KEYIF`, `PARA_EN_KEYREG`, `PARA_KEY_SRC` | Key intake from the port or the CSR registers, timeout, clearing (ASM-017). |
 | m_vlsit_dsig_rng | `rtl/m_vlsit_dsig_rng.sv` | `PARA_RNG_SRC`, `PARA_RESEED_INT` | 96-byte pool per operation: from the entropy port (`PARA_RNG_SRC` 0) or from the Hash_DRBG (1), which it seeds with 96 entropy bytes when it is not instantiated, when `dsig_rng.reseed` was written or when the reseed counter exceeds `PARA_RESEED_INT`; timeout, clearing (ASM-018). |
 | m_vlsit_dsig_drbg | `rtl/m_vlsit_dsig_drbg.sv` | `PARA_RESEED_INT` | Hash_DRBG of SP 800-90A Rev. 1 with SHA-512 (seedlen 888): instantiate (entropy_input 64 bytes, nonce 32 bytes), reseed, generate of 96 bytes; no personalization string, no additional input; requester 3 of the hash arbiter (DEC-014). |
+| m_vlsit_dsig_drbgp | `rtl/m_vlsit_dsig_drbgp.sv` | `PARA_RESEED_INT` | The Hash_DRBG for `PARA_PIPE` 1: the same ports and output bytes. The 888-bit additions run one after the other, 12 bits per cycle (74 cycles each). |
 | m_vlsit_dsig_axi | `rtl/m_vlsit_dsig_axi.sv` | `PARA_BUF_BYTES`, `PARA_AXI_DW`, `PARA_AXI_IDW`, `PARA_AXI_AW` | AXI4 subordinate and DMA handshake (ASM-019). |
 | m_vlsit_dsig_mmul | `rtl/m_vlsit_dsig_mmul.sv` | `PARA_MUL_W` | Digit-serial Montgomery multiplier (CIOS, one digit per cycle, nd + 1 cycles, constant time): a b 2^(-w nd) mod m; MUL = MontMul(MontMul(a, b), R^2 mod m). The two w x 576 products are combinational; timing at 100 MHz is not claimed (section 17). Used with `PARA_PIPE` 0. |
 | m_vlsit_dsig_ecp | `rtl/m_vlsit_dsig_ecp.sv` | `PARA_WA`, `PARA_EN_DPA`, `PARA_MUL_W`, `PARA_KEX_MASK` | The elliptic-curve engine for `PARA_PIPE` 1: the same ports, instruction set, program ROM and results as `m_vlsit_dsig_ec`, which the top builds with `PARA_PIPE` 0. An instruction takes 3 to 8 steps in ENUM_ST_EXEC (register `reg_ep`); the bit-serial multiply and reduce take 7 cycles for each bit. One two-step adder and one two-step shifter are shared by the instructions. The number of steps depends on the instruction only. A functional change must be made in both files. |
@@ -2938,6 +2965,7 @@ The second RTL phase delivered the remaining modules of section 14.2. Every file
 | m_vlsit_dsig_ec, m_vlsit_dsig_brd, m_vlsit_dsig_bwr, m_vlsit_dsig_ec_rom | `rtl/m_vlsit_dsig_ec*.sv`, `rtl/m_vlsit_dsig_brd.sv`, `rtl/m_vlsit_dsig_bwr.sv` | `PARA_WA`, `PARA_EN_DPA`, `PARA_MUL_W` | Elliptic-curve processor: 32 registers of 576 bits, modular multiply through m_vlsit_dsig_mmul for the odd moduli (bit-serial for n - 1 and 2^575), bit-serial reduce, scalar-multiply loop, byte reader and writer of the buffer; the ROM is generated from `verification/models/ec/ec_progs.py` (40 programs, 5983 instructions; each ECDSA signing program exists once more per SHA-2 hash for the RFC 6979 nonce, selected by the entry table). Ed25519, Ed25519ctx, Ed25519ph, Ed448 (with context), Ed448ph, ECDSA P-256, P-384, P-521, secp256k1: key generation, signing (ECDSA with a random nonce or the deterministic nonce of RFC 6979), verification, verify-after-sign. Ed25519ctx and Ed25519ph share curve number 6 (Ed25519 with the dom2 prefix); Ed448ph shares the Ed448 programs and differs by the flag read with `LDV`. |
 | m_vlsit_dsig_lat, m_vlsit_dsig_lat_rom, m_vlsit_dsig_mul32 | `rtl/m_vlsit_dsig_lat*.sv`, `rtl/m_vlsit_dsig_mul32.sv` | `PARA_WA`, `PARA_WORDS`, `PARA_PIPE` | ML-DSA-44, 65, 87 (FIPS 204, pure form and pre-hash form HashML-DSA) on a 32-bit processor with a word RAM of 32768 words; the ROM is generated from `verification/models/lat/lat_prog*.py` (1274 instructions). With `PARA_PIPE` 0 most instructions take 1 cycle. With 1 an instruction takes a fetch cycle, an operand cycle and 2 to 8 execution cycles, so 4 cycles for most instructions, 5 for `ADDQ`, `SUBQ`, `LW`, `BLB`, `BSB`, `LDK` and `LDR` (a read then waits for its data as before), 6 for `MULL` and 10 for `MULQ`; the product comes from `m_vlsit_dsig_mul32` with three register stages, and the divider takes 2 cycles for each of the 32 bits and one more for the result. The number of cycles of an instruction does not depend on its operand values. |
 | m_vlsit_dsig_hbs, m_vlsit_dsig_hbs_rom | `rtl/m_vlsit_dsig_hbs*.sv` | `PARA_WA`, `PARA_EN_SLHDSA`, `PARA_EN_LMS`, `PARA_EN_XMSS`, `PARA_RAM_BYTES` | Hash-tree processor: SLH-DSA (12 sets, pure form and pre-hash form HashSLH-DSA), LMS/HSS (20 types, 16 LM-OTS types), XMSS and XMSS^MT (44 sets), verification only; the ROM is generated from `verification/models/hbs/hbs_prog_*.py` (922 instructions). |
+| m_vlsit_dsig_hbsp | `rtl/m_vlsit_dsig_hbsp.sv` | as above | The hash-tree processor for `PARA_PIPE` 1: the same ports, instruction set, program ROM and results. An instruction takes 4 cycles (fetch, register read, execution, write), a product more; the byte mover takes 3 cycles for a byte from the local RAM or the digest and 4 or more with two operands or from the buffer. Its multiplier is `m_vlsit_dsig_mul32` with `PARA_SPLIT` 1 (the last addition is a `m_vlsit_dsig_csadd`). A functional change must be made in both files. |
 | m_vlsit_dsig_rst | `rtl/m_vlsit_dsig_rst.sv` | None | One `m_vlsit_rst_sync` per clock domain; `o_core_rdy` and `o_apb_seen` hold off early bus accesses (DEC-069). |
 | m_vlsit_dsig_top | `rtl/m_vlsit_dsig_top.sv` | all of section 8 (`PARA_ECDSA_NONCE` 0, 1 or 2) | Structural top; the capability words of the CSR follow from the parameters. |
 
@@ -3074,6 +3102,7 @@ Commands, references and limits: `verification/docs/ENGINES.md`. One script runs
 |---|---|---|
 | Phase 1: CSR, control block, buffer | 19 test groups, 28,013 to 30,554 checks per build (including the abort in ENUM_ST_RNG and ENUM_ST_VAS and the read-back of `dsig_irq_inj` added after the line-coverage review), 29 APB4 and 38 block assertions, 5 builds (synthesis branch, metastability model with 3 seeds, one-clock build) | reference model of the check written from section 10.1 and 12, including ASM-020, 023, 024, 025 and DEC-032 |
 | Hash sequencer, feeder | `tb_hseq` 493 and a SHAKE job of length 0, `tb_hfeed` 500 | Python hashlib |
+| Hash path of `PARA_PIPE` 1 (DEC-083) | the same vectors: `tb_hseq` 493 and the job of length 0, `tb_hfeed` 500 and 400 (wide build) with random stops of both streams, `tb_hash_ext` 155 jobs, `tb_rng_drbg` 38 and 6, `tb_hbs` 153 and 19 aborts, `tb_isa` for the hash-based engine; `tb_ec` and `tb_lat` run with the new sequencer | as for `PARA_PIPE` 0 |
 | Montgomery multiplier | `tb_mmul` 252 per digit width (32, 64, 128): result and nd + 1 cycles; with `PARA_PIPE` 1 the same vectors and 10 nd + 7 cycles (12 nd + 8 for 128) | Python integers |
 | Elliptic-curve engine | Ed25519 33, Ed448 49, Ed variants 68, P-256 32, P-384 16 + 32, P-521 12 + 32, secp256k1 12, ECDSA with the SHA3 hashes and the remaining curve and hash pairs 33 (DEC-018, DEC-032; every signature verified by OpenSSL when generated), RFC 6979 nonce 26, constant time 30 (equal cycle count per curve and operation for keys and nonces 1, n - 1, random); blinded build 6 sets | RFC 8032 7.1 to 7.5, RFC 6979 A.2.5 to A.2.7, textbook group law |
 | Key agreement | `tb_ec` ecdh 22 (4 curves: valid pair, key 1 and n - 1 on P-256, point off the curve, x + p, key 0 or n, wipe), xdh 21 (RFC 7748 sections 5.2, 6.1 and 6.2, iterated X25519, base-point public key, u of small order, non-canonical u, bit 255, wipe), ctkex 18 (constant time, +CT); the same with the masking; `PARA_PIPE_ROM` 1 with ecdh, xdh, p256, ed25519; `tb_top_ec` ecdh 22 and xdh 21 (also with Hash_DRBG and the masking), every agreement followed by the clear command and a read of the result area through the AXI4 port (zero); phase 1 T20 in three builds with key agreement for P-256, P-521 and secp256k1 | OpenSSL 3.6 (`pkeyutl -derive`, `pkey -pubout`) for every shared secret and public key; RFC 7748 vectors confirmed by OpenSSL (`kex_ref.py`); `test_kex_model.py` on the model |
@@ -3353,7 +3382,8 @@ Record technical assumptions, external dependencies, and unresolved decisions he
 | DEC-081 | Decision | `PARA_AXI_DW` is 64 only, also in CFG-FULL. A 32-bit or 128-bit manager needs a width converter outside the IP | Sections 4, 8 | Correction F-52, asked by the user 2026-12-27; the RTL already refuses other values |
 | DEC-082 | Decision | The constant-time requirement covers the steps that use a secret value, not the repetition count of the rejection loops of the standards | REQ-SEC-002 | Correction F-56, asked by the user 2026-12-27 |
 | DEC-083 | Decision | The whole core shall run at 800 MHz, and the parameter `PARA_PIPE` configures it: 0 (default) keeps the single-cycle execution, 1 selects multi-cycle execution with the same results. The limits of REQ-PERF-001 and REQ-PERF-002 hold in milliseconds, at 100 MHz with 0 and at 800 MHz with 1. With 1 the IP uses its own SHA-2 cores with two cycles for each round; the IP 019 is not changed. `PARA_PIPE` 1 together with `PARA_PIPE_ROM` 1 stops elaboration | Sections 3, 8, 13, 14 | Scope and use of a parameter: stated by the user 2026-12-27. Name, values, default, limits and SHA-2 cores: approved by the user 2026-12-27 |
-| TBD-033 | Unresolved decision | The RTL is not expected to reach 800 MHz (DEC-079): the lattice engine, the hash-based engine, the elliptic-curve engine with its multiplier, the SHA-2 cores of 019 and the check state of the control block have too many gate levels in one cycle | Section 13 | Open: the direction is decided (DEC-083). The lattice engine and the elliptic-curve engine with its multiplier are done (20 gate levels with `PARA_PIPE` 1, the hash feeder of the engine not included); the hash path, the control block with the buses, and the SHA-2 cores are not. Plan and progress: `review/pipeline_plan_800mhz_2026-12-27.md` |
+| TBD-033 | Unresolved decision | The RTL is not expected to reach 800 MHz (DEC-079): the lattice engine, the hash-based engine, the elliptic-curve engine with its multiplier, the SHA-2 cores of 019 and the check state of the control block have too many gate levels in one cycle | Section 13 | Open: the direction is decided (DEC-083). The lattice engine, the elliptic-curve engine with its multiplier and the hash path (hash-based engine, hash feeders, sequencer, random block) are done (at most 20 gate levels in each block with `PARA_PIPE` 1); the control block with the buses, the buffer and the key block, and the SHA-2 cores are not. Plan and progress: `review/pipeline_plan_800mhz_2026-12-27.md` |
+| TBD-034 | Unresolved decision | With `PARA_PIPE` 0 the verification of XMSSMT-SHA2_40/8_256 (6,526,354 cycles, 65.3 ms) and XMSSMT-SHA2_60/12_256 (9,859,110 cycles, 98.6 ms) exceeds the 50 ms of REQ-PERF-001 at 100 MHz. Other XMSSMT sets with 8 or 12 layers were not measured | Sections 3, 13 | Open: exclude these sets from the limit, give them their own limit, or change the engine. With `PARA_PIPE` 1 at 800 MHz they meet the limit (10.2 ms and 15.5 ms) |
 | DEC-043 | Decision | `dsig_cmd.clr` taken in ENUM_ST_IDLE also clears `dsig_err`, `dsig_irq_raw.done` and `dsig_irq_raw.err` through the hardware load of the CSR (output `o_flags_clr` of the control block; a set of the same cycle wins); the alarm flags and `dsig_irq_raw.sec` stay until software clears them | Sections 11.2 S18, 11.3, 14.2.1 | Confirmed by the designer 2026-11-24 (option A); TEST-013, TEST-026 |
 
 ## 21. Glossary

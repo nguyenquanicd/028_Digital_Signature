@@ -10,6 +10,14 @@
 // Oracle      : hashlib. Target defect: a state that ignores the clear, a counter too narrow, a lost source word.
 // Software flow: not applicable (block test). Replay: run_unit.py hash_ext +VEC=<file> [+SEED=n].
 `timescale 1ns/1ps
+// TB_HPIPE: the hash blocks of PARA_PIPE 1 (DEC-083)
+`ifdef TB_HPIPE
+  `define HSEQ m_vlsit_dsig_hseqp
+  `define HFEED m_vlsit_dsig_hfeedp
+`else
+  `define HSEQ m_vlsit_dsig_hseq
+  `define HFEED m_vlsit_dsig_hfeed
+`endif
 module tb_hash_ext;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0, clr = 0;
@@ -22,7 +30,7 @@ module tb_hash_ext;
   wire [15:0] s_outlen; wire [63:0] s_in_data, s_out_data;
   wire [0:0] g, ir, ov, ol; wire [63:0] od; wire [3:0] onb;
 
-  m_vlsit_dsig_hfeed #(.PARA_MID_BYTES(128)) dut (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_go(go), .i_mode(mode),
+  `HFEED #(.PARA_MID_BYTES(128)) dut (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_go(go), .i_mode(mode),
     .i_outlen(outlen), .i_head(head), .i_head_len(hlen), .i_tail_addr(taddr), .i_tail_len(tlen), .i_tail2_addr(taddr2), .i_tail2_len(tlen2),
     .i_mid(mid), .i_mid_len(midlen), .o_digest(digest), .o_done(done), .o_busy(busy), .o_tr_en(tr_en), .o_tr_addr(tr_addr),
     .i_tr_data(tr_data), .i_tr_valid(tr_valid), .o_hs_req(hs_req), .i_hs_grant(g[0]), .o_hs_start(hs_start), .o_hs_mode(hs_mode),
@@ -34,7 +42,7 @@ module tb_hash_ext;
     .o_job_start(s_job_start), .o_job_mode(s_mode), .o_job_outlen(s_outlen), .o_in_valid(s_in_valid), .o_in_data(s_in_data), .o_in_nb(s_in_nb),
     .o_in_last(s_in_last), .i_in_ready(s_in_ready), .i_out_valid(s_out_valid), .i_out_data(s_out_data), .i_out_nb(s_out_nb), .i_out_last(s_out_last),
     .o_out_ready(s_out_ready));
-  m_vlsit_dsig_hseq sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
+  `HSEQ sq (.i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_job_start(s_job_start), .i_job_mode(s_mode), .i_job_outlen(s_outlen),
     .i_in_valid(s_in_valid), .i_in_data(s_in_data), .i_in_nb(s_in_nb), .i_in_last(s_in_last), .o_in_ready(s_in_ready),
     .o_out_valid(s_out_valid), .o_out_data(s_out_data), .o_out_nb(s_out_nb), .o_out_last(s_out_last), .i_out_ready(s_out_ready), .o_busy(sq_busy));
 

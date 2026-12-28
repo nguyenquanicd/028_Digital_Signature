@@ -57,6 +57,11 @@ def wave1():
     jobs = [job('p1', [PY, 'env/dsig_p1/run_regress.py', '--n', '200', '--seeds', '1,2,3'], ivl),
             job('hfeed', [PY, 'env/misc/run_unit.py', 'hfeed', '+VEC=' + S + '/hfeed_final.txt'], {'UNIT_TAG': '_final'}),
             job('hseq', [PY, 'env/misc/run_unit.py', 'hseq', '+VEC=' + S + '/hseq_final.txt'], {'UNIT_TAG': '_final'}),
+            # PARA_PIPE 1 (DEC-083): the hash path; +STALL stops the streams in random cycles
+            job('hfeedp', [PY, 'env/misc/run_unit.py', 'hfeed', '+VEC=' + S + '/hfeed_final.txt', '+STALL'], {'UNIT_TAG': '_pipe', 'UNIT_DEFS': '-DTB_HPIPE'}),
+            job('hseqp', [PY, 'env/misc/run_unit.py', 'hseq', '+VEC=' + S + '/hseq_final.txt'], {'UNIT_TAG': '_pipe', 'UNIT_DEFS': '-DTB_HPIPE'}),
+            job('rng_drbgp', [PY, 'env/misc/run_unit.py', 'rng_drbg', '+VEC=' + S + '/drbg_vec.txt'], {'UNIT_TAG': '_pipe', 'UNIT_DEFS': '-DTB_HPIPE'}),
+            job('rng_katfailp', [PY, 'env/misc/run_unit.py', 'rng_drbg', '+VEC=' + S + '/drbg_vec.txt', '+KATFAIL'], {'UNIT_TAG': '_katfailp', 'UNIT_DEFS': '-DTB_HPIPE'}),
             job('axi', [PY, 'env/misc/run_unit.py', 'axi'], {'UNIT_TAG': '_final'}),
             job('mul32', [PY, 'env/misc/run_unit.py', 'mul32'], {'UNIT_TAG': '_final'}),
             job('key_rng', [PY, 'env/misc/run_unit.py', 'key_rng'], {'UNIT_TAG': '_final'}),
@@ -96,8 +101,9 @@ def wave2():
 
 def wave3():
     # PARA_PIPE 1 of the lattice engine (DEC-083): the same vectors with the execution in several short cycles
-    rc = wait([job('lat_pipe', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_pipe', 'LAT_SET_TAG': '_pipe', 'UNIT_DEFS': '-DTB_PIPE=1'}),
-               job('lat_pipe_dpa', [PY, 'env/lat/run_lat.py', 'all', 'prehash'], {'UNIT_TAG': '_pipe_dpa', 'LAT_SET_TAG': '_pipe_dpa', 'UNIT_DEFS': '-DTB_PIPE=1 -DTB_DPA=1'})])
+    rc = wait([job('lat_pipe', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_pipe', 'LAT_SET_TAG': '_pipe', 'UNIT_DEFS': '-DTB_PIPE=1 -DTB_HPIPE'}),
+               job('lat_pipe_dpa', [PY, 'env/lat/run_lat.py', 'all', 'prehash'], {'UNIT_TAG': '_pipe_dpa', 'LAT_SET_TAG': '_pipe_dpa', 'UNIT_DEFS': '-DTB_PIPE=1 -DTB_HPIPE -DTB_DPA=1'})])
+    rc |= wait([job('hbs_pipe', [PY, 'env/hbs/run_hbs.py', 'slh', 'lms', 'xmss', 'prehash', 'rfc8554'], {'HBS_PIPE': '1'})])
     return rc | wait([job('lat', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_final'}),
                  job('hbs', [PY, 'env/hbs/run_hbs.py', 'slh', 'lms', 'xmss', 'prehash', 'rfc8554'], {'UNIT_TAG': '_final'}),
                  job('lat_dpa', [PY, 'env/lat/run_lat.py', 'all', 'prehash'], {'UNIT_TAG': '_dpa', 'LAT_SET_TAG': '_dpa', 'UNIT_DEFS': '-DTB_DPA=1'})])
@@ -121,8 +127,11 @@ def wave4():
                 {'UNIT_TAG': '_fde', 'UNIT_DEFS': '-DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
             ('top_pq_lat', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'], {'UNIT_TAG': '_fl'}),
             ('top_pq_latpre', [PY, t, 'top_pq', '+DIR=' + S + '/lat_prehash', '+KIND=lat', '+NVEC=16'], {'UNIT_TAG': '_flp'}),
-            ('top_pq_lat_pipe', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'], {'UNIT_TAG': '_flq', 'UNIT_DEFS': '-DTB_PIPE=1'}),
+            ('top_pq_lat_pipe', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'], {'UNIT_TAG': '_flq', 'UNIT_TMO': '12000', 'UNIT_DEFS': '-DTB_PIPE=1'}),
             ('top_pq_hbs', [PY, t, 'top_pq', '+DIR=' + S + '/hbs_quick', '+KIND=hbs', '+NVEC=19'], {'UNIT_TAG': '_fh'}),
+            ('top_pq_hbs_pipe', [PY, t, 'top_pq', '+DIR=' + S + '/hbs_quick', '+KIND=hbs', '+NVEC=19'], {'UNIT_TAG': '_fhq', 'UNIT_DEFS': '-DTB_PIPE=1'}),
+            ('top_ec_det_pipe', [PY, t, 'top_ec', '+VEC=' + S + '/det.hex', '+NVEC=26'],
+                {'UNIT_TAG': '_fdp', 'UNIT_TMO': '12000', 'UNIT_DEFS': '-DTB_PIPE=2 -DTB_RNG_SRC=1 -DTB_DPA_EC=1'}),
             ('top_pq_hbspre', [PY, t, 'top_pq', '+DIR=' + S + '/hbs_prehash', '+KIND=hbs', '+NVEC=12'], {'UNIT_TAG': '_fhp'}),
             ('top_pq_lat_dpa', [PY, t, 'top_pq', '+DIR=' + S + '/lat_all', '+KIND=lat', '+NVEC=25'],
              {'UNIT_TAG': '_fld', 'UNIT_DEFS': '-DTB_DPA_PQ=1'}),
