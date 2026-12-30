@@ -9,7 +9,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mldsa_ref as M
 
-OPENSSL = os.environ.get('OPENSSL', 'C:/Users/PC/Tools/msys64/usr/bin/openssl.exe')
+OPENSSL = os.environ.get('OPENSSL', 'tools/msys64/usr/bin/openssl.exe')
 
 
 def ossl(*args):

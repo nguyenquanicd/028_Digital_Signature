@@ -75,7 +75,7 @@ python verification/env/misc/run_coverage.py         # docs/COVERAGE_LINE.md: li
                                                      # (--merge-only, --runs=a,b); never-hit lines: docs/COVERAGE_LINE_REVIEW.md
 ```
 
-The Python models need OpenSSL 3.5 or later (`OPENSSL` environment variable, default `C:/Users/PC/Tools/msys64/usr/bin/openssl.exe`).
+The Python models need OpenSSL 3.5 or later (`OPENSSL` environment variable, default `tools/Tools/msys64/usr/bin/openssl.exe`).
 Logs and build products are in `sim/` (not versioned).
 
 ## Results of the last full run

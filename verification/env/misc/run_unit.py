@@ -10,8 +10,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 IP = os.path.normpath(os.path.join(HERE, '..', '..', '..')).replace(chr(92), '/')
 HASH = os.path.normpath(os.path.join(IP, '..', '019_SHA2_SHA3_Hash', 'rtl')).replace(chr(92), '/')
-VBIN = 'C:/Tools/oss-cad-suite/bin/verilator_bin.exe'
-GXX = 'C:/Users/PC/Tools/msys64/ucrt64/bin'
+VBIN = 'tools/oss-cad-suite/bin/verilator_bin.exe'
+GXX = 'tools/msys64/ucrt64/bin'
 R = IP + '/rtl/'
 T = IP + '/verification/tests/'
 HASHCORES = [HASH + '/m_vlsit_sha_%s.sv' % m for m in ('core256', 'core512', 'keccak', 'pad')]
@@ -59,8 +59,8 @@ def env_for(bdir):
     with open(bdir + '/shim/python3', 'w', newline=chr(10)) as fh:
         fh.write('#!/bin/bash' + chr(10) + 'exec "%s" "$@"' % sys.executable.replace(chr(92), '/') + chr(10))
     env = dict(os.environ)
-    env.update(TMP=bdir + '/tmp', TEMP=bdir + '/tmp', TMPDIR=bdir + '/tmp', VERILATOR_ROOT='C:/Tools/oss-cad-suite/share/verilator')
-    env['PATH'] = os.pathsep.join([bdir + '/shim', GXX, 'C:/Tools/oss-cad-suite/bin', 'C:/Users/PC/Tools/msys64/usr/bin', env['PATH']])
+    env.update(TMP=bdir + '/tmp', TEMP=bdir + '/tmp', TMPDIR=bdir + '/tmp', VERILATOR_ROOT='tools/oss-cad-suite/share/verilator')
+    env['PATH'] = os.pathsep.join([bdir + '/shim', GXX, 'tools/oss-cad-suite/bin', 'tools/msys64/usr/bin', env['PATH']])
     return env
 
 

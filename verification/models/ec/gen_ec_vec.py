@@ -264,7 +264,7 @@ def k256_set():
     return out
 
 
-OPENSSL = os.environ.get('OPENSSL', 'C:/Users/PC/Tools/msys64/usr/bin/openssl.exe')
+OPENSSL = os.environ.get('OPENSSL', 'tools/msys64/usr/bin/openssl.exe')
 CURVE_OID = {'P-256': '06082a8648ce3d030107', 'P-384': '06052b81040022', 'P-521': '06052b81040023',
              'secp256k1': '06052b8104000a'}
 

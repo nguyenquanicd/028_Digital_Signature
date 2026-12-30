@@ -15,7 +15,7 @@ import slh_ref as S
 import lms_ref as L
 import xmss_ref as X
 
-OPENSSL = os.environ.get('OPENSSL', 'C:/Users/PC/Tools/msys64/usr/bin/openssl.exe')
+OPENSSL = os.environ.get('OPENSSL', 'tools/msys64/usr/bin/openssl.exe')
 OFF_MSG, OFF_PK, OFF_SIG = 0, 2048, 4096
 
 

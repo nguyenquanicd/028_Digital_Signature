@@ -24,7 +24,7 @@ What was found and what is open: `FINDINGS.md`. Results of the last run: the tab
 
 ## Run
 
-Simulator: Icarus Verilog 14 (OSS CAD Suite). On Windows put `C:\Tools\oss-cad-suite\bin` and `lib` on PATH and
+Simulator: Icarus Verilog 14 (OSS CAD Suite). On Windows put `tools/oss-cad-suite/bin` and `lib` on PATH and
 set `TMP` and `TEMP` to an existing folder. The filelist uses paths relative to `rtl/`; the scripts run the
 simulator from there.
 

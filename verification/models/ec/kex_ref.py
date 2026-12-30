@@ -10,7 +10,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ec_curves import CURVES, mul
 
-OPENSSL = os.environ.get('OPENSSL', 'C:/Users/PC/Tools/msys64/usr/bin/openssl.exe')
+OPENSSL = os.environ.get('OPENSSL', 'tools/msys64/usr/bin/openssl.exe')
 CURVE_OID = {'P-256': '2a8648ce3d030107', 'P-384': '2b81040022', 'P-521': '2b81040023', 'secp256k1': '2b8104000a'}
 XOID = {'X25519': '2b656e', 'X448': '2b656f'}
 XLEN = {'X25519': 32, 'X448': 56}

@@ -161,7 +161,7 @@ The converted text of every standard is in the `md_doc` library of the skill `vl
 6. Record the exact protocol revision, role, and optional-signal configuration. Do not include protocol signals absent from the selected revision/profile.
 7. Resolve conflicts through an explicit product decision; do not guess or weaken a requirement.
 
-**Naming rule:** the default naming rule of vlsit-rtl-generator (VLSIT_RTL_Design_Rule.md v2, section 2), path `C:\Users\PC\.claude\skills\vlsit-rtl-generator\reference\VLSIT_RTL_Design_Rule.md`, version v2 (rule R-026, user answer 1A of 2026-11-24).
+**Naming rule:** the default naming rule of vlsit-rtl-generator (VLSIT_RTL_Design_Rule.md v2, section 2), path `tools/.claude/skills/vlsit-rtl-generator/reference/VLSIT_RTL_Design_Rule.md`, version v2 (rule R-026, user answer 1A of 2026-11-24).
 
 ### 2.3 Compliance declaration
 
