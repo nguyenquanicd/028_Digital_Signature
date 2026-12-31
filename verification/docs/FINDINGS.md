@@ -148,6 +148,15 @@ manager can raise the error interrupt.
 Lint: two new warnings, `UNUSEDSIGNAL` for bits 2 and 0 of `i_axi_awprot` and of `i_axi_arprot`. They are the privilege and instruction bits of the
 AXI4 signal; the check needs bit 1 only, and the ports keep the 3 bits of the standard. The generated CSR gives the same warning for `i_apb_pprot`.
 
+## 3i. Abort during the wipe of the shared secret (2027-01-01, decision of the user)
+
+| Item | Requirement | Before | Now | Test |
+|---|---|---|---|---|
+| DEC-086 | REQ-SEC-008 | A clear command followed by an abort, with the end of the key agreement between them: the abort stopped the wipe, busy fell and the secret stayed in the buffer until the next clear | An abort does not stop the wipe (`w_run_abort` in `m_vlsit_dsig_ctl`, both values of `PARA_PIPE`) | phase 1 `t_kex` steps 7 and 7b (abort at 48 distances); `tb_top_rev` test 10 (abort at 12 distances with the real engine) |
+
+The same tests fail on the RTL before the change: phase 1 with 17 failed checks in the one-clock build, `tb_top_rev` test 10 with the secret still in
+the buffer. The fault M56 removes the change. An engine error still ends the wipe and leaves it pending; no input of the wipe run can cause one.
+
 ## 4. Not verified in this phase
 
 - Saturation of the counters at 0xFFFFFFFF (about 4 billion operations; needs a force or a formal check).

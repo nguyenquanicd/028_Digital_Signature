@@ -33,9 +33,15 @@ BLOCKS = {
     'hfeedp': ('m_vlsit_dsig_hfeedp', [D + 'hfeedp.sv'], {'PARA_HEAD_BYTES': 128, 'PARA_DIG_BYTES': 128, 'PARA_MID_BYTES': 256}),
     'hbsp': ('m_vlsit_dsig_hbsp', [D + n + '.sv' for n in ('hbsp', 'hbs_rom', 'hfeedp', 'csadd', 'mul32')], {}),
     'drbgp': ('m_vlsit_dsig_drbgp', [D + 'drbgp.sv', D + 'hfeedp.sv'], {}),
+    # PARA_PIPE 1 of the control block, the AXI4 port, the buffer and the key block
+    'ctlp': ('m_vlsit_dsig_ctl', [D + 'ctl.sv'], {'PARA_PIPE': 1, 'PARA_BUF_BYTES': 65536, 'PARA_KEX_WIPE': 1, 'PARA_CAP_KEX': 489, 'PARA_SLHDSA_SETS': 4095,
+             'PARA_LMS_SETS': 1048575, 'PARA_LMOTS_SETS': 65535, 'PARA_XMSS_SETS_LO': 4294967295, 'PARA_XMSS_SETS_HI': 4095, 'PARA_ECDSA_NONCE': 2,
+             'PARA_EN_HYBRID': 1}),
+    'axip': ('m_vlsit_dsig_axi', [D + 'axi.sv'], {'PARA_PIPE': 1}), 'bufp': ('m_vlsit_dsig_buf', [D + 'buf.sv', M], {'PARA_PIPE': 1}),
+    'keyp': ('m_vlsit_dsig_key', [D + 'key.sv'], {'PARA_PIPE': 1, 'PARA_EN_KEYIF': 1, 'PARA_EN_KEYREG': 1}),
     'keccak': ('m_vlsit_sha_keccak', [H + 'm_vlsit_sha_keccak.sv'], {})}
 
-SLANG = ('hseqp',)     # blocks whose syntax needs the slang reader of yosys
+SLANG = ('hseqp', 'ctlp', 'axip', 'bufp', 'keyp')     # blocks whose syntax needs the slang reader of yosys
 
 
 RECIPES = {
@@ -52,7 +58,7 @@ def run(job):
     ch = 'chparam %s %s; ' % (' '.join('-set %s %d' % k for k in prm.items()), top) if prm else ''
     rd = 'read_verilog -sv -defer %s; %shierarchy -top %s; ' % (' '.join(files), ch, top)
     if n in SLANG:
-        rd = 'read_slang --top %s %s %s; ' % (top, ' '.join('-G %s=%d' % k for k in prm.items()), ' '.join(files))
+        rd = 'read_slang -DVLSIT_SYNTHESIS --top %s %s %s; ' % (top, ' '.join("-G %s=32'h%X" % k for k in prm.items()), ' '.join(files))
     s = ('%sproc; flatten; opt; memory -nomap; delete t:$mem*; opt; %s; '
          'opt -fast; clean; ltp -noff' % (rd, RECIPES[rec]))
     env = dict(os.environ, PATH='C:/Tools/oss-cad-suite/bin;C:/Tools/oss-cad-suite/lib;' + os.environ.get('PATH', ''))

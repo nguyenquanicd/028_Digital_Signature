@@ -29,7 +29,8 @@ module dsig_p1_wrap #(
   parameter logic [31:0] PARA_LMS_SETS      = 32'h00001,
   parameter logic [31:0] PARA_LMOTS_SETS    = 32'h0001,
   parameter logic [31:0] PARA_XMSS_SETS_LO  = 32'h00000001,
-  parameter logic [31:0] PARA_XMSS_SETS_HI  = 32'h000
+  parameter logic [31:0] PARA_XMSS_SETS_HI  = 32'h000,
+  parameter logic [31:0] PARA_PIPE          = 0
 ) (
   // Clocks and resets
   input  wire        i_clk_apb,
@@ -503,7 +504,8 @@ module dsig_p1_wrap #(
     .PARA_LMS_SETS    (PARA_LMS_SETS),
     .PARA_LMOTS_SETS  (PARA_LMOTS_SETS),
     .PARA_XMSS_SETS_LO (PARA_XMSS_SETS_LO),
-    .PARA_XMSS_SETS_HI (PARA_XMSS_SETS_HI)
+    .PARA_XMSS_SETS_HI (PARA_XMSS_SETS_HI),
+    .PARA_PIPE         (PARA_PIPE)
   ) u_ctl (
     .i_clk_core       (i_clk_core),
     .i_rst_n_core     (i_rst_n_core),
@@ -603,7 +605,8 @@ module dsig_p1_wrap #(
   // Buffer; the wipe of the control block has priority on the engine write port, as in the top module
   m_vlsit_dsig_buf #(
     .PARA_BUF_BYTES (PARA_BUF_BYTES),
-    .PARA_AXI_DW    (PARA_AXI_DW)
+    .PARA_AXI_DW    (PARA_AXI_DW),
+    .PARA_PIPE      (PARA_PIPE)
   ) u_buf (
     .i_clk_core       (i_clk_core),
     .i_rst_n_core     (i_rst_n_core),

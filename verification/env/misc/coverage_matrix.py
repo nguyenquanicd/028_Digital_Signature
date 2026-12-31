@@ -59,12 +59,12 @@ TOP_KCD, TOP_KXD = top('top_ec', '_fkcd', 22), top('top_ec', '_fkxd', 21)
 AXI = unit('axi', '_final', r'tb_axi: 10562 checks, 0 failed')
 REV18 = (S + 'top_rev_fr18/run.log', r'check off: AxPROT has no effect\s+status 00000000 err 00000000[^\n]*\s+RESULT: PASS')
 REV18A = (S + 'top_rev_fr18a/run.log', r'check off: AxPROT has no effect\s+status 00000000 err 00000000[^\n]*\s+RESULT: PASS')
-KEY = unit('key_rng', '_final', r'tb_key_rng: 2211 checks, 0 failed')
+KEY = unit('key_rng', '_final', r'tb_key_rng: 2232 checks, 0 failed')
 DRBG = unit('rng_drbg', '_final', r'tb_rng_drbg: 38 checks, 0 failed')
 KATF = unit('rng_drbg', '_katfail', r'tb_rng_drbg: 6 checks, 0 failed')
 HFEED = unit('hfeed', '_final', r'hfeed: 500 vectors, 0 failed, \d+ stops')
 HSEQ = unit('hseq', '_final', r'hseq: \d+ vectors, 0 failed')
-PARAMS = (S + 'final_params.txt', r'run_params: 13 legal, 43 illegal, 46 hash core sets, 0 failed\s+RESULT: PASS')
+PARAMS = (S + 'final_params.txt', r'run_params: 14 legal, 45 illegal, 46 hash core sets, 0 failed\s+RESULT: PASS')
 
 
 ROWS = [
@@ -97,7 +97,7 @@ ROWS = [
     ('REQ-SEC-004', 'Key agreement with the masking (blinded scalar of ECDH, random projective factor of X25519 and X448)',
      'tb_ec ecdh, xdh, ctkex with PARA_EN_DPA_EC; tb_top_ec ecdh and xdh with Hash_DRBG', 'results unchanged with the random pool',
      'OpenSSL 3.6, RFC 7748', [ec('ecdh', 'ec_final_dpa'), ec('xdh', 'ec_final_dpa'), TOP_KCD, TOP_KXD]),
-    ('REQ-SEC-008, DEC-055', 'Wipe of the shared secret by the clear command (saved algorithm and offset; after abort, error, another operation, abort of the wipe)',
+    ('REQ-SEC-008, DEC-055', 'Wipe of the shared secret by the clear command (saved algorithm and offset; after abort, error, another operation; an abort does not stop the wipe, DEC-086)',
      'phase 1 T20 (kex build, three builds); tb_ec scrub vectors (6); tb_top_ec: after every key agreement the result area read through the AXI4 port is zero',
      'wipe run starts only when a secret is pending, with operation 5, the saved algorithm and result offset; area zero and the bytes after it unchanged',
      'section 10.2, DEC-055', [KEX_P1, KEX_P1A, KEX_P1S, ec('ecdh'), ec('xdh'), TOP_KC, TOP_KX]),
@@ -140,13 +140,13 @@ ROWS = [
      'section 10.5', [P1, TOP_SYS]),
     ('REQ-IF-006', 'Protection check of the AXI4 port', 'tb_axi (all AxPROT values, both channels), tb_top_if, tb_top_rev 18', 'SLVERR, no byte written, zero data; secret equal to RFC 7748',
      'DEC-077', [AXI, REV18, REV18A]),
-    ('REQ-PARAM-001/002', 'Illegal parameter combinations stop elaboration; PARA_MUL_W values', 'run_params.py (43 illegal, 13 legal, 46 hash core sets)',
+    ('REQ-PARAM-001/002', 'Illegal parameter combinations stop elaboration; PARA_MUL_W values', 'run_params.py (45 illegal, 14 legal, 46 hash core sets)',
      'the error module of each rule; no error for the legal builds', 'section 8', [PARAMS]),
     ('REQ-REG-001..003', 'Enable bits, lock, version', 'phase 1 T01, T04, T12; tb_top_err', 'register values, algdis, lockv',
      'section 11, DEC-034', [P1, TOP_ERR]),
     ('REQ-RESET-001/002', 'Reset values; reset during an operation', 'phase 1 T10 (models), tb_top_sys (real Ed25519 signing)',
      'idle, no result, key store and engine registers zero, counters 0', 'section 10.1', [P1, TOP_SYS]),
-    ('REQ-SEC-001', 'Key port and write-only key registers', 'tb_key_rng (2211, with PARA_KEY_SRC 0, 1 and 2), tb_top_ec (key port and registers in turn)',
+    ('REQ-SEC-001', 'Key port and write-only key registers', 'tb_key_rng (2232, with PARA_KEY_SRC 0, 1 and 2), tb_top_ec (key port and registers in turn)',
      'key words, time-out, registers read 0', 'section 10.2, ASM-017', [KEY, TOP_EC_Q]),
     ('REQ-SEC-002', 'Time independent of secrets; invalid points rejected', 'tb_ec ct (30, +CT) plain and blinded; rejection vectors',
      'equal cycle count per curve and operation for d = 1, n - 1, random and k = 1, n - 1, random; results by textbook group law',
@@ -186,17 +186,23 @@ ROWS = [
      [unit('hseq', '_pipe', r'hseq: 493 vectors, 0 failed'), unit('hfeed', '_pipe', r'hfeed: 500 vectors, 0 failed, [1-9]\d* stops'), unit('rng_drbg', '_pipe', r'tb_rng_drbg: 38 checks, 0 failed'),
       unit('rng_drbg', '_katfailp', r'tb_rng_drbg: 6 checks, 0 failed')] +
      [(hbs(s, n)[0].replace('run.log', 'run_pipe.log'), hbs(s, n)[1]) for s, n in (('slh', 56), ('lms', 50), ('xmss', 32), ('prehash', 12), ('rfc8554', 3))] + [top('top_pq', '_fhq', 19), top('top_ec', '_fdp', 26)]),
+    ('DEC-083 (PARA_PIPE 1), DEC-085', 'Control block, buffer, AXI4 port and key block with registered checks and accesses', 'phase 1 (dsig_p1) in 9 runs; tb_axi (10562), tb_key_rng (2232); '
+     'tb_top_sys, tb_top_err; tb_top_rev tests 9, 10, 18 and 19, also with the APB clock at 600/800 of the core clock', 'as with 0; an abort or a clear 0 to 23 cycles after a start leaves no result, no secret and an IP that works', 'as for PARA_PIPE 0',
+     [(S + 'regress/pipe_%s.log' % n, (KEX_P1 if n.startswith('kex') else P1)[1]) for n in ('syn_async1', 'sim_async1_seed1', 'sim_async1_seed2', 'sim_async1_seed3', 'syn_async0',
+      'kex_syn_async1', 'kex_sim_async1_seed1', 'kex_sim_async1_seed2', 'kex_syn_async0')] +
+     [unit('axi', '_pipe', r'tb_axi: 10562 checks, 0 failed'), unit('key_rng', '_pipe', r'tb_key_rng: 2232 checks, 0 failed'), top('top_err', '_frp', 27, 'checks'), top('top_sys', '_fsp', 57, 'checks')] +
+     [(S + 'top_rev_%s/run.log' % n, r'RESULT: PASS') for n in ('fr9pa', 'fr10pa', 'fr18p', 'fr19', 'fr19p', 'fr19pa')]),
     ('Hash stack', 'hseq, hfeed (head, tails, mid)', 'tb_hseq (493 vectors and a SHAKE job of length 0), tb_hfeed (500)', 'digest bytes', 'Python hashlib', [HSEQ, HFEED]),
-    ('Checker strength', 'Defects put back into RTL copies and into the programs of the engine', 'run_mutants.py (24 mutants: M1-M11, M12-M15, M16-M24 in three runs); phase 1 run_mutation.py (55 faults of the control block and buffer)', 'each mutant makes its test fail',
+    ('Checker strength', 'Defects put back into RTL copies and into the programs of the engine', 'run_mutants.py (24 mutants: M1-M11, M12-M15, M16-M24 in three runs); phase 1 run_mutation.py (56 faults of the control block and buffer)', 'each mutant makes its test fail',
      'the defects found during the work', [(S + 'mutants.txt', r'run_mutants: 11 of 11 mutants killed\s+RESULT: PASS'),
       (S + 'mutants_extra.txt', r'run_mutants: 4 of 4 mutants killed\s+RESULT: PASS'),
       (S + 'mutants_kex.txt', r'run_mutants: 9 of 9 mutants killed\s+RESULT: PASS'),
-      (V + '/docs/mutation_report.md', r'Caught 55 of 55\.')]),
+      (V + '/docs/mutation_report.md', r'Caught 56 of 56\.')]),
     ('SVA-002, OP-008 (formal)', 'Hash arbiter: one owner, grant to a requester only, owner keeps the grant, fixed priority, stream isolation',
      'formal/harb.sby (SymbiYosys, k-induction) and a mutant', '28 assertions proven; the re-arbitrating mutant fails',
      'section 10.4', [(S + 'final_formal.txt', r'harb proof: PASS \(k-induction\); mutant: FAIL as required\s+RESULT: PASS')]),
-    ('REQ-PERF-001/002', 'Verification time, signature rate', 'cycle counts of the engine logs (perf.py)', 'limits of REQ-PERF-001 met except the XMSSMT-SHA2 sets with 8 and 12 layers with PARA_PIPE 0; ML-DSA signing reported, not limited (DEC-048)', 'section 13, DEC-048',
-     'OPEN (TBD-034)'),
+    ('REQ-PERF-001/002', 'Verification time, signature rate', 'cycle counts of the engine logs (perf.py)', 'limits of REQ-PERF-001: 50 ms, 120 ms for the XMSS^MT sets with 6 or more layers (DEC-084), and of REQ-PERF-002; ML-DSA signing reported, not limited (DEC-048)', 'section 13, DEC-048, DEC-084',
+     [(V + '/docs/PERF.md', r'Every measured operation meets its limit\.'), hbs('xmss', 32), hbs('xmssmt', 8), hbs('xmssmk', 12)]),
     ('Functional coverage', 'Operation space of the specification: algorithm x operation x outcome, ECDSA curve x hash (DEC-032 pairs), nonce mode, ML-DSA set x form x mode, SLH-DSA set x form, verify-after-sign',
      'func_cover.py over the vectors of the passing engine sets (docs/FUNC_COVERAGE.md)', '187 bins (156 + 31 of the key agreement), every bin hit by at least one vector of a passing set',
      'section 10, DEC-018, DEC-032', [(S + 'func_cover_out.txt', r'func_cover: 187 bins, 0 not hit'), ec('ecdh'), ec('xdh'), ec('sha3'), ec('k256'), ec('p256'), ec('p384'), ec('p521'),

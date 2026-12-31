@@ -88,7 +88,8 @@
       eng_wr_en <= 1'b0; eng_rd_en <= 1'b0;
     end else begin
       eng_done <= 1'b0; eng_err <= 1'b0; eng_wr_en <= 1'b0; eng_rd_en <= 1'b0; eng_wr_strb <= 8'h00;
-      if (w_abort_taken) begin
+      // an abort stops an operation, but not the wipe run (operation 5, DEC-086); the clearing request stops everything
+      if ((w_abort_taken && m_op != 3'd5) || dut.u_ctl.o_zero) begin
         e_state <= 0;
       end else begin
         case (e_state)

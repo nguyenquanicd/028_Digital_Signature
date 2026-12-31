@@ -3,6 +3,9 @@
 // semantics (byte lanes from the address, wstrb, INCR burst, legality rules of the block) is compared
 // with every read and with the final content of the buffer. Prints RESULT: PASS or RESULT: FAIL.
 `timescale 1ns/1ps
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_axi;
 `ifndef TB_NRND
 `define TB_NRND 40
@@ -32,7 +35,7 @@ module tb_axi;
   wire dma_in_req, dma_out_req, err_buserr;
   wire win_addr_we; wire [16:0] win_addr_wdata; wire [31:0] win_rd_data; wire err_ovf, err_busy;
 
-  m_vlsit_dsig_axi #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64), .PARA_AXI_IDW(4), .PARA_AXI_AW(AW)) dut (
+  m_vlsit_dsig_axi #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64), .PARA_AXI_IDW(4), .PARA_AXI_AW(AW), .PARA_PIPE(`TB_PIPE)) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n),
     .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_awid(awid), .i_axi_awaddr(awaddr), .i_axi_awlen(awlen), .i_axi_awsize(awsize), .i_axi_awburst(awburst), .i_axi_awprot(awprot),
     .i_axi_wvalid(wvalid), .o_axi_wready(wready), .i_axi_wdata(wdata), .i_axi_wstrb(wstrb), .i_axi_wlast(wlast),
@@ -44,7 +47,7 @@ module tb_axi;
     .i_protect_en(pen), .i_busy(busy), .i_ctrl_en(ctrl_en), .i_resvld(resvld),
     .o_dma_in_req(dma_in_req), .i_dma_in_ack(dma_in_ack), .o_dma_out_req(dma_out_req), .i_dma_out_ack(dma_out_ack), .o_err_buserr(err_buserr));
 
-  m_vlsit_dsig_buf #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64)) ubuf (
+  m_vlsit_dsig_buf #(.PARA_BUF_BYTES(BUFB), .PARA_AXI_DW(64), .PARA_PIPE(`TB_PIPE)) ubuf (
     .i_clk_core(clk), .i_rst_n_core(rst_n),
     .i_axi_wr_en(b_wr_en), .i_axi_wr_addr(b_wr_addr), .i_axi_wr_data(b_wr_data), .i_axi_wr_strb(b_wr_strb), .o_axi_wr_rej(b_wr_rej), .o_axi_wr_rdy(b_wr_rdy),
     .i_axi_rd_en(b_rd_en), .i_axi_rd_addr(b_rd_addr), .o_axi_rd_data(b_rd_data), .o_axi_rd_valid(b_rd_valid), .o_axi_rd_rej(b_rd_rej),

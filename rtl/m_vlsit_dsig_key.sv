@@ -37,6 +37,10 @@ module m_vlsit_dsig_key #(
   // Parameter values: 0 port, 1 registers, 2 registers if loaded else the port; default is 2.
   // Parameter unit: code
   parameter logic [31:0] PARA_KEY_SRC = 2,
+  // Parameter Description: short combinational paths for a high clock frequency, more cycles.
+  // Parameter values: 0 or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE = 0,
   localparam logic [31:0] LPARA_ALG_ED448 = 3,
   localparam logic [31:0] LPARA_ALG_ED448PH = 4,
   localparam logic [31:0] LPARA_ALG_P384 = 6,
@@ -88,6 +92,7 @@ module m_vlsit_dsig_key #(
   logic          w_use_reg;
   logic          w_use_port;
   logic [25:0]   w_tmo_lim;
+  logic          w_tmo_cmp;
   logic          w_tmo_hit;
   logic [543:0]  w_mask;
 
@@ -134,8 +139,32 @@ module m_vlsit_dsig_key #(
 
   // Timeout limit in clocks: tmo units of 1024 clocks, a value of 0 counts as 1.
   assign w_tmo_lim = {((i_tmo_key == 16'd0) ? 16'd1 : i_tmo_key), 10'd0};
-  assign w_tmo_hit = (reg_tmo_cnt >= w_tmo_lim);
+  // Compare of the clocks without an answer with the limit.
+  assign w_tmo_cmp = (reg_tmo_cnt >= w_tmo_lim);
 
+  // With PARA_PIPE 1 the compare is registered: the timeout comes one clock later. A word that
+  // arrives in the clock of the compare restarts the count, so it also cancels the result.
+  generate
+    if (PARA_PIPE == 32'd0) begin : g_tmo_comb
+      // Single-cycle compare.
+      assign w_tmo_hit = w_tmo_cmp;
+    end else begin : g_tmo_pipe
+      logic reg_tmo_hit;
+
+      // Result of the compare, only while a word is requested and none arrives.
+      always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_tmo
+        if (!i_rst_n_core)
+          reg_tmo_hit <= 1'b0;
+        else
+          reg_tmo_hit <= w_tmo_cmp & ~i_key_valid & (reg_fsm_key_current_state == ENUM_ST_REQ);
+      end
+
+      // Registered compare.
+      assign w_tmo_hit = reg_tmo_hit;
+    end
+  endgenerate
+
+  // Outputs: the request and the end pulses follow the state, the key and its empty flag the store.
   assign o_key_req = (reg_fsm_key_current_state == ENUM_ST_REQ);
   assign o_key_idx = reg_cnt;
   assign o_done    = (reg_fsm_key_current_state == ENUM_ST_DONE);

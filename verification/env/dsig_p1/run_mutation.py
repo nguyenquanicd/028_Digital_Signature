@@ -34,21 +34,21 @@ BUF = 'm_vlsit_dsig_buf.sv'
 M = [
     ('M01', CTL, "w_alg_valid & ~(PARA_CAP_ALG[w_alg_idx5] & w_alg_act16[reg_run_alg])",
      "w_alg_valid & ~PARA_CAP_ALG[w_alg_idx5]", 'REQ-REG-001 effective enable bit ignored'),
-    ('M02', CTL, "      5'b01???: w_chk_flag = LPARA_ERRF_OPUNS[11:0];\n      5'b001??: w_chk_flag = LPARA_ERRF_BADLEN[11:0];",
-     "      5'b0?1??: w_chk_flag = LPARA_ERRF_BADLEN[11:0];\n      5'b01???: w_chk_flag = LPARA_ERRF_OPUNS[11:0];", 'DEC-038 priority of the checks'),
+    ('M02', CTL, "      5'b01???: w_chk_flag_dec = LPARA_ERRF_OPUNS[11:0];\n      5'b001??: w_chk_flag_dec = LPARA_ERRF_BADLEN[11:0];",
+     "      5'b0?1??: w_chk_flag_dec = LPARA_ERRF_BADLEN[11:0];\n      5'b01???: w_chk_flag_dec = LPARA_ERRF_OPUNS[11:0];", 'DEC-038 priority of the checks'),
     ('M03', CTL, "if (w_is_ecdsa & (w_is_sign | w_is_vrfy) & (w_dig_len < w_min_len))",
      "if (w_is_ecdsa & (w_is_sign | w_is_vrfy) & (w_dig_len <= w_min_len))", 'DEC-032 curve and hash pairing'),
     ('M04', CTL, "({28'd0, reg_run_hsslvl} > LPARA_HSS_MAX)", "({28'd0, reg_run_hsslvl} >= LPARA_HSS_MAX)", 'ERR-003 HSS level count 1 to 8'),
-    ('M05', CTL, "(w_msg_end > {2'b00, PARA_BUF_BYTES})", "(w_msg_end >= {2'b00, PARA_BUF_BYTES})", 'ERR-006 region fits the buffer'),
+    ('M05', CTL, "(w_msg_end_stg > {2'b00, PARA_BUF_BYTES})", "(w_msg_end_stg >= {2'b00, PARA_BUF_BYTES})", 'ERR-006 region fits the buffer'),
     ('M06', CTL, "((PARA_ECDSA_NONCE == LPARA_NONCE_CSR) & ~reg_run_nonce[0]))) |", "((PARA_ECDSA_NONCE == LPARA_NONCE_CSR)))) |", 'DEC-031 random nonce only when selected'),
     ('M07', CTL, "LPARA_ERRF_VASMIS[11:0]) != 12'd0)) ? LPARA_ALM_FAULT[2:0]", "LPARA_ERRF_VASMIS[11:0] & 12'd0) != 12'd0)) ? LPARA_ALM_FAULT[2:0]", 'ERR-010 mismatch sets the fault alarm'),
-    ('M08', CTL, "(reg_fsm_ctl_current_state == ENUM_ST_CHECK) & w_chk_ok & (reg_cnt_ops != 32'hFFFFFFFF)",
-     "(reg_fsm_ctl_current_state == ENUM_ST_CHECK) & (reg_cnt_ops != 32'hFFFFFFFF)", 'DEC-033 cnt_ops counts accepted starts'),
-    ('M09', CTL, "        if (~reg_log_locked) begin\n          if ((reg_fsm_ctl_current_state == ENUM_ST_CHECK)", "        if (1'b1) begin\n          if ((reg_fsm_ctl_current_state == ENUM_ST_CHECK)", 'REQ-SEC-006 log lock freezes the counters'),
+    ('M08', CTL, "w_chk_pass & (reg_cnt_ops != 32'hFFFFFFFF)",
+     "(reg_fsm_ctl_current_state == ENUM_ST_CHECK) & w_chk_last & (reg_cnt_ops != 32'hFFFFFFFF)", 'DEC-033 cnt_ops counts accepted starts'),
+    ('M09', CTL, "        if (~reg_log_locked) begin\n          if (w_chk_pass", "        if (1'b1) begin\n          if (w_chk_pass", 'REQ-SEC-006 log lock freezes the counters'),
     ('M10', CTL, "(w_lock_viol ? LPARA_ALM_LOCKV[2:0] : 3'd0);", "3'd0;", 'ERR-011 lock violation sets the alarm'),
     ('M11', CTL, "LPARA_POL_ED:   w_sigok_nxt = w_ed_nxt;", "LPARA_POL_ED:   w_sigok_nxt = w_ml_nxt;", 'DEC-030 hybrid policy Ed25519 valid'),
-    ('M12', CTL, "casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en & ~reg_scrub})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;",
-     "casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en & ~reg_scrub})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 abort clears the secrets'),
+    ('M12', CTL, "casez ({w_run_abort, i_eng_err, i_eng_done, w_vas_en & ~reg_scrub})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;",
+     "casez ({w_run_abort, i_eng_err, i_eng_done, w_vas_en & ~reg_scrub})\n          4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 abort clears the secrets'),
     ('M13', CTL, "      o_eng_start[0] = w_ec_group | w_scr_sel;\n      o_eng_start[1] = w_is_mldsa & ~w_scr_sel;", "      o_eng_start[0] = w_ec_group | w_scr_sel | w_is_mldsa;\n      o_eng_start[1] = 1'b0;", 'section 14.2 engine group of ML-DSA'),
     ('M14', CTL, "        if (w_clr_exit)\n          w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", "        w_fsm_ctl_nxt_state = ENUM_ST_IDLE;", 'REQ-SEC-005 CLEAR waits for the cleared level'),
     ('M15', CTL, "          4'b01??: w_fsm_ctl_nxt_state = ENUM_ST_ERR;\n          4'b0011: w_fsm_ctl_nxt_state = ENUM_ST_RNG;",
@@ -103,11 +103,12 @@ M = [
     # corrections of the review of 2026-12-23 (DEC-058 to DEC-061); M49 runs in the build with TB_CAP_KEX 0x1A0
     ('M49', CTL, "assign w_f_kexpend = w_is_kex & reg_kex_pend;", "assign w_f_kexpend = 1'b0;", 'DEC-061 second key agreement before the clear'),
     ('M50', CTL, "assign w_wipe_set  = w_vas_en & ~reg_scrub &", "assign w_wipe_set  = 1'b0 &", 'DEC-058 the unverified signature is erased'),
-    ('M51', CTL, "assign w_wipe_last = (w_wipe_end >= w_res_end);", "assign w_wipe_last = 1'b1;", 'DEC-058 every word of the signature is erased'),
-    ('M52', CTL, "(w_is_vrfy & (w_sig_end > PARA_BUF_BYTES))", "1'b0", 'DEC-060 signature region'),
-    ('M53', CTL, "((w_is_vrfy | w_is_kex) & (w_pk_end > PARA_BUF_BYTES))", "((w_is_vrfy | w_is_kex) & (w_pk_end >= PARA_BUF_BYTES))", 'DEC-060 public-key region, exact limit'),
-    ('M54', CTL, "(~w_is_vrfy & (w_res_end > PARA_BUF_BYTES))", "(w_is_sign & (w_res_end > PARA_BUF_BYTES))", 'DEC-060 result region of the key generation'),
+    ('M51', CTL, "assign w_wipe_last = (w_wipe_end >= w_res_end_stg);", "assign w_wipe_last = 1'b1;", 'DEC-058 every word of the signature is erased'),
+    ('M52', CTL, "(w_is_vrfy & (w_sig_end_stg > PARA_BUF_BYTES))", "1'b0", 'DEC-060 signature region'),
+    ('M53', CTL, "((w_is_vrfy | w_is_kex) & (w_pk_end_stg > PARA_BUF_BYTES))", "((w_is_vrfy | w_is_kex) & (w_pk_end_stg >= PARA_BUF_BYTES))", 'DEC-060 public-key region, exact limit'),
+    ('M54', CTL, "(~w_is_vrfy & (w_res_end_stg > PARA_BUF_BYTES))", "(w_is_sign & (w_res_end_stg > PARA_BUF_BYTES))", 'DEC-060 result region of the key generation'),
     ('M55', CTL, "assign w_res_ev   = w_clr_exit & reg_res_pend & ~w_clr_req;", "assign w_res_ev   = (reg_fsm_ctl_current_state == ENUM_ST_RESULT);", 'DEC-059 the result flags rise with the fall of busy'),
+    ('M56', CTL, "assign w_run_abort = i_cmd_abort & ~reg_scrub;", "assign w_run_abort = i_cmd_abort;", 'DEC-086 an abort does not stop the wipe'),
 ]
 
 
@@ -131,7 +132,7 @@ def make_copy(mid, fname, old, new, n):
             lines.append(os.path.normpath(os.path.join(RTL, s)).replace('\\', '/'))
     open(os.path.join(d, 'filelist.f'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     out = os.path.join(MUT, mid, 'tb.vvp')
-    kx = ['-DTB_CAP_KEX=416'] if re.match(r'^M4[1-9]$', mid) else []         # the key-agreement mutants run in the build that has it
+    kx = ['-DTB_CAP_KEX=416'] if re.match(r'^M(4[1-9]|56)$', mid) else []         # the key-agreement mutants run in the build that has it
     cmd = ['iverilog', '-g2012', '-DVLSIT_SYNTHESIS', '-DCSR_ASYNC=1'] + kx + ['-s', 'tb_dsig_p1', '-I', HERE, '-I', MODELS, '-I', TESTS,
            '-o', out, '-f', os.path.join(d, 'filelist.f')]
     cmd += [os.path.join(HERE, f) for f in ('dsig_p1_wrap.sv', 'dsig_apb_assert.sv', 'dsig_p1_assert.sv', 'dsig_wf_probe.sv')]

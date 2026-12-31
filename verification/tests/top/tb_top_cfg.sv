@@ -11,6 +11,9 @@
 //   (tb_top_rev_vec.svh). The counters are preset with force (2^32 operations cannot be simulated); the counting itself is not forced.
 // Target defects: lost address bit, register bit without storage, counter that wraps. Replay: run_unit.py top_cfg +SEED=<n>.
 `timescale 1ns/1ps
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_top_cfg;
   `include "tb_top_rev_vec.svh"
   reg clk = 0; always #5 clk = ~clk;
@@ -20,7 +23,7 @@ module tb_top_cfg;
   m_vlsit_dsig_top #(
     .PARA_EN_ED25519(1), .PARA_EN_ECDSA_P256(1), .PARA_OP_KGEN(32'h21), .PARA_OP_SIGN(32'h21), .PARA_OP_VRFY(32'h21), .PARA_BUF_BYTES(65536),
     .PARA_EN_AXI(0), .PARA_AXI_AW(17), .PARA_EN_DMA(0), .PARA_EN_WIN(1), .PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(1), .PARA_ECDSA_NONCE(1),
-    .PARA_EN_VAS(0), .PARA_EN_LOG(1), .PARA_EN_LOCK(0), .PARA_CSR_ASYNC(0)
+    .PARA_EN_VAS(0), .PARA_EN_LOG(1), .PARA_EN_LOCK(0), .PARA_CSR_ASYNC(0), .PARA_PIPE(`TB_PIPE)
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(clk), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF), .i_apb_pprot(3'd0),
@@ -49,7 +52,7 @@ module tb_top_cfg;
   task key(input [543:0] k); integer w; begin for (w = 0; w < 17; w = w + 1) apb_w(16'h100 + 4*w, k[32*w +: 32]); end endtask
   task go(input [31:0] op, input [31:0] lm, input [16:0] om, input [16:0] os, input [16:0] op_, input [16:0] ores); begin
     apb_w(16'h050, op); apb_w(16'h058, lm); apb_w(16'h05C, 0); apb_w(16'h060, om); apb_w(16'h064, os); apb_w(16'h068, op_); apb_w(16'h06C, ores); apb_w(16'h070, 1);
-    cyc = 0; sts = 1; while (sts[0] && cyc < 900000) begin repeat (20) @(posedge clk); cyc = cyc + 20; apb_r(16'h074, sts); end apb_r(16'h078, err); check(cyc < 900000, "operation ends"); end endtask
+    cyc = 0; sts = 1; while (sts[0] && cyc < (`TB_PIPE == 1 ? 7200000 : 900000)) begin repeat (20) @(posedge clk); cyc = cyc + 20; apb_r(16'h074, sts); end apb_r(16'h078, err); check(!sts[0], "operation ends"); end endtask
   task clr; begin apb_w(16'h070, 4); repeat (60) @(posedge clk); end endtask
 
   initial begin

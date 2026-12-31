@@ -1,6 +1,9 @@
 // tb_key_rng.sv - directed test of m_vlsit_dsig_key and m_vlsit_dsig_rng (specification: FEAT-015, OP-007,
 // REQ-SEC-001, REQ-SEC-005, REQ-SEC-007). Self-checking; prints RESULT: PASS or RESULT: FAIL.
 `timescale 1ns/1ps
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_key_rng;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
@@ -9,28 +12,28 @@ module tb_key_rng;
   reg k_start = 0; reg [3:0] k_alg = 0; reg [15:0] k_tmo = 1;
   wire k_done, k_tmo_o, k_req; wire [4:0] k_idx; reg k_valid = 0; reg [31:0] k_data = 0;
   reg [543:0] k_reg = 0; wire [543:0] k_key; wire k_cleared;
-  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2)) ukey (
+  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_PIPE(`TB_PIPE)) ukey (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
     .o_done(k_done), .o_tmo(k_tmo_o), .o_key_req(k_req), .o_key_idx(k_idx), .i_key_valid(k_valid), .i_key_data(k_data),
     .i_key_reg(k_reg), .o_key(k_key), .o_cleared(k_cleared));
   // the fixed sources with both sources built (PARA_KEY_SRC 0: port, 1: registers; section 8, DEC-051), same inputs
   wire p_done, p_req; wire [4:0] p_idx; wire [543:0] p_key;
   wire g_done, g_req; wire [4:0] g_idx; wire [543:0] g_key;
-  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(0)) ukey_p (
+  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(0), .PARA_PIPE(`TB_PIPE)) ukey_p (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
     .o_done(p_done), .o_tmo(), .o_key_req(p_req), .o_key_idx(p_idx), .i_key_valid(k_valid), .i_key_data(k_data),
     .i_key_reg(k_reg), .o_key(p_key), .o_cleared());
-  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(1)) ukey_g (
+  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(1), .PARA_PIPE(`TB_PIPE)) ukey_g (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
     .o_done(g_done), .o_tmo(), .o_key_req(g_req), .o_key_idx(g_idx), .i_key_valid(k_valid), .i_key_data(k_data),
     .i_key_reg(k_reg), .o_key(g_key), .o_cleared());
   // builds with one source only (PARA_EN_KEYREG 0, PARA_EN_KEYIF 0): PARA_KEY_SRC asks for the source that is not built and is ignored
   wire po_done, po_req, ro_done, ro_req, po_tmo; wire [4:0] po_idx; wire [543:0] po_key, ro_key; wire po_clr, ro_clr;
-  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(0), .PARA_KEY_SRC(1)) ukey_po (
+  m_vlsit_dsig_key #(.PARA_EN_KEYIF(1), .PARA_EN_KEYREG(0), .PARA_KEY_SRC(1), .PARA_PIPE(`TB_PIPE)) ukey_po (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
     .o_done(po_done), .o_tmo(po_tmo), .o_key_req(po_req), .o_key_idx(po_idx), .i_key_valid(k_valid), .i_key_data(k_data),
     .i_key_reg(k_reg), .o_key(po_key), .o_cleared(po_clr));
-  m_vlsit_dsig_key #(.PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(0)) ukey_ro (
+  m_vlsit_dsig_key #(.PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(0), .PARA_PIPE(`TB_PIPE)) ukey_ro (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clr(clr), .i_start(k_start), .i_run_alg(k_alg), .i_tmo_key(k_tmo),
     .o_done(ro_done), .o_tmo(), .o_key_req(ro_req), .o_key_idx(), .i_key_valid(k_valid), .i_key_data(k_data),
     .i_key_reg(k_reg), .o_key(ro_key), .o_cleared(ro_clr));
@@ -131,6 +134,21 @@ module tb_key_rng;
     for (t = 0; t < 1200; t = t + 1) begin @(posedge clk); #1 if (k_tmo_o) pulses = pulses + 1; end
     check(pulses == 1, "key partial: one o_tmo pulse");
     check(k_key == 544'd0, "key partial: store cleared by the timeout");
+    // 3b. the first word arrives around the limit of 1024 clocks: either it is taken and the load goes on with word 1, without a late
+    // timeout, or the timeout ends the load, the store is empty and the word is dropped. Never both. Both results must occur.
+    begin : g_edge
+      integer ntake, ntmo; ntake = 0; ntmo = 0;
+      for (i = 1015; i < 1035; i = i + 1) begin
+        @(posedge clk); #1 k_start = 1; @(posedge clk); #1 k_start = 0; pulses = 0;
+        for (t = 0; t < i; t = t + 1) begin @(posedge clk); #1 if (k_tmo_o) pulses = pulses + 1; end
+        k_data = 32'hC0DE_0001; k_valid = 1; @(posedge clk); #1 k_valid = 0; if (k_tmo_o) pulses = pulses + 1;
+        for (t = 0; t < 20; t = t + 1) begin @(posedge clk); #1 if (k_tmo_o) pulses = pulses + 1; end
+        check((pulses == 0 && k_req && k_idx == 1 && k_key[31:0] == 32'hC0DE_0001) || (pulses == 1 && !k_req && k_cleared), "key at the limit: taken or timeout, not both");
+        if (pulses == 0) ntake = ntake + 1; else ntmo = ntmo + 1;
+        pulse_clr;
+      end
+      check(ntake > 5 && ntmo > 5, "key at the limit: both sides reached");
+    end
     // 4. random pool
     rng_run(0, 3);
     check(r_done, "rng: o_done after 24 words");

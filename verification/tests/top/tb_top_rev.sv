@@ -14,11 +14,18 @@
 `else
   `define WINP 1
 `endif
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_top_rev;
   `include "tb_top_rev_vec.svh"
   reg clk = 0; always #5 clk = ~clk;
 `ifdef CFG_ACSR
+`ifdef CFG_A600
+  reg aclk = 0; always #6.667 aclk = ~aclk;   // the ratio of 800 MHz and 600 MHz (DEC-085)
+`else
   reg aclk = 0; always #17 aclk = ~aclk;
+`endif
   `define PCK aclk
   `define ACSR 1
 `else
@@ -55,7 +62,7 @@ module tb_top_rev;
     .PARA_EN_ED25519(1), .PARA_EN_ECDSA_P256(1), .PARA_EN_MLDSA44(0), .PARA_EN_MLDSA65(0), .PARA_ECDSA_NONCE(2), .PARA_EN_VAS(`VASP), .PARA_OP_KEX(32'h021),
 `endif
     .PARA_OP_KGEN(AM), .PARA_OP_SIGN(AM), .PARA_OP_VRFY(AM), .PARA_EN_PURE(1), .PARA_EN_PREHASH(1), .PARA_BUF_BYTES(BUF),
-    .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(`WINP), .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_CSR_ASYNC(`ACSR), .PARA_RNG_SRC(RSRC)
+    .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(`WINP), .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_KEY_SRC(2), .PARA_CSR_ASYNC(`ACSR), .PARA_RNG_SRC(RSRC), .PARA_PIPE(`TB_PIPE)
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(`PCK), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF), .i_apb_pprot(3'd0),
@@ -91,7 +98,8 @@ module tb_top_rev;
     apb_w(16'h040, 1); apb_w(16'h044, AM); apb_w(16'h0AC, 32'h0001_0001); apb_w(16'h080, 7); end endtask
   task start(input [31:0] op, input integer lm, input integer om, input integer os, input integer op_, input integer ores); begin
     apb_w(16'h050, op); apb_w(16'h058, lm); apb_w(16'h05C, 0); apb_w(16'h060, om); apb_w(16'h064, os); apb_w(16'h068, op_); apb_w(16'h06C, ores); apb_w(16'h070, 1); end endtask
-  task fin(input integer mx); begin cyc = 0; sts = 1; while (sts[0] && cyc < mx) begin repeat (50) @(posedge clk); cyc = cyc+50; apb_r(16'h074, sts); end
+  // the limit is for PARA_PIPE 0; with 1 an operation takes up to 7.5 times the cycles
+  task fin(input integer mx); begin cyc = 0; sts = 1; while (sts[0] && cyc < (`TB_PIPE == 1 ? 8 * mx : mx)) begin repeat (50) @(posedge clk); cyc = cyc+50; apb_r(16'h074, sts); end
     apb_r(16'h078, err); $display("    status %08x err %08x busy=%0b resvld=%0b sigok=%0b", sts, err, sts[0], sts[8], sts[9]); end endtask
   task clr; begin apb_w(16'h070, 4); fin(100000); end endtask
 
@@ -248,8 +256,9 @@ module tb_top_rev;
   // operation runs, the same followed by an abort in the same register, and a sweep of the clear over the end of an
   // agreement, alone and followed by a start. Oracle: the secret reads zero when busy falls, no result, no done event. The monitor
   // checks the first cycle with busy 0 after the clear command: the wipe must be over (no gap in busy). Replay: +T=10.
-  reg mon = 0, early = 0; integer ndone = 0, nout = 0, nwait = 0, nstart = 0, nacc = 0, len;
-  always @(posedge clk) begin
+  reg mon = 0, early = 0, cut = 0; integer ncut = 0; integer ndone = 0, nout = 0, nwait = 0, nstart = 0, nacc = 0, len;
+  always @(posedge clk) begin   // cut: an abort in the wipe run
+    if (dut.w_cmd_abort && dut.u_ctl.reg_scrub && dut.u_ctl.reg_kex_pend && !dut.u_ctl.i_eng_done) begin cut <= 1; ncut <= ncut + 1; end
     if (dut.w_cmd_clr) mon <= 1; else if (mon && !dut.w_sts_busy) begin mon <= 0; if (dut.u_ctl.reg_kex_pend) early <= 1; end
     if (dut.w_irq_raw_set[0]) ndone <= ndone + 1; if (dma_out_req) nout <= nout + 1;
     if (dut.w_sts_busy && dut.u_ctl.reg_fsm_ctl_current_state == 0) begin nwait <= nwait + 1; if (dut.w_cmd_start) nstart <= nstart + 1; end
@@ -260,7 +269,16 @@ module tb_top_rev;
     $display("PB-07 clear command written while busy"); reset; wr(512, 4, X_U); early = 0;
     key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); repeat (2000) @(posedge clk); ndone = 0; nout = 0; apb_w(16'h070, 4); gone("clear in the middle of an agreement: secret wiped when busy falls");
     req(ndone == 0 && r[0] == 0 && !irq, "the cleared operation gives no done event"); req(nout == 0, "and no DMA output request"); clr; early = 0;
-    key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); cyc = 0; while (!dut.w_ec_wr_en && cyc < 300000) begin @(posedge clk); cyc = cyc+1; end ctl(cyc < 300000, "secret is being written"); apb_w(16'h070, 4); apb_w(16'h070, 2); gone("clear, then an abort in the same register: the clear is not lost"); clr; early = 0;
+    key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); repeat (2000) @(posedge clk); apb_w(16'h070, 4); apb_w(16'h070, 2);
+    gone("clear, then an abort in the middle of an agreement: the clear is not lost"); req(!cut, "that abort ended the agreement, not the wipe"); clr; early = 0; cut = 0;
+    // Close to the end the agreement can end between the two commands. The abort then comes in the wipe, which it does not stop (DEC-086).
+    key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); cyc = 0; while (!dut.w_ec_wr_en && cyc < (`TB_PIPE == 1 ? 2400000 : 300000)) begin @(posedge clk); cyc = cyc+1; end ctl(dut.w_ec_wr_en, "secret is being written"); apb_w(16'h070, 4); apb_w(16'h070, 2); gone("clear, then an abort in the same register: the clear is not lost");
+    $display("    the abort came %0s", cut ? "in the wipe" : "in the agreement");
+    clr; early = 0; ncut = 0;
+    for (k = 0; k < 12; k = k+1) begin   // a finished agreement, the clear, then an abort at growing distances through the wipe
+      key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); fin(900000); apb_w(16'h070, 4); repeat (k) @(posedge clk); apb_w(16'h070, 2);
+      gone("an abort in the wipe of the shared secret does not stop it"); req(err == 0 && !dut.u_ctl.reg_kex_pend, "no error, nothing left to wipe"); early = 0; end
+    $display("    aborts in the wipe: %0d", ncut); ctl(ncut >= (`ACSR ? 1 : 3), "aborts came in the wipe"); clr; early = 0; cut = 0;
     key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); len = 0; while (dut.w_sts_busy) begin @(posedge clk); #1; len = len+1; end clr; early = 0; nwait = 0; nstart = 0;
     for (k = 0; k < 48; k = k+1) begin   // the command reaches the control block from before to after the last cycle of the agreement
       key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); repeat (len - (`ACSR ? 48 : 16) + (k % 24) * (`ACSR ? 2 : 1)) @(posedge clk); apb_w(16'h070, 4); nacc = 0; if (k >= 24) apb_w(16'h070, 1); repeat (8) @(posedge clk);
@@ -379,6 +397,26 @@ module tb_top_rev;
     axp = 2; @(posedge clk); #1 awvalid = 1; awaddr = 768; awlen = 0; @(posedge clk); while (!awready) @(posedge clk); #1 awvalid = 0; wvalid = 1; wlast = 1; wdata = 64'h55; @(posedge clk); while (!wready) @(posedge clk); #1 wvalid = 0; wlast = 0;
     while (!bvalid) @(posedge clk); req(bresp == 2, "a non-secure write gives SLVERR"); @(posedge clk); axp = 0; rdx(768, 4, x); req(x[255:0] == X_S, "and changes no byte"); apb_w(16'h078, 32'hFFF);
     clr; ctl(err == 0, "clear"); prot = 0; reset; wr(512, 4, X_U); key_vec = X_K; start(X_OP, 0, 0, 256, 512, 768); fin(900000); axp = 2; rdx(768, 4, x); ctl(slverr == 0 && x[255:0] == X_S, "check off: AxPROT has no effect"); axp = 0; clr; end endtask
+
+  // Plan step 4: an abort or a clear command at every distance from the start command. Risk: high, with PARA_PIPE 1 ENUM_ST_CHECK lasts 10
+  // cycles and a command bit is consumed when it is seen, so an abort in the check could get lost. Flow: signing, then the command 0 to 23
+  // cycles after the end of the start write; then a complete operation. The clears are sent to a key agreement, which is shorter and leaves a
+  // secret if a clear is lost. Oracle: abort: busy falls soon, no result, no error; clear: the operation ends without a result and the
+  // secret reads zero; RFC 8032 for the operation after it. Replay: +T=19.
+  integer nchk, dl, gap, gmn; always @(posedge clk) begin   // gmn: fewest core cycles from a start command to the next command
+    if (dut.u_ctl.reg_fsm_ctl_current_state == 1 && (dut.w_cmd_abort || dut.w_cmd_clr)) nchk = nchk + 1;
+    if (dut.w_cmd_start) gap = 0; else gap = gap + 1; if ((dut.w_cmd_abort || dut.w_cmd_clr) && gap < gmn) gmn = gap; end
+  task t19; begin
+    $display("Abort and clear at every distance from the start"); reset; wr(0, 8, V_EM); wr(512, 4, X_U); nchk = 0; gap = 0; gmn = 1000000;
+    for (k = 0; k < 2; k = k+1) for (dl = 0; dl < 24; dl = dl+1) begin
+      key_vec = k == 0 ? V_SD : X_K; start(k == 0 ? ED_S : X_OP, k == 0 ? 64 : 0, 0, 256, 512, 768); repeat (dl) @(posedge clk); apb_w(16'h070, k == 0 ? 2 : 4);
+      if (k == 0) begin repeat (300) @(posedge clk); apb_r(16'h074, sts); apb_r(16'h078, err); req(sts == 0 && err == 0, "abort: idle, no result, no error"); end
+      else begin fin(900000); rdx(768, 4, x); req(sts == 0 && err == 0 && slverr == 0 && x[255:0] == 0, "clear: no result, the secret is wiped"); end
+    end
+    $display("    commands in ENUM_ST_CHECK: %0d, fewest cycles from a start to the next command: %0d", nchk, gmn);
+    // with the asynchronous APB port the next write waits for the acknowledge of the start, so it cannot come within the check
+    if (`TB_PIPE == 1 && !`ACSR) ctl(nchk >= 4, "commands seen in ENUM_ST_CHECK"); if (`TB_PIPE == 1 && `ACSR) ctl(gmn > 10 && gmn < 40, "the next command comes right after ENUM_ST_CHECK");
+    key_vec = V_SD; start(ED_S, 64, 0, 256, 512, 768); fin(900000); rdx(768, 8, x); ctl(sts[8] && err == 0 && x[511:0] == V_ES, "the next signature equals RFC 8032"); clr; end endtask
 `else
   integer lat_b, w;
   task t6; begin
@@ -399,7 +437,7 @@ module tb_top_rev;
 `ifdef CFG_LAT
     t6;
 `else
-    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; 12: t12; 13: t13; 14: t14; 15: t15; 16: t16; 17: t17; 18: t18; default: ; endcase
+    case (T) 1: t1; 2: t2; 3: t3; 4: t4; 5: t5; 7: t7; 8: t8; 9: t9; 10: t10; 11: t11; 12: t12; 13: t13; 14: t14; 15: t15; 16: t16; 17: t17; 18: t18; 19: t19; default: ; endcase
 `endif
     if (nctl != 0) $display("RESULT: FAIL (%0d control checks failed)", nctl); else if (nbug != 0) $display("RESULT: FAIL (%0d requirement checks failed)", nbug); else $display("RESULT: PASS");
     $finish; end

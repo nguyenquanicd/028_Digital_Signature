@@ -21,7 +21,7 @@
   );
 
   dsig_p1_assert #(
-    .PARA_BUF_BYTES (P_BUF_BYTES), .PARA_MASK_EC (P_EN_DPA_EC[0]), .PARA_MASK_PQ (P_EN_DPA_PQ[0])
+    .PARA_PIPE (P_PIPE), .PARA_BUF_BYTES (P_BUF_BYTES), .PARA_MASK_EC (P_EN_DPA_EC[0]), .PARA_MASK_PQ (P_EN_DPA_PQ[0])
   ) u_core_chk (
     .i_clk            (clk_core),
     .i_rstn           (rst_n_core),

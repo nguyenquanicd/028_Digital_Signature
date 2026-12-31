@@ -4,7 +4,7 @@ holds the fields: i alg slhmode lmstype lmots hsslvl xmss len_msg len_ctx off_ms
 Expected results: SLH-DSA signatures are made by OpenSSL 3.5 or later (independent); LMS/HSS and XMSS/XMSS^MT signatures are
 made by the signers of lms_ref.py and xmss_ref.py (self-made, see the notes there); corrupted inputs must be rejected.
 slhmode = slh | form << 4 | hash << 6 (form 1: HashSLH-DSA, the message is the digest PH(M), hash = dsig_op.hash).
-Usage: python gen_hbs_vec.py <dir> <set>   (sets: quick, slh, lms, xmss, prehash, place, rfc8554)"""
+Usage: python gen_hbs_vec.py <dir> <set>   (sets: quick, slh, lms, xmss, xmssmt, xmssmk, prehash, place, rfc8554)"""
 import os
 import subprocess
 import sys
@@ -15,7 +15,7 @@ import slh_ref as S
 import lms_ref as L
 import xmss_ref as X
 
-OPENSSL = os.environ.get('OPENSSL', 'tools/msys64/usr/bin/openssl.exe')
+OPENSSL = os.environ.get('OPENSSL', 'C:/Users/PC/Tools/msys64/usr/bin/openssl.exe')
 OFF_MSG, OFF_PK, OFF_SIG = 0, 2048, 4096
 
 
@@ -91,7 +91,8 @@ def lms_vecs(cases):
     return out
 
 
-def xmss_vecs(sets):
+def xmss_vecs(sets, short=False):
+    """short: only the valid vector and the corrupted signature of each set."""
     out = []
     for idx in sets:
         x = X.Xmss(idx)
@@ -100,6 +101,8 @@ def xmss_vecs(sets):
         nm = X.SETS[idx]['name']
         out.append(V(nm + ' valid', 14, msg, sig, pk, 1, xmss=idx))
         out.append(V(nm + ' corrupted signature', 14, msg, flip(sig, len(sig) // 2, 8), pk, 0, xmss=idx))
+        if short:
+            continue
         out.append(V(nm + ' wrong message', 14, msg + b'!', sig, pk, 0, xmss=idx))
         out.append(V(nm + ' wrong root', 14, msg, sig, flip(pk, 6, 1), 0, xmss=idx))
     return out
@@ -167,6 +170,10 @@ def build(name):
         return lms_vecs([(0, 3, 1), (0, 3, 2), (0, 2, 1), (0, 1, 3), (0, 0, 1), (5, 7, 1), (10, 11, 2), (15, 14, 1), (6, 6, 1), (11, 10, 2)])
     if name == 'xmss':
         return xmss_vecs([14, 15, 12, 20, 26, 0, 6, 7])
+    if name == 'xmssmt':       # the other sets with 6, 8 and 12 layers, SHA-256 (DEC-084)
+        return xmss_vecs([21, 24, 25, 27], True)
+    if name == 'xmssmk':       # the same with SHAKE256
+        return xmss_vecs([36, 37, 40, 41, 42, 43], True)
     if name == 'quick':
         return slh_vecs([0, 6], {0}) + lms_vecs([(0, 3, 1)]) + xmss_vecs([14])
     raise SystemExit('unknown set ' + name)

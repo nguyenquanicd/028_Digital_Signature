@@ -1,5 +1,5 @@
 """Builds tb_hbs once (through run_unit.py) and runs the vector sets of the hash-based engine in parallel processes.
-Usage: python run_hbs.py [set ...]   (sets: quick slh lms xmss; default: slh lms xmss)"""
+Usage: python run_hbs.py [set ...]   (sets: quick slh lms xmss xmssmt xmssmk prehash rfc8554 place; default: slh lms xmss)"""
 import os
 import re
 import subprocess

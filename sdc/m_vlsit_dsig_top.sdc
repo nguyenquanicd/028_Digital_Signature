@@ -9,7 +9,7 @@
 if {![info exists DSIG_CSR_ASYNC]} { set DSIG_CSR_ASYNC 0 }
 # The 800 MHz target is not expected to be met by this RTL revision (section 13, TBD-033): set the period that your flow reaches.
 set T_CORE 1.25     ;# INTEGRATOR: CLK-CORE period in ns (target 800 MHz, DEC-079, section 17.1.1)
-set T_APB  20.0     ;# INTEGRATOR: CLK-APB period in ns in the asynchronous build
+set T_APB  1.667    ;# INTEGRATOR: CLK-APB period in ns in the asynchronous build (target 600 MHz, DEC-085)
 
 # ---------------------------------------------------------------------------------------------------------------- clocks
 create_clock -name CLK_CORE -period $T_CORE [get_ports i_clk_core]

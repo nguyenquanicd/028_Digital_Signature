@@ -44,6 +44,10 @@ module m_vlsit_dsig_buf #(
   // Parameter values: must equal the offset of dsig_win_rd in the CSR workbook; default is 0x98.
   // Parameter unit: byte
   parameter logic [31:0] PARA_WIN_RD_OFF = 32'h98,
+  // Parameter Description: short combinational paths for a high clock frequency, more cycles.
+  // Parameter values: 0 or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE = 0,
   localparam logic [31:0] LPARA_LANES = PARA_AXI_DW / 8,
   localparam logic [31:0] LPARA_DEPTH = PARA_BUF_BYTES / LPARA_LANES,
   localparam logic [31:0] LPARA_ADDR_W = $clog2(LPARA_DEPTH),
@@ -125,6 +129,13 @@ module m_vlsit_dsig_buf #(
   logic [127:0]            w_mem_rd_pad;
   logic [31:0]             w_win_sel_data;
   logic [7:0]              w_lane_rd [LPARA_LANES-1:0];
+  logic                    w_mem_we;
+  logic [LPARA_ADDR_W-1:0] w_mem_waddr;
+  logic [PARA_AXI_DW-1:0]  w_mem_wdata;
+  logic [LPARA_LANES-1:0]  w_mem_wstrb;
+  logic [LPARA_ADDR_W-1:0] w_mem_raddr;
+  logic                    w_mem_eng_rd;
+  logic                    w_mem_axi_rd;
 
   logic                    reg_eng_rd_vld;
   logic                    reg_axi_rd_ok;
@@ -229,6 +240,63 @@ module m_vlsit_dsig_buf #(
     endcase
   end
 
+  // Access stage of the memory. With PARA_PIPE 0 the multiplexers drive the memory. With PARA_PIPE 1 the
+  // write port and the read requests of the engines and of the AXI4 block pass a register, so writes
+  // and reads keep their order and the read answer comes one cycle later. The window address is a
+  // register already and goes directly to the read port: the data register of the window keeps its
+  // delay, which a read of the CSR with one clock depends on.
+  generate
+    if (PARA_PIPE == 32'd0) begin : g_acc_comb
+      // Single-cycle access: the multiplexers drive the memory.
+      assign w_mem_we     = w_wr_en;
+      assign w_mem_waddr  = w_wr_addr;
+      assign w_mem_wdata  = w_wr_data;
+      assign w_mem_wstrb  = w_wr_strb;
+      assign w_mem_raddr  = w_rd_addr;
+      assign w_mem_eng_rd = w_sel_eng_rd;
+      assign w_mem_axi_rd = w_sel_axi_rd;
+    end else begin : g_acc_pipe
+      logic                    reg_wr_en;
+      logic [LPARA_ADDR_W-1:0] reg_wr_addr;
+      logic [PARA_AXI_DW-1:0]  reg_wr_data;
+      logic [LPARA_LANES-1:0]  reg_wr_strb;
+      logic [LPARA_ADDR_W-1:0] reg_rd_addr;
+      logic                    reg_eng_rd;
+      logic                    reg_axi_rd;
+
+      // Registered write port and registered read requests.
+      always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_acc
+        if (!i_rst_n_core) begin
+          reg_wr_en   <= 1'b0;
+          reg_wr_addr <= '0;
+          reg_wr_data <= '0;
+          reg_wr_strb <= '0;
+          reg_rd_addr <= '0;
+          reg_eng_rd  <= 1'b0;
+          reg_axi_rd  <= 1'b0;
+        end
+        else begin
+          reg_wr_en   <= w_wr_en;
+          reg_wr_addr <= w_wr_addr;
+          reg_wr_data <= w_wr_data;
+          reg_wr_strb <= w_wr_strb;
+          reg_rd_addr <= w_rd_addr;
+          reg_eng_rd  <= w_sel_eng_rd;
+          reg_axi_rd  <= w_sel_axi_rd;
+        end
+      end
+
+      // Registered access: the memory sees the write port one cycle later.
+      assign w_mem_we     = reg_wr_en;
+      assign w_mem_waddr  = reg_wr_addr;
+      assign w_mem_wdata  = reg_wr_data;
+      assign w_mem_wstrb  = reg_wr_strb;
+      assign w_mem_raddr  = (reg_eng_rd | reg_axi_rd) ? reg_rd_addr : w_win_waddr;
+      assign w_mem_eng_rd = reg_eng_rd;
+      assign w_mem_axi_rd = reg_axi_rd;
+    end
+  endgenerate
+
   // Byte lanes of the buffer: one library RAM wrapper per lane; the lane write enable is the
   // write enable gated by the strobe bit of the lane. The memory has no reset: the content is
   // read only after a write by software or by an engine (SEQ-04).
@@ -239,11 +307,11 @@ module m_vlsit_dsig_buf #(
       .PARA_SFIFO_MEM_USE_MACRO(PARA_BUF_USE_MACRO)
     ) u_lane (
       .i_clk_wr  (i_clk_core),
-      .i_wr_en   (w_wr_en & w_wr_strb[gen_idx]),
-      .i_wr_addr (w_wr_addr),
-      .i_wr_data (w_wr_data[(LPARA_BYTE_W * gen_idx) +: LPARA_BYTE_W]),
+      .i_wr_en   (w_mem_we & w_mem_wstrb[gen_idx]),
+      .i_wr_addr (w_mem_waddr),
+      .i_wr_data (w_mem_wdata[(LPARA_BYTE_W * gen_idx) +: LPARA_BYTE_W]),
       .i_clk_rd  (i_clk_core),
-      .i_rd_addr (w_rd_addr),
+      .i_rd_addr (w_mem_raddr),
       .o_rd_data (w_lane_rd[gen_idx])
     );
 
@@ -273,11 +341,11 @@ module m_vlsit_dsig_buf #(
       reg_win_wr_pend <= 1'b0;
     end
     else begin
-      reg_eng_rd_vld <= w_sel_eng_rd;
-      reg_axi_rd_ok  <= w_sel_axi_rd;
+      reg_eng_rd_vld <= w_mem_eng_rd;
+      reg_axi_rd_ok  <= w_mem_axi_rd;
       reg_axi_rd_rej <= i_busy & i_axi_rd_en;
       reg_axi_wr_rej <= i_busy & i_axi_wr_en;
-      reg_win_sel    <= PARA_EN_WIN[0] & ~(w_sel_eng_rd | w_sel_axi_rd);
+      reg_win_sel    <= PARA_EN_WIN[0] & ~(w_mem_eng_rd | w_mem_axi_rd);
       reg_win_inr    <= w_win_inr;
       reg_win_grp    <= w_win_grp[1:0];
       reg_err_ovf    <= (w_win_wr_ev | w_win_rd_ev) & ~w_win_inr & ~i_busy;

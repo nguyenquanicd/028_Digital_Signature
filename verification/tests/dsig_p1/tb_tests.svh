@@ -1489,8 +1489,11 @@
     end
   endtask
 
+  integer nab = 0;   // aborts taken by the control block while the scrub runs
+  always @(posedge clk_core) if (dut.w_cmd_abort_clr && dut.u_ctl.reg_scrub) nab = nab + 1;
   task t_kex;
     reg [31:0] d;
+    integer ab;
     begin
       if (P_CAP_KEX != 32'd0) begin
         test_begin("TEST-040 REQ-FUNC-013 REQ-SEC-005 key agreement and wipe of the shared secret");
@@ -1532,7 +1535,7 @@
         k_eng_err = 1'b0; k_eng_err_flags = 12'h0;
         clear_counters; cmd_clr;
         scrub_expect(ALG_P256, 17'd192, 1'b0, "");
-        // 7. an abort during the scrub: the secret is still pending, the next clear command scrubs again
+        // 7. an abort during the scrub does not stop it (DEC-086): busy until the scrub has ended, one engine start, nothing pending afterwards
         set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256; run_op;
         k_eng_lat = 300;
         clear_counters;
@@ -1541,11 +1544,33 @@
         apb_r(A_STS, d);
         ck(d[0] === 1'b1, "scrub in progress: busy");
         cmd_abort;
-        cyc(150);
-        apb_expect("abort during the scrub: idle", A_STS, 32'h0);
-        k_eng_lat = 12;
-        clear_counters; cmd_clr;
+        cyc(60);
+        apb_r(A_STS, d);
+        ck(d[0] === 1'b1, "abort during the scrub: still busy, the scrub goes on");
+        cyc(400);
+        apb_expect("abort during the scrub: idle after its end", A_STS, 32'h0);
         scrub_expect(ALG_P256, 17'd256, 1'b0, "");
+        clear_counters; cmd_clr;
+        ck32("abort during the scrub: nothing is pending afterwards", n_eng_start0 + n_eng_start1 + n_eng_start2, 0);
+        // 7b. the same with the abort at every clock from before the start of the scrub to after the end of ENUM_ST_CLEAR
+        k_eng_lat = P_CSR_ASYNC ? 36 : 12;   // the asynchronous port needs more clocks between two writes
+        nab = 0;
+        for (ab = 0; ab < 48; ab = ab + 1) begin
+          set_default_op; o_alg = ALG_P256; o_op = OP_KEX; o_offr = 17'd256; run_op;
+          clear_counters;
+          apb_w(A_CMD, 32'h4);
+          cyc(ab);
+          cmd_abort;
+          cyc(200);
+          apb_expect("abort swept over the scrub: idle, no flag", A_STS, 32'h0);
+          apb_expect("abort swept over the scrub: no error", A_ERR, 32'h0);
+          ck32("abort swept over the scrub: one engine start", n_eng_start0, 1);
+          clear_counters; cmd_clr;
+          ck32("abort swept over the scrub: nothing is pending afterwards", n_eng_start0, 0);
+        end
+        $display("    aborts taken during the scrub: %0d of 48", nab);
+        ck(nab >= 8 && nab < 48, "abort swept over the scrub: some aborts come during it, some after it");
+        k_eng_lat = 12;
         // 8. an algorithm without key agreement is refused with the unsupported-operation flag and starts no wipe
         set_default_op; o_alg = ALG_ED25519; o_op = OP_KEX; run_op;
         clear_counters; cmd_clr;

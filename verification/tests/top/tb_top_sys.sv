@@ -5,6 +5,9 @@
 //   counters (REQ-SEC-006), reset during a signing (REQ-RESET-001, REQ-RESET-002, REQ-SEC-005).
 // The images come from models/top/gen_sys_vec.py (RFC 8032 vector, OpenSSL ML-DSA-44 signature). Plusarg: +DIR=<dir>.
 `timescale 1ns/1ps
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_top_sys;
   reg clk = 0; always #5 clk = ~clk;
   reg rst_n = 0;
@@ -30,7 +33,7 @@ module tb_top_sys;
   m_vlsit_dsig_top #(
     .PARA_EN_ED25519(1), .PARA_EN_MLDSA44(1), .PARA_OP_KGEN(32'h0000_0001), .PARA_OP_SIGN(32'h0000_0001), .PARA_OP_VRFY(32'h0000_0201),
     .PARA_EN_PURE(1), .PARA_EN_PREHASH(1), .PARA_BUF_BYTES(16384), .PARA_EN_AXI(1), .PARA_EN_DMA(1), .PARA_EN_WIN(1),
-    .PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_EN_VAS(1), .PARA_EN_HYBRID(1), .PARA_EN_LOG(1), .PARA_EN_LOCK(1), .PARA_CSR_ASYNC(0)
+    .PARA_EN_KEYIF(0), .PARA_EN_KEYREG(1), .PARA_EN_VAS(1), .PARA_EN_HYBRID(1), .PARA_EN_LOG(1), .PARA_EN_LOCK(1), .PARA_CSR_ASYNC(0), .PARA_PIPE(`TB_PIPE)
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(clk), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF),

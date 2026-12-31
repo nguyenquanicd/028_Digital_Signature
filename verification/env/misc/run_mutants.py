@@ -110,7 +110,7 @@ MUT['M32'] = ('m_vlsit_dsig_ctl.sv', "6'd15, 6'd31: w_len_sig = 18'd5403;", "6'd
 MUT['M33'] = ('m_vlsit_dsig_hseq.sv', "LPARA_M_SK128: begin w_blkb = 8'd168;", "LPARA_M_SK128: begin w_blkb = 8'd136;", None, 'cov:hash_ext/r')
 MUT['M34'] = ('m_vlsit_dsig_bwr.sv', "reg_strb <= reg_strb >> 8;", "reg_strb <= reg_strb >> 7;", None, 'cov:helpers/s5')
 MUT['M35'] = ('m_vlsit_dsig_harb.sv', "if (reg_grant[i] & i_req[i])", "if (i_req[i])", None, 'cov:helpers/s5')
-MUT['M36'] = ('m_vlsit_dsig_ctl.sv', "& w_chk_ok & (reg_cnt_ops != 32'hFFFFFFFF))", "& w_chk_ok)", None, 'cov:top_cfg/s1')
+MUT['M36'] = ('m_vlsit_dsig_ctl.sv', "(w_chk_pass & (reg_cnt_ops != 32'hFFFFFFFF))", "(w_chk_pass)", None, 'cov:top_cfg/s1')
 MUT['M37'] = ('m_vlsit_dsig_axi.sv', "assign o_buf_wr_strb = i_axi_wstrb;", "assign o_buf_wr_strb = {LPARA_LANES{1'b1}};", None, 'cov:axi_wide/r')
 MUT['M38'] = ('m_vlsit_dsig_ctl.sv', "      reg_fsm_ctl_current_state <= ENUM_ST_IDLE;\n", "      reg_fsm_ctl_current_state <= (reg_fsm_ctl_current_state == ENUM_ST_KEY) ? ENUM_ST_KEY : ENUM_ST_IDLE;\n", None, 'cov:top_rev/t8')
 MUT['M39'] = ('csr/m_vlsit_csr_dsig.sv', "w_dsig_version_value[31:16] = i_dsig_version_major;", "w_dsig_version_value[31:16] = {1'b0, i_dsig_version_major[14:0]};", None, 'cov:csr/s1')
@@ -144,7 +144,7 @@ MUT['M63'] = ('m_vlsit_dsig_buf.sv', "assign w_win_wr_ev = PARA_EN_WIN[0] & i_re
 MUT['M64'] = ('m_vlsit_dsig_buf.sv', "reg_win_sel    <= PARA_EN_WIN[0] & ~(", "reg_win_sel    <= ~(", None, 'cov:top_rev_nowin/t13')
 MUT['M65'] = ('m_vlsit_dsig_buf.sv', "assign o_win_addr_we    = ~PARA_EN_WIN[0] | reg_win_wr_pend", "assign o_win_addr_we    = reg_win_wr_pend", None, 'cov:top_rev_nowin/t13')
 # faults in the corrections of PB-12 to PB-15, F-07 and of a start and a clear in one write (2026-12-26)
-MUT['M66'] = ('m_vlsit_dsig_axi.sv', "assign o_buf_wr_en   = w_wbeat & ~reg_wbad & ~reg_wfull;", "assign o_buf_wr_en   = w_wbeat & ~reg_wbad;", None, 'cov:axi/r')
+MUT['M66'] = ('m_vlsit_dsig_axi.sv', "assign o_buf_wr_en   = w_wbeat & ~w_wbad & ~reg_wfull;", "assign o_buf_wr_en   = w_wbeat & ~w_wbad;", None, 'cov:axi/r')
 MUT['M67'] = ('m_vlsit_dsig_axi.sv', "(w_wbeat & (i_axi_wlast != w_wlast_exp))", "(w_wbeat & i_axi_wlast & ~w_wlast_exp)", None, 'cov:axi/r')
 MUT['M68'] = ('m_vlsit_dsig_axi.sv', "(w_wbeat & (i_axi_wlast != w_wlast_exp))", "(w_wbeat & ~i_axi_wlast & w_wlast_exp)", None, 'cov:axi/r')
 MUT['M69'] = ('m_vlsit_dsig_axi.sv', "assign w_wstart = ($bits(w_wstart)'(i_axi_awaddr) >> i_axi_awsize) << i_axi_awsize;", "assign w_wstart = $bits(w_wstart)'(i_axi_awaddr);", None, 'cov:axi/r')
@@ -155,7 +155,8 @@ MUT['M73'] = ('m_vlsit_dsig_ctl.sv', "i_cmd_start & ~w_clr_req;", "i_cmd_start &
 MUT['M74'] = ('m_vlsit_dsig_ctl.sv', "!= ENUM_ST_IDLE) | w_clr_req) & i_cmd_start)", "!= ENUM_ST_IDLE) | reg_clr_pend) & i_cmd_start)", None, 'cov:top_rev/t16')
 MUT['M75'] = ('m_vlsit_dsig_ctl.sv', "if (((w_alg32 <= LPARA_ALG_ED25519CTX) | (w_alg32 == LPARA_ALG_ED448)) & (w_is_sign | w_is_vrfy) &", "if ((w_alg32 == LPARA_ALG_ED448) & (w_is_sign | w_is_vrfy) &", None, 'cov:top_rev/t15')
 MUT['M76'] = ('m_vlsit_dsig_ctl.sv', "(w_alg32 == LPARA_ALG_ED448)) & (w_is_sign | w_is_vrfy) &", "(w_alg32 == LPARA_ALG_ED448)) &", None, 'cov:top_rev/t15')
-MUT['M77'] = ('m_vlsit_dsig_top.sv', ".PARA_EN_KECCAK    (LPARA_EN_KECCAK),", ".PARA_EN_KECCAK    (1),", None, 'cov:top_rev_ed/t17')
+MUT['M77'] = ('m_vlsit_dsig_top.sv', "m_vlsit_dsig_hseq #(\n        .PARA_EN_S256      (LPARA_EN_S256),\n        .PARA_EN_S512      (LPARA_EN_S512),\n        .PARA_EN_KECCAK    (LPARA_EN_KECCAK),",
+              "m_vlsit_dsig_hseq #(\n        .PARA_EN_S256      (LPARA_EN_S256),\n        .PARA_EN_S512      (LPARA_EN_S512),\n        .PARA_EN_KECCAK    (1),", None, 'cov:top_rev_ed/t17')
 # faults in the protection check of the AXI4 port (F-53, DEC-077); M78 and M79 are the RTL before the change for one channel
 MUT['M78'] = ('m_vlsit_dsig_axi.sv', "assign w_wprot_bad = i_protect_en & i_axi_awprot[1];", "assign w_wprot_bad = 1'b0;", None, 'cov:axi/r')
 MUT['M79'] = ('m_vlsit_dsig_axi.sv', "assign w_rprot_bad = i_protect_en & i_axi_arprot[1];", "assign w_rprot_bad = 1'b0;", None, 'cov:axi/r')

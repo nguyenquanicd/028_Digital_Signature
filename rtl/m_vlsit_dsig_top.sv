@@ -1086,7 +1086,8 @@ module m_vlsit_dsig_top #(
     .PARA_LMS_SETS     (PARA_LMS_SETS),
     .PARA_LMOTS_SETS   (PARA_LMOTS_SETS),
     .PARA_XMSS_SETS_LO (PARA_XMSS_SETS_LO),
-    .PARA_XMSS_SETS_HI (PARA_XMSS_SETS_HI)
+    .PARA_XMSS_SETS_HI (PARA_XMSS_SETS_HI),
+    .PARA_PIPE         (PARA_PIPE)
   ) u_ctl (
     .i_clk_core        (i_clk_core),
     .i_rst_n_core      (w_rst_n_core),
@@ -1187,7 +1188,8 @@ module m_vlsit_dsig_top #(
   m_vlsit_dsig_buf #(
     .PARA_BUF_BYTES    (PARA_BUF_BYTES),
     .PARA_AXI_DW       (PARA_AXI_DW),
-    .PARA_EN_WIN       (PARA_EN_WIN)
+    .PARA_EN_WIN       (PARA_EN_WIN),
+    .PARA_PIPE         (PARA_PIPE)
   ) u_buf (
     .i_clk_core        (i_clk_core),
     .i_rst_n_core      (w_rst_n_core),
@@ -1250,7 +1252,8 @@ module m_vlsit_dsig_top #(
     .PARA_BUF_BYTES    (PARA_BUF_BYTES),
     .PARA_AXI_DW       (PARA_AXI_DW),
     .PARA_AXI_IDW      (PARA_AXI_IDW),
-    .PARA_AXI_AW       (PARA_AXI_AW)
+    .PARA_AXI_AW       (PARA_AXI_AW),
+    .PARA_PIPE         (PARA_PIPE)
   ) u_axi (
     .i_clk_core        (i_clk_core),
     .i_rst_n_core      (w_rst_n_core),
@@ -1317,7 +1320,8 @@ module m_vlsit_dsig_top #(
   m_vlsit_dsig_key #(
     .PARA_EN_KEYIF     (PARA_EN_KEYIF),
     .PARA_EN_KEYREG    (PARA_EN_KEYREG),
-    .PARA_KEY_SRC      (PARA_KEY_SRC)
+    .PARA_KEY_SRC      (PARA_KEY_SRC),
+    .PARA_PIPE         (PARA_PIPE)
   ) u_key (
     .i_clk_core        (i_clk_core),
     .i_rst_n_core      (w_rst_n_core),

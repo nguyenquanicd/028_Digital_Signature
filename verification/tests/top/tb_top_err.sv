@@ -2,6 +2,9 @@
 // abort command, the lock of the enable bits and the capability words of the CSR. Each check has its expected value from the
 // specification: dsig_err.keytmo (bit 8), dsig_err.enttmo (bit 7), dsig_err.algdis (bit 0), the result flags and the clearing.
 `timescale 1ns/1ps
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_top_err;
   reg clk = 0; always #5 clk = ~clk;
   reg clk_apb = 0; always #7 clk_apb = ~clk_apb;       // the APB clock is asynchronous to the core clock (PARA_CSR_ASYNC = 1)
@@ -16,7 +19,7 @@ module tb_top_err;
 
   m_vlsit_dsig_top #(
     .PARA_EN_ED25519(1), .PARA_EN_ED25519PH(1), .PARA_EN_ECDSA_P256(1), .PARA_OP_KGEN(32'h20), .PARA_OP_SIGN(32'h24), .PARA_OP_VRFY(32'h24), .PARA_BUF_BYTES(1024), .PARA_EN_AXI(1),
-    .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(0), .PARA_ECDSA_NONCE(2), .PARA_EN_VAS(0), .PARA_EN_LOG(1), .PARA_EN_LOCK(1), .PARA_CSR_ASYNC(1)
+    .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(0), .PARA_ECDSA_NONCE(2), .PARA_EN_VAS(0), .PARA_EN_LOG(1), .PARA_EN_LOCK(1), .PARA_CSR_ASYNC(1), .PARA_PIPE(`TB_PIPE)
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(clk_apb), .i_rst_n_apb(rst_n & rst_apb_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF), .i_apb_pprot(3'd0),

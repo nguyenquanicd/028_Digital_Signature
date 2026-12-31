@@ -16,6 +16,9 @@
 // Oracle      : byte model and rules of the sections above. Target fault: run_mutants.py M41, M42.
 // Replay      : python env/misc/run_codecov.py --builds top_if      Plusarg: +SEED=<n>
 `timescale 1ns/1ps
+`ifndef TB_PIPE
+  `define TB_PIPE 0
+`endif
 module tb_top_if;
   `include "tb_top_rev_vec.svh"
   reg clk = 0; always #5 clk = ~clk;
@@ -31,7 +34,7 @@ module tb_top_if;
     .PARA_EN_ECDSA_P521(1), .PARA_EN_ECDSA_K256(1), .PARA_EN_MLDSA44(1), .PARA_EN_MLDSA65(1), .PARA_EN_MLDSA87(1), .PARA_EN_SLHDSA(1), .PARA_SLHDSA_SETS(32'hFFF),
     .PARA_EN_LMS(1), .PARA_LMS_SETS(32'hFFFFF), .PARA_LMOTS_SETS(32'hFFFF), .PARA_EN_XMSS(1), .PARA_XMSS_SETS_LO(32'hFFFF_FFFF), .PARA_XMSS_SETS_HI(32'hFFF),
     .PARA_OP_KGEN(EC | 32'hE00), .PARA_OP_SIGN(EC | 32'hE00), .PARA_OP_VRFY(ALL), .PARA_OP_KEX(32'h1E9), .PARA_BUF_BYTES(65536), .PARA_EN_AXI(1), .PARA_AXI_AW(17), .PARA_EN_DMA(1), .PARA_EN_WIN(1),
-    .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_EN_LOG(1), .PARA_EN_LOCK(1), .PARA_CSR_ASYNC(0)
+    .PARA_EN_KEYIF(1), .PARA_EN_KEYREG(1), .PARA_EN_LOG(1), .PARA_EN_LOCK(1), .PARA_CSR_ASYNC(0), .PARA_PIPE(`TB_PIPE)
   ) dut (
     .i_clk_core(clk), .i_rst_n_core(rst_n), .i_clk_apb(clk), .i_rst_n_apb(rst_n),
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata), .i_apb_pstrb(pstrb), .i_apb_pprot(pprot),

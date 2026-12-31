@@ -55,6 +55,10 @@ def wave1():
     subprocess.run([PY, V + '/models/hash/gen_hseq_vec.py', S + '/hseq_final.txt'], check=True)
     subprocess.run([PY, V + '/models/rng/gen_drbg_vec.py', S + '/drbg_vec.txt'], check=True)
     jobs = [job('p1', [PY, 'env/dsig_p1/run_regress.py', '--n', '200', '--seeds', '1,2,3'], ivl),
+            # PARA_PIPE 1 (DEC-083): control block, buffer, AXI4 port, key block; APB clock with the ratio 600 MHz to 800 MHz (DEC-085)
+            job('p1_pipe', [PY, 'env/dsig_p1/run_regress.py', '--n', '200', '--seeds', '1,2,3', '--pipe'], ivl),
+            job('axi_pipe', [PY, 'env/misc/run_unit.py', 'axi'], {'UNIT_TAG': '_pipe', 'UNIT_DEFS': '-DTB_PIPE=1'}),
+            job('key_rng_pipe', [PY, 'env/misc/run_unit.py', 'key_rng'], {'UNIT_TAG': '_pipe', 'UNIT_DEFS': '-DTB_PIPE=1'}),
             job('hfeed', [PY, 'env/misc/run_unit.py', 'hfeed', '+VEC=' + S + '/hfeed_final.txt'], {'UNIT_TAG': '_final'}),
             job('hseq', [PY, 'env/misc/run_unit.py', 'hseq', '+VEC=' + S + '/hseq_final.txt'], {'UNIT_TAG': '_final'}),
             # PARA_PIPE 1 (DEC-083): the hash path; +STALL stops the streams in random cycles
@@ -103,9 +107,9 @@ def wave3():
     # PARA_PIPE 1 of the lattice engine (DEC-083): the same vectors with the execution in several short cycles
     rc = wait([job('lat_pipe', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_pipe', 'LAT_SET_TAG': '_pipe', 'UNIT_DEFS': '-DTB_PIPE=1 -DTB_HPIPE'}),
                job('lat_pipe_dpa', [PY, 'env/lat/run_lat.py', 'all', 'prehash'], {'UNIT_TAG': '_pipe_dpa', 'LAT_SET_TAG': '_pipe_dpa', 'UNIT_DEFS': '-DTB_PIPE=1 -DTB_HPIPE -DTB_DPA=1'})])
-    rc |= wait([job('hbs_pipe', [PY, 'env/hbs/run_hbs.py', 'slh', 'lms', 'xmss', 'prehash', 'rfc8554'], {'HBS_PIPE': '1'})])
+    rc |= wait([job('hbs_pipe', [PY, 'env/hbs/run_hbs.py', 'slh', 'lms', 'xmss', 'xmssmt', 'xmssmk', 'prehash', 'rfc8554'], {'HBS_PIPE': '1'})])
     return rc | wait([job('lat', [PY, 'env/lat/run_lat.py', 'all', 'prehash', 'hedged'], {'UNIT_TAG': '_final'}),
-                 job('hbs', [PY, 'env/hbs/run_hbs.py', 'slh', 'lms', 'xmss', 'prehash', 'rfc8554'], {'UNIT_TAG': '_final'}),
+                 job('hbs', [PY, 'env/hbs/run_hbs.py', 'slh', 'lms', 'xmss', 'xmssmt', 'xmssmk', 'prehash', 'rfc8554'], {'UNIT_TAG': '_final'}),
                  job('lat_dpa', [PY, 'env/lat/run_lat.py', 'all', 'prehash'], {'UNIT_TAG': '_dpa', 'LAT_SET_TAG': '_dpa', 'UNIT_DEFS': '-DTB_DPA=1'})])
 
 
@@ -160,6 +164,14 @@ def wave4():
             ('top_rev_17', [PY, t, 'top_rev', '+T=17'], {'UNIT_TAG': '_fr17', 'UNIT_DEFS': '-DCFG_ED'}),
             ('top_rev_18', [PY, t, 'top_rev', '+T=18'], {'UNIT_TAG': '_fr18'}),
             ('top_rev_18a', [PY, t, 'top_rev', '+T=18'], {'UNIT_TAG': '_fr18a', 'UNIT_DEFS': '-DCFG_ACSR'}),
+            ('top_rev_19', [PY, t, 'top_rev', '+T=19'], {'UNIT_TAG': '_fr19'}),
+            ('top_rev_19p', [PY, t, 'top_rev', '+T=19'], {'UNIT_TAG': '_fr19p', 'UNIT_DEFS': '-DTB_PIPE=1'}),
+            ('top_rev_19pa', [PY, t, 'top_rev', '+T=19'], {'UNIT_TAG': '_fr19pa', 'UNIT_DEFS': '-DTB_PIPE=1 -DCFG_ACSR -DCFG_A600'}),
+            ('top_rev_9pa', [PY, t, 'top_rev', '+T=9'], {'UNIT_TAG': '_fr9pa', 'UNIT_DEFS': '-DTB_PIPE=1 -DCFG_ACSR -DCFG_A600'}),
+            ('top_rev_10pa', [PY, t, 'top_rev', '+T=10'], {'UNIT_TAG': '_fr10pa', 'UNIT_DEFS': '-DTB_PIPE=1 -DCFG_ACSR -DCFG_A600'}),
+            ('top_rev_18p', [PY, t, 'top_rev', '+T=18'], {'UNIT_TAG': '_fr18p', 'UNIT_DEFS': '-DTB_PIPE=1'}),
+            ('top_err_pipe', [PY, t, 'top_err'], {'UNIT_TAG': '_frp', 'UNIT_DEFS': '-DTB_PIPE=1'}),
+            ('top_sys_pipe', [PY, t, 'top_sys', '+DIR=' + S + '/sys'], {'UNIT_TAG': '_fsp', 'UNIT_DEFS': '-DTB_PIPE=1'}),
             ('axi_aw32', [PY, t, 'axi'], {'UNIT_TAG': '_aw32', 'UNIT_DEFS': '-DTB_AW=32'}),
             ('top_err', [PY, t, 'top_err'], {'UNIT_TAG': '_fr'}),
             ('top_sys', [PY, t, 'top_sys', '+DIR=' + S + '/sys'], {'UNIT_TAG': '_fs'})]

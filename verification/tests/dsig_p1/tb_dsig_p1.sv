@@ -57,6 +57,13 @@
 `ifndef TB_XMLO
 `define TB_XMLO 32'h00000001
 `endif
+`ifndef TB_PIPE
+`define TB_PIPE 0
+`endif
+// Clock period of the APB in the asynchronous build, ns (core clock 10 ns); 13.333 is the ratio 800 MHz to 600 MHz (DEC-085)
+`ifndef TB_TAPB
+`define TB_TAPB 17.0
+`endif
 `ifndef TB_XMHI
 `define TB_XMHI 32'h000
 `endif
@@ -87,6 +94,7 @@ module tb_dsig_p1;
   localparam logic [31:0] P_LMOTS_SETS  = `TB_LMOTS;
   localparam logic [31:0] P_XMSS_LO     = `TB_XMLO;
   localparam logic [31:0] P_XMSS_HI     = `TB_XMHI;
+  localparam logic [31:0] P_PIPE        = `TB_PIPE;
 
   // Register offsets (workbook VLSIT_DIGITAL_SIGNATURE_CSR.xlsx, section 11.1)
   localparam [15:0] A_VERSION = 16'h000, A_CAP_ALG = 16'h004, A_CAP_KGEN = 16'h008,
@@ -125,7 +133,7 @@ module tb_dsig_p1;
   reg  rst_n_core;
   reg  rst_n_apb;
   real t_core = 10.0;
-  real t_apb  = 17.0;
+  real t_apb  = `TB_TAPB;
   integer seed;
   integer n_rand;
 
@@ -200,7 +208,8 @@ module tb_dsig_p1;
     .PARA_LMS_SETS     (P_LMS_SETS),
     .PARA_LMOTS_SETS   (P_LMOTS_SETS),
     .PARA_XMSS_SETS_LO (P_XMSS_LO),
-    .PARA_XMSS_SETS_HI (P_XMSS_HI)
+    .PARA_XMSS_SETS_HI (P_XMSS_HI),
+    .PARA_PIPE         (P_PIPE)
   ) dut (
     .i_clk_apb        (clk_apb),
     .i_rst_n_apb      (rst_n_apb),

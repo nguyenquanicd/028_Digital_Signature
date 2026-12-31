@@ -7,6 +7,7 @@
 `timescale 1ns/1ps
 
 module dsig_p1_assert #(
+  parameter logic [31:0] PARA_PIPE = 0,   // 1: ENUM_ST_CHECK lasts up to 10 clocks and takes an abort (specification 10.1)
   parameter integer PARA_BUF_BYTES = 1024,
   parameter logic   PARA_MASK_EC   = 1'b0,   // the elliptic-curve engine is masked (PARA_EN_DPA_EC)
   parameter logic   PARA_MASK_PQ   = 1'b0    // the lattice engine is masked (PARA_EN_DPA_PQ)
@@ -74,6 +75,7 @@ module dsig_p1_assert #(
   reg        r_cmd_clr_clr;
   reg        r_clr_wait, r_clr_wait_d;   // a clear command arrived while an operation ran and is not taken yet (DEC-067)
   reg        inflight;           // an engine run was started and has not ended
+  integer    chk_cnt = 0;        // clocks spent in ENUM_ST_CHECK before this one
   integer    clr_cnt;            // clocks spent in ENUM_ST_CLEAR
   integer    eng_rd_pend;        // clocks since an engine read request without data
   integer    bus_rd_pend;
@@ -132,7 +134,8 @@ module dsig_p1_assert #(
       // Legal transitions of the control FSM
       case (r_state)
         S_IDLE:   ok_trans = (i_state == S_IDLE) | (i_state == S_CHECK) | (i_state == S_CLEAR) | (i_state == S_RUN);
-        S_CHECK:  ok_trans = (i_state == S_KEY) | (i_state == S_RNG) | (i_state == S_RUN) | (i_state == S_ERR);
+        S_CHECK:  ok_trans = (i_state == S_KEY) | (i_state == S_RNG) | (i_state == S_RUN) | (i_state == S_ERR) |
+                             (PARA_PIPE[0] & ((i_state == S_CLEAR) | ((i_state == S_CHECK) & (chk_cnt < 9))));
         S_KEY:    ok_trans = (i_state == S_KEY) | (i_state == S_RNG) | (i_state == S_RUN) | (i_state == S_ERR) |
                              (i_state == S_CLEAR);
         S_RNG:    ok_trans = (i_state == S_RNG) | (i_state == S_RUN) | (i_state == S_ERR) | (i_state == S_CLEAR);
@@ -192,6 +195,7 @@ module dsig_p1_assert #(
       if (|i_eng_start) inflight <= 1'b1;
       else if ((i_state == S_IDLE) | (i_state == S_CLEAR) | (i_state == S_RESULT) | (i_state == S_ERR) | (i_state == S_VAS))
         inflight <= 1'b0;
+      chk_cnt <= ((i_state == S_CHECK) & (r_state == S_CHECK)) ? chk_cnt + 1 : 0;
       if (i_state != S_CLEAR) clr_cnt <= 0; else if (!i_wipe_en) clr_cnt <= clr_cnt + 1;
       if (i_eng_rd_en) eng_rd_pend <= 1;
       else if (eng_rd_pend > 0) begin

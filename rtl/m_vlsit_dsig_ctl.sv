@@ -109,6 +109,10 @@ module m_vlsit_dsig_ctl #(
   // Parameter values: bits 11:0 used; default is 0x000.
   // Parameter unit: none
   parameter logic [31:0] PARA_XMSS_SETS_HI = 32'h000,
+  // Parameter Description: short combinational paths for a high clock frequency, more cycles.
+  // Parameter values: 0 or 1; default is 0.
+  // Parameter unit: none
+  parameter logic [31:0] PARA_PIPE = 0,
   // Algorithm indices of dsig_op.alg (section 10.2 and the CSR workbook)
   localparam logic [31:0] LPARA_ALG_ED25519 = 0,
   localparam logic [31:0] LPARA_ALG_ED25519CTX = 1,
@@ -169,6 +173,8 @@ module m_vlsit_dsig_ctl #(
   localparam logic [31:0] LPARA_SLH_N = 12,
   localparam logic [31:0] LPARA_LMS_N = 20,
   localparam logic [31:0] LPARA_XMSS_N = 44,
+  // Last cycle of ENUM_ST_CHECK with PARA_PIPE 1: one cycle per register stage of the checks
+  localparam logic [31:0] LPARA_CHK_LAST = 9,
   // Word address width of the buffer (64-bit words)
   localparam logic [31:0] LPARA_WA = $clog2(PARA_BUF_BYTES / 8)
 ) (
@@ -332,6 +338,7 @@ module m_vlsit_dsig_ctl #(
   logic              w_is_sign;
   logic              w_is_kex;
   logic              w_scrub_now;
+  logic              w_run_abort;
   logic              w_scr_sel;
   logic              w_run_ent;
   logic              w_kex_set;
@@ -350,6 +357,31 @@ module m_vlsit_dsig_ctl #(
   logic [31:0]       w_sig_end;
   logic [31:0]       w_pk_end;
   logic [31:0]       w_res_end;
+  logic              w_ec_group_dec;
+  logic              w_is_ecdsa_dec;
+  logic              w_is_mldsa_dec;
+  logic              w_is_hbs_dec;
+  logic              w_is_hbs;
+  logic              w_lms_n24;
+  logic              w_lms_n24_stg;
+  logic [17:0]       w_ots_stg;
+  logic [17:0]       w_node_stg;
+  logic [17:0]       w_hss_sum_stg;
+  logic [17:0]       w_len_sig_stg;
+  logic [17:0]       w_len_pk_stg;
+  logic [17:0]       w_len_res_stg;
+  logic [33:0]       w_msg_lo;
+  logic [33:0]       w_msg_lo_stg;
+  logic [33:0]       w_msg_end_stg;
+  logic [31:0]       w_sig_end_stg;
+  logic [31:0]       w_pk_end_stg;
+  logic [31:0]       w_res_end_stg;
+  logic [4:0]        w_fail;
+  logic [4:0]        w_fail_stg;
+  logic              w_chk_ok_dec;
+  logic [11:0]       w_chk_flag_dec;
+  logic              w_chk_last;
+  logic              w_chk_abort;
   logic              w_f_kexpend;
   logic              w_wipe_set;
   logic              w_wipe_last;
@@ -357,6 +389,7 @@ module m_vlsit_dsig_ctl #(
   logic [31:0]       w_wipe_end;
   logic              w_clr_exit;
   logic              w_res_ev;
+  logic              w_chk_pass;
   logic              w_clr_req;
   logic              w_chk_ok;
   logic [11:0]       w_chk_flag;
@@ -364,6 +397,7 @@ module m_vlsit_dsig_ctl #(
   logic [31:0]       w_min_len;
   logic [33:0]       w_msg_end;
   logic              w_uses_ctx;
+  logic              w_uses_ctx_dec;
   logic              w_det;
   logic              w_needs_key;
   logic              w_needs_rng;
@@ -438,10 +472,11 @@ module m_vlsit_dsig_ctl #(
   assign w_op32  = {30'd0, reg_run_op};
 
   // Algorithm classes of the snapshot: group of the engine, ECDSA, ML-DSA, operation.
-  assign w_ec_group = (w_alg32 <= LPARA_ALG_K256);
+  assign w_ec_group_dec = (w_alg32 <= LPARA_ALG_K256);
   assign w_alg_act16 = {1'b0, reg_alg_act};
-  assign w_is_ecdsa = (w_alg32 >= LPARA_ALG_P256) & (w_alg32 <= LPARA_ALG_K256);
-  assign w_is_mldsa = (w_alg32 >= LPARA_ALG_MLDSA44) & (w_alg32 <= LPARA_ALG_MLDSA87);
+  assign w_is_ecdsa_dec = (w_alg32 >= LPARA_ALG_P256) & (w_alg32 <= LPARA_ALG_K256);
+  assign w_is_mldsa_dec = (w_alg32 >= LPARA_ALG_MLDSA44) & (w_alg32 <= LPARA_ALG_MLDSA87);
+  assign w_is_hbs_dec = (w_alg32 >= LPARA_ALG_SLHDSA) & (w_alg32 <= LPARA_ALG_XMSS);
   assign w_is_vrfy  = (w_op32 == LPARA_OP_VRFY);
   assign w_is_sign  = (w_op32 == LPARA_OP_SIGN);
   assign w_is_kex   = (w_op32 == LPARA_OP_KEX);
@@ -584,7 +619,10 @@ module m_vlsit_dsig_ctl #(
   end
 
   // One HSS level: LMS signature and LMS public key; the last level has no public key.
-  assign w_hss_lvl_len = w_ots_len + w_hss_node + 18'd8;
+  assign w_hss_lvl_len = w_ots_stg + w_node_stg + 18'd8;
+
+  // LMS types 5 to 9 and 15 to 19 have n = 24, the others n = 32: the public key has 52 or 60 bytes.
+  assign w_lms_n24 = ((reg_run_lmstype >= 5'd5) & (reg_run_lmstype <= 5'd9)) | (reg_run_lmstype >= 5'd15);
 
   // Signature and public-key bytes of the algorithm and parameter set (section 10.2). The checks
   // before this one reject the codes that are reserved or not built.
@@ -634,12 +672,9 @@ module m_vlsit_dsig_ctl #(
         endcase
       end
       LPARA_ALG_LMS: begin
-        // types 5 to 9 and 15 to 19 have n = 24, the others n = 32
-        if (((reg_run_lmstype >= 5'd5) & (reg_run_lmstype <= 5'd9)) | (reg_run_lmstype >= 5'd15))
-          w_len_pk = 18'd52;
-        else
-          w_len_pk = 18'd60;
-        w_len_sig = (w_hss_lvl_len * {14'd0, reg_run_hsslvl}) + 18'd8 - w_len_pk;
+        // all levels, plus the 8 bytes of the level count and the message number, less one public key
+        w_len_pk  = w_lms_n24 ? 18'd52 : 18'd60;
+        w_len_sig = w_hss_sum_stg + 18'd8 - (w_lms_n24_stg ? 18'd52 : 18'd60);
       end
       LPARA_ALG_XMSS: begin
         case (reg_run_xmss)
@@ -682,9 +717,9 @@ module m_vlsit_dsig_ctl #(
 
   // Result bytes: signature, public key, or the shared secret (one coordinate; 56 bytes for X448).
   always_comb begin : p_com_res_len
-    w_len_res = w_len_pk;
+    w_len_res = w_len_pk_stg;
     if (w_is_sign)
-      w_len_res = w_len_sig;
+      w_len_res = w_len_sig_stg;
     else if (w_is_kex) begin
       case (w_alg32)
         LPARA_ALG_ED448: w_len_res = 18'd56;
@@ -699,33 +734,188 @@ module m_vlsit_dsig_ctl #(
   // message or digest, the signature and public key of a verification, the peer key of a key
   // agreement, and the result of the other operations.
   // The context of the algorithms that use one lies right after the message (ASM-020).
-  assign w_uses_ctx = ((w_alg32 >= LPARA_ALG_ED25519CTX) & (w_alg32 <= LPARA_ALG_ED448PH)) | w_is_mldsa | (w_alg32 == LPARA_ALG_SLHDSA);
-  assign w_msg_end  = {2'b00, reg_run_len_msg} + {17'd0, reg_run_off_msg} + (w_uses_ctx ? {26'd0, reg_run_len_ctx} : 34'd0);
-  assign w_sig_end  = {15'd0, reg_run_off_sig} + {14'd0, w_len_sig};
-  assign w_pk_end   = {15'd0, reg_run_off_pk} + {14'd0, w_len_pk};
-  assign w_res_end  = {15'd0, reg_run_off_res} + {14'd0, w_len_res};
-  assign w_f_bufovf = (w_msg_end > {2'b00, PARA_BUF_BYTES}) |
-                      (w_is_vrfy & (w_sig_end > PARA_BUF_BYTES)) |
-                      ((w_is_vrfy | w_is_kex) & (w_pk_end > PARA_BUF_BYTES)) |
-                      (~w_is_vrfy & (w_res_end > PARA_BUF_BYTES));
+  assign w_uses_ctx_dec = ((w_alg32 >= LPARA_ALG_ED25519CTX) & (w_alg32 <= LPARA_ALG_ED448PH)) | w_is_mldsa | (w_alg32 == LPARA_ALG_SLHDSA);
+  assign w_msg_lo   = {2'b00, reg_run_len_msg} + {17'd0, reg_run_off_msg};
+  assign w_msg_end  = w_msg_lo_stg + (w_uses_ctx ? {26'd0, reg_run_len_ctx} : 34'd0);
+  assign w_sig_end  = {15'd0, reg_run_off_sig} + {14'd0, w_len_sig_stg};
+  assign w_pk_end   = {15'd0, reg_run_off_pk} + {14'd0, w_len_pk_stg};
+  assign w_res_end  = {15'd0, reg_run_off_res} + {14'd0, w_len_res_stg};
+  assign w_f_bufovf = (w_msg_end_stg > {2'b00, PARA_BUF_BYTES}) |
+                      (w_is_vrfy & (w_sig_end_stg > PARA_BUF_BYTES)) |
+                      ((w_is_vrfy | w_is_kex) & (w_pk_end_stg > PARA_BUF_BYTES)) |
+                      (~w_is_vrfy & (w_res_end_stg > PARA_BUF_BYTES));
 
   // Check 5, shared secret pending: a second key agreement is refused until the clear command has
   // wiped the first secret, because the control block keeps one result offset for the wipe.
   assign w_f_kexpend = w_is_kex & reg_kex_pend;
 
-  // Check result: the first failing check gives its flag; the order is the order of section 10.1.
+  // Failing checks in the order of section 10.1, the first check in the highest bit.
+  assign w_fail = {w_f_algdis, w_f_opuns, w_f_badlen, w_f_bufovf, w_f_kexpend};
+
+  // Check result: the first failing check gives its flag.
   always_comb begin : p_com_chk
-    w_chk_ok   = 1'b0;
-    w_chk_flag = 12'd0;
-    casez ({w_f_algdis, w_f_opuns, w_f_badlen, w_f_bufovf, w_f_kexpend})
-      5'b1????: w_chk_flag = LPARA_ERRF_ALGDIS[11:0];
-      5'b01???: w_chk_flag = LPARA_ERRF_OPUNS[11:0];
-      5'b001??: w_chk_flag = LPARA_ERRF_BADLEN[11:0];
-      5'b0001?: w_chk_flag = LPARA_ERRF_BUFOVF[11:0];
-      5'b00001: w_chk_flag = LPARA_ERRF_BUSYCMD[11:0];
-      default: w_chk_ok = 1'b1;
+    w_chk_ok_dec   = 1'b0;
+    w_chk_flag_dec = 12'd0;
+    casez (w_fail_stg)
+      5'b1????: w_chk_flag_dec = LPARA_ERRF_ALGDIS[11:0];
+      5'b01???: w_chk_flag_dec = LPARA_ERRF_OPUNS[11:0];
+      5'b001??: w_chk_flag_dec = LPARA_ERRF_BADLEN[11:0];
+      5'b0001?: w_chk_flag_dec = LPARA_ERRF_BUFOVF[11:0];
+      5'b00001: w_chk_flag_dec = LPARA_ERRF_BUSYCMD[11:0];
+      default: w_chk_ok_dec = 1'b1;
     endcase
   end
+
+  // Register stages of the checks. With PARA_PIPE 0 there is none and ENUM_ST_CHECK lasts one cycle.
+  // With PARA_PIPE 1 the results pass, one stage per cycle, through: classes and table values, bytes of
+  // one HSS level, two partial products, bytes of all levels, signature and key length, result length,
+  // end addresses, failing checks, decision. The operation snapshot is stable from the first cycle of
+  // ENUM_ST_CHECK to the end of the operation, so the stages need no enable, and the end address of the
+  // result stays valid for the wipe. The state lasts until the decision is there; an abort command ends
+  // it, because the command bit is consumed in the cycle in which it is seen.
+  generate
+    if (PARA_PIPE == 32'd0) begin : g_chk_comb
+      // Single-cycle checks: every stage is a wire.
+      assign w_ec_group    = w_ec_group_dec;
+      assign w_is_ecdsa    = w_is_ecdsa_dec;
+      assign w_is_mldsa    = w_is_mldsa_dec;
+      assign w_is_hbs      = w_is_hbs_dec;
+      assign w_uses_ctx    = w_uses_ctx_dec;
+      assign w_lms_n24_stg = w_lms_n24;
+      assign w_ots_stg     = w_ots_len;
+      assign w_node_stg    = w_hss_node;
+      assign w_hss_sum_stg = w_hss_lvl_len * {14'd0, reg_run_hsslvl};
+      assign w_len_sig_stg = w_len_sig;
+      assign w_len_pk_stg  = w_len_pk;
+      assign w_len_res_stg = w_len_res;
+      assign w_msg_lo_stg  = w_msg_lo;
+      assign w_msg_end_stg = w_msg_end;
+      assign w_sig_end_stg = w_sig_end;
+      assign w_pk_end_stg  = w_pk_end;
+      assign w_res_end_stg = w_res_end;
+      assign w_fail_stg    = w_fail;
+      assign w_chk_ok      = w_chk_ok_dec;
+      assign w_chk_flag    = w_chk_flag_dec;
+      assign w_chk_last    = 1'b1;
+      assign w_chk_abort   = 1'b0;
+    end else begin : g_chk_pipe
+      logic        reg_ec_group;
+      logic        reg_is_ecdsa;
+      logic        reg_is_mldsa;
+      logic        reg_is_hbs;
+      logic        reg_uses_ctx;
+      logic        reg_lms_n24;
+      logic [17:0]  reg_ots;
+      logic [17:0]  reg_node;
+      logic [33:0]  reg_msg_lo;
+      logic [33:0]  reg_msg_end;
+      logic [17:0]  reg_lvl;
+      logic [17:0]  reg_hss_a;
+      logic [17:0]  reg_hss_b;
+      logic [17:0]  reg_hss_sum;
+      logic [17:0]  reg_len_sig;
+      logic [17:0]  reg_len_pk;
+      logic [17:0]  reg_len_res;
+      logic [31:0]  reg_sig_end;
+      logic [31:0]  reg_pk_end;
+      logic [31:0]  reg_res_end;
+      logic [4:0]   reg_fail;
+      logic        reg_chk_ok;
+      logic [11:0]  reg_chk_flag;
+      logic [3:0]   reg_chk_cnt;
+      logic [17:0] w_hss_a;
+      logic [17:0] w_hss_b;
+
+      // Product of the bytes of one HSS level and the number of levels: bits 1:0 and bits 3:2 of the
+      // number of levels give one partial product each.
+      assign w_hss_a = (reg_run_hsslvl[0] ? reg_lvl : 18'd0) + (reg_run_hsslvl[1] ? {reg_lvl[16:0], 1'b0} : 18'd0);
+      assign w_hss_b = (reg_run_hsslvl[2] ? {reg_lvl[15:0], 2'b00} : 18'd0) +
+                       (reg_run_hsslvl[3] ? {reg_lvl[14:0], 3'b000} : 18'd0);
+
+      // Stages of the checks and the cycle counter of ENUM_ST_CHECK.
+      always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_chk
+        if (!i_rst_n_core) begin
+          reg_ec_group  <= 1'b0;
+          reg_is_ecdsa  <= 1'b0;
+          reg_is_mldsa  <= 1'b0;
+          reg_is_hbs    <= 1'b0;
+          reg_uses_ctx  <= 1'b0;
+          reg_lms_n24   <= 1'b0;
+          reg_ots       <= 18'd0;
+          reg_node      <= 18'd0;
+          reg_msg_lo    <= 34'd0;
+          reg_msg_end   <= 34'd0;
+          reg_lvl       <= 18'd0;
+          reg_hss_a     <= 18'd0;
+          reg_hss_b     <= 18'd0;
+          reg_hss_sum   <= 18'd0;
+          reg_len_sig   <= 18'd0;
+          reg_len_pk    <= 18'd0;
+          reg_len_res   <= 18'd0;
+          reg_sig_end   <= 32'd0;
+          reg_pk_end    <= 32'd0;
+          reg_res_end   <= 32'd0;
+          reg_fail      <= 5'd0;
+          reg_chk_ok    <= 1'b0;
+          reg_chk_flag  <= 12'd0;
+          reg_chk_cnt   <= 4'd0;
+        end
+        else begin
+          reg_ec_group  <= w_ec_group_dec;
+          reg_is_ecdsa  <= w_is_ecdsa_dec;
+          reg_is_mldsa  <= w_is_mldsa_dec;
+          reg_is_hbs    <= w_is_hbs_dec;
+          reg_uses_ctx  <= w_uses_ctx_dec;
+          reg_lms_n24   <= w_lms_n24;
+          reg_ots       <= w_ots_len;
+          reg_node      <= w_hss_node;
+          reg_msg_lo    <= w_msg_lo;
+          reg_msg_end   <= w_msg_end;
+          reg_lvl       <= w_hss_lvl_len;
+          reg_hss_a     <= w_hss_a;
+          reg_hss_b     <= w_hss_b;
+          reg_hss_sum   <= reg_hss_a + reg_hss_b;
+          reg_len_sig   <= w_len_sig;
+          reg_len_pk    <= w_len_pk;
+          reg_len_res   <= w_len_res;
+          reg_sig_end   <= w_sig_end;
+          reg_pk_end    <= w_pk_end;
+          reg_res_end   <= w_res_end;
+          reg_fail      <= w_fail;
+          reg_chk_ok    <= w_chk_ok_dec;
+          reg_chk_flag  <= w_chk_flag_dec;
+          if (reg_fsm_ctl_current_state == ENUM_ST_CHECK)
+            reg_chk_cnt <= reg_chk_cnt + 4'd1;
+          else
+            reg_chk_cnt <= 4'd0;
+        end
+      end
+
+      // Multi-cycle checks: every stage is a register.
+      assign w_ec_group    = reg_ec_group;
+      assign w_is_ecdsa    = reg_is_ecdsa;
+      assign w_is_mldsa    = reg_is_mldsa;
+      assign w_is_hbs      = reg_is_hbs;
+      assign w_uses_ctx    = reg_uses_ctx;
+      assign w_lms_n24_stg = reg_lms_n24;
+      assign w_ots_stg     = reg_ots;
+      assign w_node_stg    = reg_node;
+      assign w_hss_sum_stg = reg_hss_sum;
+      assign w_len_sig_stg = reg_len_sig;
+      assign w_len_pk_stg  = reg_len_pk;
+      assign w_len_res_stg = reg_len_res;
+      assign w_msg_lo_stg  = reg_msg_lo;
+      assign w_msg_end_stg = reg_msg_end;
+      assign w_sig_end_stg = reg_sig_end;
+      assign w_pk_end_stg  = reg_pk_end;
+      assign w_res_end_stg = reg_res_end;
+      assign w_fail_stg    = reg_fail;
+      assign w_chk_ok      = reg_chk_ok;
+      assign w_chk_flag    = reg_chk_flag;
+      assign w_chk_last    = (reg_chk_cnt == LPARA_CHK_LAST[3:0]);
+      assign w_chk_abort   = i_cmd_abort;
+    end
+  endgenerate
 
   // Needs of the operation (DEC-031): the key for signing and key generation; random bytes for
   // a random ECDSA nonce, hedged ML-DSA signing and masked engines.
@@ -761,10 +951,10 @@ module m_vlsit_dsig_ctl #(
       reg_fsm_ctl_current_state <= w_fsm_ctl_nxt_state;
   end
 
-  // Part 2, combinational: next state. An abort command has priority in KEY, RNG, RUN and VAS. A
-  // clear command in ENUM_ST_IDLE enters ENUM_ST_CLEAR so that the secret state is cleared (10.1).
-  // ENUM_ST_CHECK, ENUM_ST_RESULT and ENUM_ST_ERR last one cycle. An unused encoding goes to
-  // ENUM_ST_CLEAR.
+  // Part 2, combinational: next state. An abort command has priority in KEY, RNG, RUN and VAS, but
+  // it does not stop the scrub run in RUN. A clear command in ENUM_ST_IDLE enters ENUM_ST_CLEAR so
+  // that the secret state is cleared (10.1). ENUM_ST_RESULT and ENUM_ST_ERR last one cycle,
+  // ENUM_ST_CHECK too with PARA_PIPE 0. An unused encoding goes to ENUM_ST_CLEAR.
   always_comb begin : p_com_fsm_nxt
     w_fsm_ctl_nxt_state = reg_fsm_ctl_current_state;
     w_state_bad         = 1'b0;
@@ -782,11 +972,13 @@ module m_vlsit_dsig_ctl #(
         endcase
       end
       ENUM_ST_CHECK: begin
-        casez ({w_chk_ok, w_needs_key, w_needs_rng})
-          3'b0??:  w_fsm_ctl_nxt_state = ENUM_ST_ERR;
-          3'b11?:  w_fsm_ctl_nxt_state = ENUM_ST_KEY;
-          3'b101:  w_fsm_ctl_nxt_state = ENUM_ST_RNG;
-          default: w_fsm_ctl_nxt_state = ENUM_ST_RUN;
+        casez ({w_chk_abort, w_chk_last, w_chk_ok, w_needs_key, w_needs_rng})
+          5'b1????: w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;
+          5'b00???: w_fsm_ctl_nxt_state = ENUM_ST_CHECK;
+          5'b010??: w_fsm_ctl_nxt_state = ENUM_ST_ERR;
+          5'b0111?: w_fsm_ctl_nxt_state = ENUM_ST_KEY;
+          5'b01101: w_fsm_ctl_nxt_state = ENUM_ST_RNG;
+          default:  w_fsm_ctl_nxt_state = ENUM_ST_RUN;
         endcase
       end
       ENUM_ST_KEY: begin
@@ -808,7 +1000,7 @@ module m_vlsit_dsig_ctl #(
       end
       ENUM_ST_RUN: begin
         // the wipe run of the clear command is never followed by the verify-after-sign check
-        casez ({i_cmd_abort, i_eng_err, i_eng_done, w_vas_en & ~reg_scrub})
+        casez ({w_run_abort, i_eng_err, i_eng_done, w_vas_en & ~reg_scrub})
           4'b1???: w_fsm_ctl_nxt_state = ENUM_ST_CLEAR;
           4'b01??: begin
             if (reg_scrub)
@@ -852,6 +1044,9 @@ module m_vlsit_dsig_ctl #(
   // and then clears like a normal clear command. The operation snapshot is not used or changed.
   assign w_scrub_now = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_IDLE) & w_clr_req & reg_kex_pend;
   assign w_scr_sel   = reg_scrub | w_scrub_now;
+  // Abort of an operation in ENUM_ST_RUN. The scrub run is not an operation: an abort command does
+  // not stop it, so that the secret is gone when busy falls after a clear command.
+  assign w_run_abort = i_cmd_abort & ~reg_scrub;
   assign w_run_ent   = (w_fsm_ctl_nxt_state == ENUM_ST_RUN) & (reg_fsm_ctl_current_state != ENUM_ST_RUN);
   assign w_kex_set   = PARA_KEX_WIPE[0] & w_run_ent & w_is_kex & ~w_scr_sel;
   assign w_kex_clr   = PARA_KEX_WIPE[0] & (reg_fsm_ctl_current_state == ENUM_ST_RUN) & reg_scrub & i_eng_done;
@@ -864,7 +1059,7 @@ module m_vlsit_dsig_ctl #(
                         ((reg_fsm_ctl_current_state == ENUM_ST_VAS) & (i_cmd_abort | (i_vas_done & ~i_vas_ok))));
   assign w_wipe_base = 32'({reg_wipe_addr, 3'd0});
   assign w_wipe_end  = w_wipe_base + 32'd8;
-  assign w_wipe_last = (w_wipe_end >= w_res_end);
+  assign w_wipe_last = (w_wipe_end >= w_res_end_stg);
   assign o_wipe_en   = reg_wipe & (reg_fsm_ctl_current_state == ENUM_ST_CLEAR);
   assign o_wipe_addr = reg_wipe_addr;
 
@@ -872,7 +1067,7 @@ module m_vlsit_dsig_ctl #(
   always_comb begin : p_com_wipe_strb
     o_wipe_strb = 8'd0;
     for (int idx = 0; idx < 8; idx++)
-      o_wipe_strb[idx] = ((w_wipe_base + 32'(idx)) >= {15'd0, reg_run_off_res}) & ((w_wipe_base + 32'(idx)) < w_res_end);
+      o_wipe_strb[idx] = ((w_wipe_base + 32'(idx)) >= {15'd0, reg_run_off_res}) & ((w_wipe_base + 32'(idx)) < w_res_end_stg);
   end
 
   // End of ENUM_ST_CLEAR: every block is cleared and the wipe is finished. The buffer is readable from
@@ -880,6 +1075,8 @@ module m_vlsit_dsig_ctl #(
   assign w_clr_exit = (reg_fsm_ctl_current_state == ENUM_ST_CLEAR) & i_zero_done & ~reg_wipe;
   // A waiting clear command discards the result: no result flag and no done event.
   assign w_res_ev   = w_clr_exit & reg_res_pend & ~w_clr_req;
+  // The operation has passed all checks: its last cycle of ENUM_ST_CHECK.
+  assign w_chk_pass = (reg_fsm_ctl_current_state == ENUM_ST_CHECK) & w_chk_last & w_chk_ok & ~w_chk_abort;
 
   // Wipe counter and the events and the clear command that wait for the end of ENUM_ST_CLEAR.
   always_ff @(posedge i_clk_core, negedge i_rst_n_core) begin : p_ff_wipe
@@ -940,7 +1137,7 @@ module m_vlsit_dsig_ctl #(
     if (w_run_ent) begin
       o_eng_start[0] = w_ec_group | w_scr_sel;
       o_eng_start[1] = w_is_mldsa & ~w_scr_sel;
-      o_eng_start[2] = (w_alg32 >= LPARA_ALG_SLHDSA) & (w_alg32 <= LPARA_ALG_XMSS) & ~w_scr_sel;
+      o_eng_start[2] = w_is_hbs & ~w_scr_sel;
     end
   end
 
@@ -1082,7 +1279,7 @@ module m_vlsit_dsig_ctl #(
       else
         reg_err_flags <= 12'd0;
       casez ({(reg_fsm_ctl_current_state == ENUM_ST_IDLE) & w_clr_req,
-              (reg_fsm_ctl_current_state == ENUM_ST_CHECK) & w_chk_ok,
+              w_chk_pass,
               w_res_ev})
         3'b1??: begin
           reg_resvld <= 1'b0;
@@ -1157,7 +1354,7 @@ module m_vlsit_dsig_ctl #(
         if (i_log_lock_req)
           reg_log_locked <= 1'b1;
         if (~reg_log_locked) begin
-          if ((reg_fsm_ctl_current_state == ENUM_ST_CHECK) & w_chk_ok & (reg_cnt_ops != 32'hFFFFFFFF))
+          if (w_chk_pass & (reg_cnt_ops != 32'hFFFFFFFF))
             reg_cnt_ops <= reg_cnt_ops + 32'd1;
           if (((reg_fsm_ctl_current_state == ENUM_ST_ERR) |
                ((reg_fsm_ctl_current_state == ENUM_ST_RESULT) & w_is_vrfy & ~reg_raw_ok)) &

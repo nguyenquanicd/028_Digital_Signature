@@ -155,7 +155,8 @@ No timing analysis, no area estimate for the new registers, no RTL trial. The mu
 | 1 | Done 2026-12-27 | Section 9.1 |
 | 2 | Done 2026-12-28 | Section 9.2 |
 | 3 | Done 2026-12-28 | Section 9.3 |
-| 4 to 6 | Not started | |
+| 4 | Done 2026-12-30 | Section 9.4 |
+| 5 and 6 | Not started | |
 
 ### 9.1 Lattice engine
 
@@ -232,3 +233,39 @@ Differences from section 4.3:
 After the tests of the engines, the sequencer, the feeder and the Hash_DRBG were edited once more to follow the RTL rules (comments, defaults, order of statements). yosys proved that each of the three edited files is equivalent to the tested one. The Hash_DRBG was then changed again, because the measurement of the whole random block found paths of 22 and 21 levels (counter minus 1, last-segment compare). Its own tests (38, 6 and 1,164 checks) and two deterministic ECDSA vectors on the whole IP were run on the final file; the 26 vectors on the whole IP in the table ran before this last change.
 
 What this does not show: the SHA-2 cores of 019 (41 and 49 levels) still set the longest path of every SHA-2 hash; they are replaced in step 5. The limits of the measurement are those of section 9.1.
+
+### 9.4 Control block, buses, buffer and key block
+
+| Check | `PARA_PIPE` 1 | `PARA_PIPE` 0 |
+|---|---|---|
+| Gate levels: control block, AXI4 port, buffer, key block (`run_depth_blocks.py`, lower of two recipes) | 20, 17, 10, 19 (control block 19 before DEC-086) | 69, 33, 10, 22 (before the change) |
+| Gate levels of the CSR, asynchronous build (generated RTL, not changed) | 14 for CLK-CORE, 9 for CLK-APB | The same RTL |
+| Equivalence of ctl, axi, buf and key with the RTL before the step (yosys) | Not applicable, new structure | Proven for the four blocks |
+| Phase 1 (`run_regress.py`, 200 random operations, seeds 1 to 3) | 9 of 9 runs pass, 28,100 to 36,186 checks | 9 of 9 runs pass, 28,013 to 34,377 checks |
+| `tb_axi`, `tb_key_rng` | 10,562 and 2,232 checks pass | 10,562 and 2,232 checks pass |
+| `tb_top_if`; `tb_top_cfg` with 2 seeds; `tb_top_sys`; `tb_top_err` | 490,883; 2,785 and 2,794; 57; 27 checks pass | 329,744; 2,785 and 2,794; 57; 27 checks pass |
+| `tb_top_rev`, one clock | Tests 1, 7, 9 to 12, 14, 18 and 19 pass | Tests 10 and 19 pass |
+| `tb_top_rev`, asynchronous APB port | Clock ratio 600/800: tests 9, 10, 16 and 19 pass | Test 10 passes |
+| Whole IP with vectors | Curves 10 of 10, ECDH 22 of 22, lattice 25 of 25, hash-based 19 of 19 | Not run again; the changed blocks are equivalent |
+| Faults put into the changed statements | Not run | 11 of 11 found (M02, M05, M08, M09, M51 to M54 in phase 1; M36, M66, M77) |
+| Legal and illegal parameter sets (`run_params.py`) | 14 legal, 45 illegal, 46 hash core sets, 0 failed | The same run |
+| Lint (Verilator, three builds) | 0 errors; 87, 80 and 143 warnings, as before the step | 0 errors; 159, 152 and 236 warnings, as before the step |
+
+The phase 1 runs were made before the last edits of the RTL. In the control block, the buffer and the key block these edits changed only comments.
+
+Two findings of the runs:
+
+- With the asynchronous APB port a second command never reaches the control block within the 10 cycles of `ENUM_ST_CHECK`, because the next write waits for the acknowledge of the first. The abort in that state is therefore tested with one clock only.
+- A clear followed at once by an abort can meet the end of a key agreement. The abort then stopped the wipe run: busy fell while the secret was still in the buffer, and only the next clear wiped it. The RTL behaved so before this step, and the specification allowed it. The user chose on 2027-01-01 to change it for both values (DEC-086): an abort does not stop the wipe. This is the only difference of `PARA_PIPE` 0 from the RTL before the step; the equivalence in the table was proven before this change. Without key agreement (`PARA_KEX_WIPE` 0) the control block is still proven equivalent to it. The counts of phase 1 and the depth of the control block in the table are those after the change.
+
+Differences from section 4.4:
+
+- `ENUM_ST_CHECK` lasts 10 cycles, not 3. The length of an HSS signature is a sum of products of values from tables, and every length then goes into an addition and a compare. With fewer stages the block had 23 to 29 levels.
+- An abort during these 10 cycles is taken in `ENUM_ST_CHECK` and goes to `ENUM_ST_CLEAR`; no key is requested and no engine starts.
+- The range check of an AXI4 burst takes 3 more cycles, not 1. The data rate of a write burst is the same; every beat of a read takes one more cycle, because the read request of the buffer has a register.
+- The read of the register window has no extra register, because a CSR read with one clock depends on its fixed latency.
+- The CSR did not need a change of the generator.
+
+The target of the APB clock is 600 MHz since 2026-12-29 (DEC-085). The XMSS^MT sets with 6 or more layers have a limit of 120 ms with `PARA_PIPE` 0 (DEC-084); all 12 sets were measured with both values.
+
+What this does not show: the SHA-2 cores (41 and 49 levels) are the work of step 5. The memory macro of the buffer has no delay in this measurement, and there is no result with a cell library.
